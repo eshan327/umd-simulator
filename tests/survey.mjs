@@ -1,6 +1,6 @@
 // Repeat the same eye-level photographic survey against any published build.
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { teachingFit, meetingFit } from '../src/teachingFit.ts'
 import { huddlePlan } from '../src/huddle.ts'
@@ -13,7 +13,7 @@ const out = process.env.OUT || 'test-results/survey'
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({
   channel: 'chrome',
-  headless: false,
+  headless: !!process.env.HEADLESS,
   args: ['--mute-audio'],
 })
 const inspect = process.env.INSPECT === '1'
@@ -33,6 +33,7 @@ async function shot(name, x, z, yaw, pitch, height, fov, b, floor) {
   const pose = [x, z, yaw, pitch, height, fov, 13.35, 'autumn', 'clear', 1, '2026-10-14']
   if (b) pose.push(b.code, floor)
   links[name] = '#view=v2,' + pose.join(',')
+  if (process.env.RESUME && existsSync(out + '/' + name + '.jpg')) return
   await page.goto(url + links[name])
   await page.waitForFunction(
     (s) =>
@@ -125,7 +126,7 @@ try {
     for (const [id, x, z, yaw, pitch] of [
       ['upper', -23, 4.9, -1.54, -0.18],
       ['lower', 36, -6, 1.45, -0.147],
-      ['sundial', -68, -5, 1.81, -0.148],
+      ['sundial', -16.6, 1.55, 0.989, -0.131],
       ['steps', -170, 9.4, 1.56, 0.114],
       ['walk', -102, 32, -1.53, 0.028],
       ['east', 103, -21, -1.83, 0.04],
@@ -136,10 +137,42 @@ try {
   }
   for (const b of buildings)
     for (const floor of b.floors) {
-      const { depth, theme, halls, twinWings, rooms, elbow, columns, roomWidth, loft, court } = program(
+      const { depth, theme, halls, twinWings, slots, elbow, columns, roomWidth, loft, court } = program(
         b,
         floor,
       )
+      if (process.env.SUITES) {
+        const layout = program(b, floor)
+        const cross = loft ? 2.61 : b.code === 'MCK' ? 3.64 : 3.12
+        const center = halls?.hub
+          ? roomSpan(halls.hub, depth) * 0.5
+          : loft
+            ? 4.56
+            : b.code === 'MCK'
+              ? 6.26
+              : theme.modern
+                ? 5.91
+                : 5.44
+        for (const q of layout.plan.suites) {
+          const k = q.rotate ?? 0
+          const small = Math.min(q.w, q.d) < 3.1
+          const approach = q.d / 2 - (small ? 0.29 : 0.49)
+          const x = q.x + Math.sign(q.x) * (center + (twinWings ? 3.22 : 0)) - k * approach
+          const z = q.z + q.s * (cross - (k ? 0 : approach))
+          const yaw = (q.s > 0 ? Math.PI : 0) - (k * Math.PI) / 2
+          await shot(
+            'suite-' + b.code + '-' + q.number,
+            x,
+            z,
+            yaw,
+            small ? -0.31 : -0.15,
+            1.59,
+            small ? 83 : 70,
+            b,
+            floor,
+          )
+        }
+      }
       if (process.env.ALL_ROOMS) {
         const cross = loft ? 2.61 : b.code === 'MCK' ? 3.64 : 3.12
         const bridge = cross + (twinWings && !court ? 6.16 : depth)
@@ -175,7 +208,8 @@ try {
               continue
             }
             const x = k * (aisle + (twinWings ? 3.22 : 0) + (j + 0.5) * roomWidth)
-            const slot = rooms[index++ % rooms.length]
+            const slot = slots[index++]
+            if (!slot) continue
             const room = slot.teaching
             if (!room) {
               const cross = loft ? 2.61 : b.code === 'MCK' ? 3.64 : 3.12

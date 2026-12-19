@@ -2,6 +2,52 @@ import * as T from 'three'
 import { west, south, width, depth } from './extension'
 import { seeded } from './world'
 
+// One low-frequency field for the mown carpet and the small clumps. The west
+// lawn shows more worn areas than the east in the reference. Add a soft dry
+// fringe beneath the two rows of oaks, keeping individual trunk shadows apart.
+export function lawnWear() {
+  const random = seeded(3564231)
+  const data = new Uint8ClampedArray(width * depth)
+  function patches(cell: number) {
+    const cols = Math.ceil(width / cell) + 1
+    const lattice = Float32Array.from({ length: cols * (Math.ceil(depth / cell) + 1) }, () => random() - 0.5)
+    return (col: number, row: number) => {
+      const x = col / cell,
+        z = row / cell,
+        i = Math.floor(x),
+        j = Math.floor(z)
+      const ux = x - i,
+        uz = z - j
+      const a = ux * ux * (3 - 2 * ux),
+        b = uz * uz * (3 - 2 * uz)
+      const k = j * cols + i
+      return (
+        (1 - b) * ((1 - a) * lattice[k] + a * lattice[k + 1]) +
+        b * ((1 - a) * lattice[k + cols] + a * lattice[k + cols + 1])
+      )
+    }
+  }
+  const broad = patches(13.4),
+    medium = patches(5.7),
+    fine = patches(2.1)
+  for (let row = 0; row < depth; row++)
+    for (let col = 0; col < width; col++) {
+      const x = col + west,
+        z = south - row
+      const allee = Math.abs(z + 2 + x * 0.0145)
+      const fringe = Math.max(0, 1 - Math.abs(allee - 48) / 17)
+      const westLawn = x > -178 && x < -30 && allee < 41
+      const patch = broad(col, row) * 0.54 + medium(col, row) * 0.65 + fine(col, row) * 0.41
+      data[row * width + col] = 92 + fringe * 52 + patch * (westLawn ? 245 : 185)
+    }
+  const tex = new T.DataTexture(new Uint8Array(data.buffer), width, depth, T.RedFormat)
+  tex.minFilter = T.LinearMipmapLinearFilter
+  tex.magFilter = T.LinearFilter
+  tex.generateMipmaps = true
+  tex.needsUpdate = true
+  return tex
+}
+
 // Fixed world tiles. A row is recycled only after all of its blades have
 // tapered to zero. Frustum culling skips whole tiles in the opposite direction.
 export function createLawn(
@@ -11,6 +57,7 @@ export function createLawn(
   climate: { value: T.Vector4 },
   phase: { value: number },
   contact: T.Texture,
+  wear: T.Texture,
 ) {
   const span = 3.21,
     side = 7,
@@ -50,20 +97,35 @@ export function createLawn(
   const center = { value: new T.Vector3() }
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { climate, phase, center, contact: { value: contact } })
+    Object.assign(s.uniforms, {
+      climate,
+      phase,
+      center,
+      contact: { value: contact },
+      lawnWear: { value: wear },
+    })
     s.vertexShader =
       `uniform vec4 climate;uniform float phase;uniform vec3 center;
-      uniform sampler2D contact;
+      uniform sampler2D contact,lawnWear;
       attribute vec4 grassRoot;
 ` +
-      s.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
+      s.vertexShader
+        .replace(
+          '#include <beginnormal_vertex>',
+          `
+        #include <beginnormal_vertex>
+        float phi=grassRoot.w*6.283185;
+        mat2 bladeFrame=mat2(cos(phi),sin(phi),-sin(phi),cos(phi));
+        objectNormal.xz=bladeFrame*objectNormal.xz;
+        `,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `
       vec3 root=grassRoot.xyz;
       float seed=grassRoot.w;
       float heightSeed=fract(seed*97.);
-      float angle=seed*6.283185;
-      vec2 offset=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*position.xz;
+      vec2 offset=bladeFrame*position.xz;
       vec2 lawnUV=(vec2(root.x,-root.z)+vec2(${-west}.,${south}.))/vec2(${width}.,${depth}.);
       vec3 soil=textureLod(contact,lawnUV,0.).rgb;
       float reach=distance(center.xz,root.xz);
@@ -72,17 +134,20 @@ export function createLawn(
       float patchiness=sin(root.x*1.55+.16*root.z)*sin(root.z*.95+.42*root.x);
       // Keep the photographed turf visible between the short upright
       // clusters. Independent roots avoid dark pinpricks at eye level.
-      float swath=sin((root.z+.026*root.x)*1.237);
+      float swath=sin((root.z+.01447*root.x)*1.237);
+      float parched=smoothstep(.408,.913,textureLod(lawnWear,lawnUV,0.).r+.085*patchiness);
+      vis*=1.-.57*parched;
       vis*=1.-smoothstep(.024,.099,climate.w);
-      float size=(.037+.034*heightSeed+.008*patchiness)*vis;
+      float size=(.036+.039*heightSeed+.011*patchiness)*vis;
       float wind=sin(phase*1.66+root.x*.9+root.z*.6)*(.9+climate.z);
       offset=position.y>0.?size*(offset+vec2(.123*wind,.13*swath)):offset*vis;
       vec3 transformed=root+vec3(offset.x,-.005+size*position.y,offset.y);
-      float straw=smoothstep(.866,.996,fract(seed*17.))*(1.-climate.y);
+      float straw=smoothstep(.83-.49*parched,.996-.33*parched,fract(seed*17.))*(1.-climate.y);
+      vColor.rgb*=mix(vec3(1.06,.972,.964),vec3(1.58,1.03,1.19),parched);
       vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(1.96,1.,1.31),straw);
       vColor.rgb*=vec3(1.+climate.x*.77,1.-climate.x*.24,1.+climate.y*.44)*(.796+seed*.371+.105*patchiness-.077*swath)*soil.r*(1.-.25*climate.z);
     `,
-      )
+        )
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n normal*=faceDirection;',

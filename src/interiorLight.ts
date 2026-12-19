@@ -37,7 +37,13 @@ export function floorLight(halfWidth: number, halfDepth: number) {
           const t = Math.max(0, 1 - Math.sqrt(u * u + v * v) / span)
           const idx = (j * width + i) * 4
           pixels[idx] = Math.max(pixels[idx], (wall ? 140 : 96) * t * t)
-          if (wall) pixels[idx + 1] = Math.max(pixels[idx + 1], 255 * t * t)
+          if (wall) {
+            pixels[idx + 1] = Math.max(pixels[idx + 1], 255 * t * t)
+            // Two independent penumbrae let a wall shade the adjacent wall
+            // without darkening its own face. Preserve full-height corners.
+            const channel = idx + (r.w < r.d ? 2 : 3)
+            pixels[channel] = Math.max(pixels[channel], 255 * t * t)
+          }
         }
       }
     }
@@ -71,10 +77,15 @@ export const roomLighting = `
   // Analytic contact falloff, including the long edges of the low shelving.
   vec2 halfSize=roomDimensions.xz;
   vec2 uvLight=.5+.5*p.xz/halfSize;
-  vec2 occ=texture2D(contactField,uvLight).rg;
+  vec4 occ=texture2D(contactField,uvLight);
   if(p.y>-.05) {
     float localOcclusion=occ.x*(1.-smoothstep(0.,.39,p.y));
-    outgoingLight*=1.-localOcclusion*.68;
+    float joint = min(occ.b,occ.a);
+    float crown = 1.-smoothstep(.0,.46,abs(border.y));
+    float base = 1.-smoothstep(.0,.53,p.y);
+    // Gradual light loss at corners, at the suspended ceiling and above skirting.
+    float roomBounce = (1.-.34*joint)*(1.-occ.g*(.28*crown+.16*base));
+    outgoingLight*=roomBounce*(1.-localOcclusion*.68);
   }
   // Trace the sun through the sash at its current position. Keep this on
   // the room side of the cross hall; the gallery has its own door treatment.

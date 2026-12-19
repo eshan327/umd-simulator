@@ -1,3 +1,4 @@
+import { fitSuites } from './fitSuites'
 import { theatre } from './interiorTheatre'
 import { teachingFit, meetingFit } from './teachingFit'
 import { classroom, sideClassroom } from './teachingRows'
@@ -63,7 +64,7 @@ const inside = (q: Rect, x: number, z: number, r = 0) =>
 export function createInterior(building: CampusBuilding, floor: string) {
   const scene = new T.Scene()
   const layout = program(building, floor)
-  const { theme, entry, index, seed, loft, columns, roomWidth, depth, ceiling: h, rooms, name } = layout
+  const { theme, entry, index, seed, loft, columns, roomWidth, depth, ceiling: h, slots, name } = layout
   const { twinWings, court, elbow } = layout
   const { halls } = layout
   const auditorium = halls?.hub
@@ -109,7 +110,7 @@ export function createInterior(building: CampusBuilding, floor: string) {
           ? 5.91
           : 5.44
   const cross = loft ? 2.61 : library ? 3.64 : 3.12
-  const W = aisle + columns * roomWidth + (twinWings ? 3.22 : 0),
+  const W = aisle + layout.plan.extent + (twinWings ? 3.22 : 0),
     D = cross + depth
   const stackFloor = library && ['3', '5', '6', '7'].includes(floor)
   const openStudy = library && floor !== '2'
@@ -162,6 +163,7 @@ export function createInterior(building: CampusBuilding, floor: string) {
   }
   // Tile each wing separately. Sloped rooms provide their own mesh from the
   // entrance threshold down to the stage, with no flat surface through the seating.
+  const extra = layout.plan.extent - columns * roomWidth
   const centerBack = auditorium ? -cross : rear
   slab(0, (centerBack + bridge) / 2, 2 * aisle, bridge - centerBack)
   for (const s of [-1, 1]) {
@@ -169,6 +171,7 @@ export function createInterior(building: CampusBuilding, floor: string) {
     const start = elbow && s === 1 ? -cross : -D,
       end = attached ? cross : D
     slab((s * (aisle + W)) / 2, (start + end) / 2, W - aisle, end - start)
+    if (attached && extra > 0.001) slab(s * (W - extra / 2), (cross + D) / 2, extra, depth)
     if (attached && flank) slab(s * (aisle + flank / 2), (cross + D) / 2, flank, depth)
   }
   // Prefabricated window bays allow long views across the tree line from each wing.
@@ -592,14 +595,14 @@ export function createInterior(building: CampusBuilding, floor: string) {
             // Close off the residual wall bay beyond the narrower room.
             const remaining = roomWidth * columns - w
             if (remaining > 0.01) {
-              const u = k * (W - remaining * 0.5)
+              const u = k * (W - extra - remaining * 0.5)
               // Keep the outside of a shorter wing open. Capping this strip
               // on all sides used to put a blind wall behind theatre glazing.
               b.box(plain, ivory, u, h * 0.5, cross, remaining, h, 0.218)
               block(u, cross + depth * 0.5, remaining, depth)
             }
             stages.push(theatre(scene, b, m, seats, block, x, cross, w, depth, h, hall, building.code))
-            const title = rooms[roomIndex++].title
+            const title = slots[roomIndex++]!.title
             marker(x, cross + depth / 2, w, depth, title)
             partition(
               x,
@@ -614,12 +617,13 @@ export function createInterior(building: CampusBuilding, floor: string) {
           continue
         }
         const nr = roomIndex++,
-          room = rooms[nr % rooms.length]
+          room = slots[nr]
         const x = k * (aisle + flank + roomWidth * (j + 0.5)),
           z = s * (cross + depth * 0.5)
         // Use the actual destination at this point along the wall. The large
         // lecture halls above already supply their own exterior openings.
-        windowRun(x, s * D, roomWidth, s > 0 ? Math.PI : 0, room.teaching?.number)
+        windowRun(x, s * D, roomWidth, s > 0 ? Math.PI : 0, room?.teaching?.number)
+        if (!room) continue
         const glazed =
           commons ||
           (modern && ['lounge', 'studio', 'service'].includes(room.style)) ||
@@ -785,6 +789,18 @@ export function createInterior(building: CampusBuilding, floor: string) {
         fit.decorate(room, x, s, roomWidth, depth, cross)
       }
   }
+  if (extra > 0.01)
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        if (elbow && side === 1 && end === -1) continue
+        const x = side * (W - extra / 2)
+        if (extra > 1.35) windowRun(x, end * D, extra, end > 0 ? Math.PI : 0)
+        else b.box(plain, walls, x, h / 2, end * D, extra, h, 0.2)
+      }
+      if (side < 0 ? halls?.west : halls?.east)
+        windowRun(side * W, (D + cross) / 2, depth, (-side * Math.PI) / 2)
+    }
+  fitSuites(b, m, fit, block, seats, marker, building.code, floor, layout, aisle + flank, cross)
   // The cross gallery stays clear on both sides of the central island.
   const deskWidth = loft ? 2.82 : 4.31
   if (library && entry) {
@@ -878,13 +894,7 @@ export function createInterior(building: CampusBuilding, floor: string) {
   } else if (library && floor === '2') {
     fit.table(-3.697, D - 6.592, 'computer')
   }
-  if (commons && floor === '2') {
-    for (const side of [-1, 1]) {
-      fit.table(2.67 * side, -D + 6.252, 'desk')
-      fit.table(2.67 * side, -D + 9.704, 'desk')
-    }
-    marker(0, -D + 6.4, 2 * aisle, 12.7, '2311 · Chemistry study')
-  } else if (!twinWings && !auditorium) marker(0, -D + 2.26, 2 * aisle, 4.42, 'Lounge')
+  if (!twinWings && !auditorium && !library && !link) marker(0, -D + 2.26, 2 * aisle, 4.42, 'Hall')
   marker(0, -0.523, 2 * aisle, 3.09, name)
 
   // Edge courses stop at each cross corridor. Their small height offsets
@@ -938,7 +948,9 @@ export function createInterior(building: CampusBuilding, floor: string) {
           const u = x * i,
             v = z * j
           if (
-            (v > cross && ((halls?.west && u < -aisle - flank) || (halls?.east && u > aisle + flank))) ||
+            (v > cross &&
+              Math.abs(u) < aisle + flank + columns * roomWidth &&
+              ((halls?.west && u < -aisle - flank) || (halls?.east && u > aisle + flank))) ||
             (auditorium && Math.abs(u) < aisle && v < -cross)
           )
             continue
@@ -995,6 +1007,17 @@ export function createInterior(building: CampusBuilding, floor: string) {
   const glow = new T.PointLight(0xffdfa8, 15, 10, 2)
   glow.position.set(0, h - 0.711, 1.36)
   scene.add(ambient, key, bounce, glow)
+  // Index expanded footprints once. A floor guide, movement tick or
+  // pedestrian sweep only needs the nearby fixtures.
+  const cells = new Map<number, Rect[]>()
+  const bin = (v: number) => Math.floor(v * 0.25)
+  for (const o of obstacles)
+    for (let i = bin(o.x - o.w / 2 - 0.6); i <= bin(o.x + o.w / 2 + 0.6); i++)
+      for (let j = bin(o.z - o.d / 2 - 0.6); j <= bin(o.z + o.d / 2 + 0.6); j++) {
+        const k = i * 512 + j
+        if (!cells.has(k)) cells.set(k, [])
+        cells.get(k)!.push(o)
+      }
   function blocked(x: number, z: number, r: number) {
     if (elbow && x > aisle - 0.13 - r && z < -cross + 0.13 + r) return true
     if (twinWings && Math.abs(x) < aisle + r && (z < rear + r || z > bridge - 0.17 - r)) return true
@@ -1007,7 +1030,8 @@ export function createInterior(building: CampusBuilding, floor: string) {
         return true
     } else if (Math.abs(x) > W - 0.156 - r || Math.abs(z) > D - 0.168 - r) return true
     for (const stage of stages) if (stage.blocked(x, z, r)) return true
-    for (const item of obstacles) if (inside(item, x, z, r)) return true
+    for (const item of r > 0.6 ? obstacles : (cells.get(bin(x) * 512 + bin(z)) ?? []))
+      if (inside(item, x, z, r)) return true
     return false
   }
   function surface(x: number, z: number) {

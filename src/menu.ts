@@ -25,7 +25,7 @@ import {
 import { extraPaving } from './extension'
 import { buildings as halls } from './campus'
 import { arrivals, type Walker } from './world'
-import paving from '../study/data/paving.json'
+import paving from '../study/data/paving.json' with { type: 'json' }
 import buildings from '../study/data/buildings.json'
 import canopy from '../study/data/canopy.json'
 import pads from '../study/data/pads.json'

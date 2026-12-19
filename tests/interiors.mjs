@@ -113,8 +113,8 @@ function verify(code) {
           'blank center of landing',
         )
       // Finer sampling in ESJ resolves the gaps between occupied round tables. Each cell uses the same radius as a walking student.
-      const subdivisions = id === 'ESJ 1' ? 8 : 3
-      const center = subdivisions * 40,
+      const subdivisions = id === 'ESJ 1' ? 8 : 5
+      const center = subdivisions * Math.ceil(Math.max(40, model.width / 2 + 2, model.depth / 2 + 6)),
         width = 2 * center + 1,
         mid = width * center + center
       const visited = new Uint8Array(width * width)
@@ -327,8 +327,16 @@ function verify(code) {
         const n = model.seats.filter((q) => model.zone(q.x, q.z) === '0102').length
         check(n === 32, 'expected 32 seats in 0102, found ' + n)
       }
-      for (const room of layout.rooms.slice(0, 4 * layout.columns)) {
+      for (const room of layout.rooms) {
         check(zones.has(room.title), 'unreachable ' + room.title)
+        const suite = layout.plan.suites.find((a) => a.title === room.title)
+        if (suite) {
+          const q = model.markers.filter((a) => a.label === room.title)
+          check(
+            q.length === 1 && Math.abs(q[0].w * q[0].d - suite.ft * 0.09290304) < 0.01,
+            'room footprint ' + room.title,
+          )
+        }
         if (room.teaching) {
           const { number, capacity, inventoryFt2 } = room.teaching
           const footprint = model.markers.find((v) => v.label === number)
@@ -385,18 +393,32 @@ function verify(code) {
 }
 test('All indoor destinations and transitions are reachable', async (t) => {
   const bundle = await fixture()
-  const browser = await chromium.launch({
-    headless: true,
-    channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
-    args: ['--disable-gpu'],
-  })
+  const launch = () =>
+    chromium.launch({
+      headless: true,
+      channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
+      args: ['--disable-gpu'],
+    })
+  let browser = await launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 1, height: 1 } })
-    await page.addScriptTag({ content: bundle })
+    const newPage = async () => {
+      const p = await browser.newPage({ viewport: { width: 1, height: 1 } })
+      await p.addScriptTag({ content: bundle })
+      return p
+    }
+    let page = await newPage()
     const summary = {},
       failures = []
     for (const code of await page.evaluate(() => window.School.buildings.map((b) => b.code))) {
+      // The large collections floors retain GPU and canvas allocations in
+      // Chromium for several GC cycles. Bound each batch on smaller machines.
+      if (summary.buildings && summary.buildings % 3 === 0) {
+        await browser.close()
+        browser = await launch()
+      }
+      if (summary.floors) page = await newPage()
       const { failures: errors, ...stats } = await page.evaluate(verify, code)
+      await page.close()
       failures.push(...errors)
       for (const [k, v] of Object.entries(stats)) summary[k] = (summary[k] ?? 0) + v
     }

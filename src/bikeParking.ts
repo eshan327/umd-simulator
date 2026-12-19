@@ -81,47 +81,89 @@ export function bikeParking(
   const concrete = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true })
   // A row runs laterally across the front of each building except at Skinner,
   // where it follows the side walk north to south, to the right of the stairs.
-  function row(x: number, z: number, colors: number[], alongZ = false, apron = false) {
-    const yaw = alongZ ? Math.PI / 2 : 0
+  function row(x: number, z: number, colors: number[], alongZ = false, apron: boolean | 'brick' = false) {
+    const court = apron === 'brick'
+    const spacing = court ? 1.2192 : 1.05
+    const yaw = alongZ ? Math.PI / 2 : court ? Math.PI / 4 : 0
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw)
+    const point = (x: number, z: number) => land.surface(x, z) ?? elevation(x, z)
+    const paver = (X: number, Z: number, width: number, depth: number, lift: number, tint: number) => {
+      const slab = new T.BoxGeometry(
+        width,
+        0.17,
+        depth,
+        Math.ceil(width / 0.4),
+        1,
+        Math.ceil(depth / 0.28),
+      ).translate(X, -0.085, Z)
+      const pos = slab.attributes.position
+      for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + point(pos.getX(i), pos.getZ(i)) + lift)
+      slab.computeVertexNormals()
+      pad.geometry(concrete, tint, slab)
+    }
     for (const [index, color] of colors.entries()) {
-      const X = x + (alongZ ? 0 : index * 1.05),
-        Z = z + (alongZ ? index * 1.05 : 0)
-      const y = elevation(X, Z) + (apron ? 0.056 : 0)
-      if (apron) {
-        // Fit the apron to the sloping verge without floating the far edge.
-        const slab = new T.BoxGeometry(alongZ ? 2.36 : 1.04, 0.21, alongZ ? 1.04 : 2.25)
-        slab.translate(X, -0.105, Z)
-        const pos = slab.getAttribute('position')
-        for (let i = 0; i < pos.count; i++)
-          pos.setY(i, pos.getY(i) + elevation(pos.getX(i), pos.getZ(i)) + 0.056)
-        slab.computeVertexNormals()
-        pad.geometry(concrete, 0xc0b8ab, slab)
-      }
+      const X = x + (alongZ ? 0 : index * spacing)
+      const Z = z + (alongZ ? index * spacing : 0)
+      const y = point(X, Z) + (apron ? 0.056 : 0)
+      if (court) {
+        // Four-foot spacing and angled hoops on an inset course of brick.
+        paver(X, Z, spacing - 0.005, 2.286, 0.046, 0xb8ae9e)
+        const count = 6
+        for (let j = 0; j < count; j++)
+          for (let k = 0; k < 8; k++) {
+            const u = X + spacing * ((j + 0.5) / count - 0.5),
+              v = Z + (k - 3.5) * 0.238
+            const color = [0x935344, 0x9c594a, 0x864735, 0x975043][(k + 3 * j + index) % 4]
+            paver(u, v, spacing / count - 0.006, 0.23, 0.057, color)
+          }
+      } else if (apron) paver(X, Z, alongZ ? 2.36 : 1.04, alongZ ? 1.04 : 2.25, 0.056, 0xc0b8ab)
       racks.push(new T.Matrix4().makeRotationY(yaw).setPosition(X, y, Z))
       land.shade(X, Z, 0.74, 0.47)
       const width = color ? 0.55 : 0.09,
         depth = color ? 1.82 : 0.86
-      const side = color ? (index % 2 ? -0.144 : 0.144) : 0
-      blocks.push({
-        x: X + (alongZ ? 0 : side),
-        z: Z + (alongZ ? -side : 0),
-        width: alongZ ? depth : width,
-        depth: alongZ ? width : depth,
-      })
-      if (!color) continue
       const sign = index % 2 ? -1 : 1
-      const contact = (dist: number) => elevation(X + (alongZ ? dist : 0), Z + (alongZ ? 0 : dist))
-      const slope = (contact(0.53) - contact(-0.53)) / 1.06
+      const side = color ? sign * 0.144 : 0
+      // Evaluate tire contact on the actual wheel track, offset from the hoop.
+      const along = (u: number) => point(X + dz * side + u * dx, Z - dx * side + u * dz)
+      if (court) {
+        // Sample along each angled footprint instead of sealing the
+        // diagonal gaps with oversized axis-aligned collision boxes.
+        const n = color ? 5 : 4
+        for (let i = 0; i < n; i++) {
+          const v = ((i + 0.5) / n - 0.5) * depth
+          const extent = (width + depth / n) * Math.SQRT1_2
+          blocks.push({ x: X + dz * side + dx * v, z: Z - dx * side + dz * v, width: extent, depth: extent })
+        }
+        for (const q of [-1, 1]) {
+          const u = X + q * 0.39 * dx,
+            v = Z + q * 0.39 * dz
+          pad.box(concrete, 0x46484a, u, point(u, v) + 0.071, v, 0.131, 0.037, 0.131)
+        }
+      } else {
+        blocks.push({
+          x: X + dz * side,
+          z: Z - dx * side,
+          width: alongZ ? depth : width,
+          depth: alongZ ? width : depth,
+        })
+      }
+      if (!color) continue
+      const front = along(0.53),
+        back = along(-0.53)
+      const slope = (front - back) / 1.06
+      const wheelY = (front + back) / 2 + (apron ? 0.057 : 0)
       const matrix = new T.Matrix4()
         .makeRotationY(yaw + (sign === 1 ? 0 : Math.PI))
         .multiply(new T.Matrix4().makeRotationX(-sign * Math.atan(slope)))
         .multiply(new T.Matrix4().makeRotationZ(0.081))
-        .setPosition(X + (alongZ ? 0 : sign * 0.177), y, Z - (alongZ ? sign * 0.177 : 0))
+        .setPosition(X + dz * sign * 0.177, wheelY, Z - dx * sign * 0.177)
       bikes.push({ matrix, color })
-      for (const d of [-0.53, 0.53])
-        land.shade(X + (alongZ ? d : side), Z + (alongZ ? -side : d), 0.39, 0.73)
+      for (const v of [-0.53, 0.53]) land.shade(X + dz * side + dx * v, Z - dx * side + dz * v, 0.39, 0.73)
     }
   }
+  row(-158.67, 105.53, [0, 0x477566, 0, 0xb6bcbc], false, 'brick')
+  row(-148.04, 105.53, [0, 0x465c83, 0, 0], false, 'brick')
   row(49.77, 141.69, [0, 0, 0, 0], true, true) // Skinner
   row(-190.16, -70.25, [0x385f79, 0, 0xc04431, 0], false, true) // Jiménez
   row(110.9, -81.12, [0, 0x42654d, 0xeeb34d, 0]) // Symons

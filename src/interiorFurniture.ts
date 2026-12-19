@@ -507,6 +507,7 @@ export function furnishings(
     plant(x + w * 0.5 - 0.62, s * (cross + 0.72), 0.88)
   }
   return {
+    folio,
     readingCarpet: reading.readingCarpet,
     bench,
     solid: block,

@@ -349,8 +349,9 @@ export function landmarks(
   } else if (code === 'MCK') {
     if (entry) {
       // Espresso machine and two grinders on the café worktop.
-      const x = aisle + w / 2,
-        d = cross + layout.depth * 0.5 + 1.42
+      const cafe = layout.plan.suites.find((r) => r.number === '1137')!
+      const x = aisle + cafe.x,
+        d = cross + cafe.z + 1.42
       b.box(metal, 0xbab8aa, x, 1.326, d, 1.131, 0.52, 0.453)
       b.box(metal, ink, x, 1.288, d - 0.235, 1.046, 0.253, 0.028)
       for (let i = -1; i <= 1; i++) {

@@ -1,3 +1,7 @@
+import { siteFurniture } from './siteFurniture'
+import { odkGarden } from './odkGarden'
+import { bays, setback } from './walkFinishes'
+import { angle, world } from './basinGrade'
 import { bikeParking } from './bikeParking'
 import { terrapin, marker } from './terrapin'
 import * as T from 'three'
@@ -9,7 +13,6 @@ const v = T.Vector3
 const pi = Math.PI
 const box = (x: number, y: number, z: number, w: number, h: number, d: number) =>
   new T.BoxGeometry(w, h, d).translate(x, y, z)
-const cylinder = (r: number, h: number, y: number) => new T.CylinderGeometry(r, r, h, 16).translate(0, y, 0)
 const tube = (r: number, p: number[][]) =>
   new T.TubeGeometry(new T.CatmullRomCurve3(p.map(([x, y, z]) => new v(x, y, z))), p.length * 3, r, 6, false)
 function bench() {
@@ -38,18 +41,6 @@ function bench() {
   for (const z of [-0.235, 0.235]) g.push(box(0, 0.361, z, 1.73, 0.046, 0.032))
   return mergeGeometries(g)
 }
-function bin() {
-  const g: T.BufferGeometry[] = [
-    cylinder(0.284, 0.73, 0.39),
-    cylinder(0.325, 0.062, 0.071),
-    cylinder(0.332, 0.048, 0.782),
-    cylinder(0.334, 0.055, 0.972),
-  ]
-  for (let i = 0; i < 23; i++) g.push(box(0.29, 0.432, 0, 0.032, 0.675, 0.049).rotateY((pi * 2 * i) / 23))
-  for (const x of [-0.26, 0.26]) g.push(box(x, 0.878, 0, 0.057, 0.16, 0.044))
-  return mergeGeometries(g)
-}
-
 type Bounds = { x: number; z: number; width: number; depth: number }
 export function fixtures(scene: T.Scene, land: ReturnType<typeof createLand>) {
   const blocks: Bounds[] = [],
@@ -63,9 +54,8 @@ export function fixtures(scene: T.Scene, land: ReturnType<typeof createLand>) {
     scene.add(mesh)
   }
   const at = (x: number, z: number, a = 0) =>
-    new T.Matrix4().makeRotationY(a).setPosition(x, elevation(x, z), z)
+    new T.Matrix4().makeRotationY(a).setPosition(x, land.surface(x, z) ?? elevation(x, z), z)
   const benches: T.Matrix4[] = [],
-    bins: T.Matrix4[] = [],
     racks: T.Matrix4[] = []
   function placeBench(x: number, z: number, side: number, a: number) {
     benches.push(at(x, z, a))
@@ -84,7 +74,7 @@ export function fixtures(scene: T.Scene, land: ReturnType<typeof createLand>) {
     const seat = {
       x,
       z,
-      y: elevation(x, z) + 0.46,
+      y: (land.surface(x, z) ?? elevation(x, z)) + 0.46,
       yaw: side === 1 ? 0 : pi,
       standX: x,
       standZ: z - 0.88 * side,
@@ -92,21 +82,24 @@ export function fixtures(scene: T.Scene, land: ReturnType<typeof createLand>) {
     seats.push(seat)
   }
   for (const side of [1, -1]) {
-    for (const x of [5.4, 13.3, 21.2, 29.1, 44.8, 52.7, 60.6, 68.5])
-      placeBench(x, -2.606 - x * 0.01447 + side * 5.67, side, 0.01447)
-    for (const x of [-155, -125, -82, -55, 3, 24, 65, 108, 134]) placeBench(x, side * 43.3 - 2, side, 0)
-    for (const x of [-157, -40, 20, 115]) {
-      const z = side * 51.8 - 1.85
-      bins.push(at(x, z))
-      land.shade(x, z, 0.98, 0.86)
-      blocks.push({ x, z, width: 0.6, depth: 0.6 })
+    for (const u of bays) {
+      const { x, z } = world(u, side * setback)
+      placeBench(x, z, side, angle)
     }
+    for (const x of [-155, -125, -82, -55, 3, 24, 65, 108, 134]) placeBench(x, side * 43.3 - 2, side, 0)
   }
+  siteFurniture(scene, land, blocks)
+  const bed = odkGarden(scene)
+  blocks.push(bed)
+  for (let k = -4; k <= 4; k++)
+    for (const sign of [-1, 1]) {
+      land.shade(bed.x + k, bed.z + sign * 1.966, 0.82, 0.53)
+      land.shade(bed.x + sign * 4.052, bed.z + 0.46 * k, 0.61, 0.51)
+    }
   bikeParking(scene, land, racks, blocks)
   group(bench(), benches)
-  group(bin(), bins)
   group(
-    tube(0.031, [
+    tube(0.02413, [
       [0, -0.1, -0.39],
       [0, 0.61, -0.39],
       [0, 0.84, -0.265],

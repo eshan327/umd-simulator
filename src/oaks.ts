@@ -180,20 +180,13 @@ function oak(seed: number) {
       .clone()
       .lerp(elbow, 0.57)
       .addScaledVector(radial(a, 0.28, -0.18), -1)
-    close(
-      [origin, shoulder, elbow, fork, wrist, end],
-      [r, r * 0.86, r * 0.77, r * 0.53, r * 0.26, 0.012],
-      5,
-    )
+    close([origin, shoulder, elbow, fork, wrist, end], [r, r * 0.86, r * 0.77, r * 0.53, r * 0.26, 0.012], 5)
     tips.push(end)
     for (let j = 0; j < 5; j++) {
       const q = [elbow, fork, wrist, fork, elbow][j]
       const angle = a + [0.59, -0.38, 0.29, 0.38, -0.66][j] + (random() - 0.5) * 0.28
       const spread = reach * [0.54, 0.99, 1.07, 0.89, 0.67][j]
-      const y = Math.max(
-        q.y - 0.6,
-        h + [3.1, 0.34, -1.69, 0.24, 1.64][j] * (1 - i * 0.08) + random() * 2 - 1,
-      )
+      const y = Math.max(q.y - 0.6, h + [3.1, 0.34, -1.69, 0.24, 1.64][j] * (1 - i * 0.08) + random() * 2 - 1)
       const p = radial(angle, spread, y).add(jitter(1.3))
       const mid = q.clone().lerp(p, 0.56).add(jitter(1.54))
       const curve = close([q, mid, p], [r * 0.38, r * 0.22, 0.007], 3)
@@ -267,21 +260,23 @@ function leaves() {
       vec3 n=normalize(vec3(outXZ.x,.32+height,outXZ.y));
       float lit=max(0.,dot(uSun,n));
       float rim=pow(max(0.,dot(normalize(c-cameraPosition),uSun)),4.);
-      float brightness=(.46+.26*height+.66*lit+.22*rim)*(.66+.48*uv.y);
+      float brightness=(.475+.27*height+.72*lit+.28*rim)*(.675+.452*uv.y);
       brightness*=.87+.12*sin(c.y*2.55+c.x*1.1);
       float change=instanceColor.b;
       if(change>0. && change<1.45){
         change+=.067*sin(c.y*.65+c.x*.22)+.047*outXZ.x;
       }
       float backlight=pow(max(.0,dot(uSun,normalize(c-cameraPosition))),6.);
-      brightness+=backlight*.151*(1.-uSeason.w)*uSeason.z;
+      brightness+=backlight*.238*(1.-uSeason.w)*uSeason.z;
       float flicker=.977+.045*sin(.48*c.z+1.37*c.x+.64*c.y+t*.43);
       brightness*=flicker;
       vec3 tint=mix(vec3(.44,.64,.72),vec3(.77,1.12,.91),uSeason.y);
-      vec3 gold=mix(vec3(1.6,.86,.37),vec3(1.84,.26,.15),smoothstep(.68,1.05,change));
+      vec3 gold=mix(vec3(1.93,1.07,.315),vec3(2.01,.271,.156),smoothstep(.617,1.013,change));
       tint=mix(tint,gold,uSeason.x*smoothstep(.155,.783,change));
-      if(change>1.6)tint=mix(vec3(.52,.16,.35),vec3(.85,.118,.15),uSeason.x);
+      if(change>1.6)tint=mix(vec3(.72,.384,.35),vec3(1.31,.142,.115),uSeason.x);
       if(change< -2.)tint=mix(vec3(.28,.39,.67),vec3(.31,.275,.43),uWind.z);
+      // Scattered sun comes through the fine sprays facing the sun.
+      tint*=mix(vec3(1.),vec3(1.24,1.142,.827),backlight*uSeason.z*(1.-uSeason.w));
       vec3 noon=mix(vec3(1.08,.61,.41),vec3(1.),smoothstep(.03,.49,uSun.y));
       vec3 day=mix(vec3(.023,.046,.075),noon,uSeason.z);
       vColor.rgb=tint*brightness*day*(1.-uSeason.w*.26);
@@ -297,7 +292,11 @@ function leaves() {
   }
 }
 
-export function growOaks(scene: T.Scene, trees: Tree[]) {
+export function growOaks(
+  scene: T.Scene,
+  trees: Tree[],
+  ground: (x: number, z: number) => number = elevation,
+) {
   const random = seeded(84972)
   const variants = [oak(7), oak(231), oak(998), oak(472)]
   const foliage = leaves()
@@ -310,11 +309,18 @@ export function growOaks(scene: T.Scene, trees: Tree[]) {
     s.uniforms.oakEye = eye
     s.uniforms.oakSpan = span
     s.vertexShader =
-      'uniform vec3 oakEye; uniform vec2 oakSpan; attribute vec3 remote;\n' +
+      'uniform vec3 oakEye; uniform vec2 oakSpan; attribute vec3 remote; attribute vec2 rootSlope;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `float taper=smoothstep(oakSpan.x,oakSpan.y,distance(instanceMatrix[3].xyz,oakEye));
-       vec3 transformed=mix(position,remote,taper);`,
+       vec3 transformed=mix(position,remote,taper);
+       // Anchor the flare on the actual local crossfall, including the
+       // steep banks below Willow Walk. The upright leader stays vertical.
+       if(position.y<.87){
+         vec3 baseOffset=mat3(instanceMatrix)*transformed;
+         float reach=smoothstep(.26,.95,length(baseOffset.xz));
+         transformed.y+=dot(baseOffset.xz,rootSlope)*(.38+.62*reach)*(1.-smoothstep(.09,.87,position.y));
+       }`,
       )
   }
   depth.onBeforeCompile = shape
@@ -340,12 +346,18 @@ export function growOaks(scene: T.Scene, trees: Tree[]) {
       #include <normal_fragment_maps>
       vec3 oakNormal=inverseTransformDirection(normal,viewMatrix);
       float up=oakNormal.y;
-      float low=1.-smoothstep(.02,2.16,vTrunk.x);
+      float low=1.-smoothstep(.02,2.35,vTrunk.x);
       float grain=texture2D(map,vMapUv*vec2(.55,.29)+vTrunk.y).r;
       float moss=low*smoothstep(.053,.27,grain)*smoothstep(-.46,.61,-oakNormal.z);
-      diffuseColor.rgb*=.824+.62*grain+.064*sin(vTrunk.y);
+      // Tangent-free bark relief. Restrict it to near trunks so the fine
+      // vertical fissures remain stable in the distance.
+      float barkDistance=1.-smoothstep(11.,26.,length(vViewPosition));
+      float fissure=texture2D(map,vMapUv*vec2(2.3,.907)+vTrunk.y).g;
+      float relief=(fissure-.054)*barkDistance;
+      diffuseColor.rgb*=.924+.77*grain+.085*sin(vTrunk.y)+relief*1.29;
+      normal=normalize(normal+mat3(viewMatrix)*vec3(oakNormal.z,0.,-oakNormal.x)*relief*3.63);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.041,.061,.018),moss*.64);
-      diffuseColor.rgb*=1.-.41*low;
+      diffuseColor.rgb*=1.-.29*low;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.75,.78),uSnow*smoothstep(.35,.72,up));
     `,
       )
@@ -354,10 +366,7 @@ export function growOaks(scene: T.Scene, trees: Tree[]) {
   const bough = new T.BufferGeometry()
   bough.setAttribute(
     'position',
-    new T.Float32BufferAttribute(
-      [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0, 0, 0, 0.16],
-      3,
-    ),
+    new T.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0, 0, 0, 0.16], 3),
   )
   bough.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0.5, 0.5], 2))
   bough.setIndex([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4])
@@ -415,14 +424,26 @@ export function growOaks(scene: T.Scene, trees: Tree[]) {
       return g
     }
     const shapes = variants.map((v) => [range(v.near), range(v.winter)])
+    const slopes = shapes.map((pair) => {
+      const grade = new T.InstancedBufferAttribute(new Float32Array(Math.ceil(n / 4) * 2), 2)
+      for (const geometry of pair) geometry.setAttribute('rootSlope', grade)
+      return grade
+    })
     const forest = shapes.map((v) => new T.InstancedMesh(v[0], bark, Math.ceil(n / 4)))
-    const roots = group.map(({ x, z }) => new V(x, elevation(x, z) - 0.04, z))
+    const roots = group.map(({ x, z }) => new V(x, ground(x, z) - 0.039, z))
     // Distribute the same layers through every seasonal draw range.
     const cards = new T.InstancedMesh(bough, foliage.mat, n * tips * 3)
     const lines = new Float32Array(n * variants[0].twigs.length * 3)
     group.forEach(({ x, z, scale, height, flush }, i) => {
       const j = i % 4
-      dummy.position.set(x, elevation(x, z) - 0.04, z)
+      const step = Math.max(0.48, 1.033 * scale)
+      const slope = (a: number, b: number) => T.MathUtils.clamp((a - b) / (2 * step), -0.45, 0.45) / height
+      slopes[j].setXY(
+        Math.floor(i / 4),
+        slope(ground(x + step, z), ground(x - step, z)),
+        slope(ground(x, z + step), ground(x, z - step)),
+      )
+      dummy.position.copy(roots[i])
       const aspect = 0.897 + 0.209 * Math.abs(Math.sin(x * 4.75 + z * 0.78))
       dummy.scale.set(scale * aspect, height, scale / aspect)
       dummy.rotation.set(0, TAU * random(), 0)
@@ -513,13 +534,13 @@ export function growOaks(scene: T.Scene, trees: Tree[]) {
   }
   return (seconds: number, camera?: T.Camera) => {
     if (camera) eye.value.copy(camera.position)
-    span.value.set(59 + weather.winter * 75, 131 + weather.winter * 140)
+    // Retain the long bare winter silhouette. Condense the fine interior
+    // branches under dense canopies earlier, with the same continuous blend.
+    span.value.set(47 + weather.winter * 87, 108 + weather.winter * 163)
     foliage.update(seconds)
-    bark.color.setRGB(1.57, 1.68, 1.73).multiplyScalar(1 - 0.39 * weather.wet)
+    bark.color.setRGB(1.79, 1.93, 2.06).multiplyScalar(1 - 0.39 * weather.wet)
     snow.value = weather.snow
-    brush.color
-      .setRGB(0.064, 0.048, 0.038)
-      .multiplyScalar(0.04 + weather.day * 0.88 + weather.snow * 0.24)
+    brush.color.setRGB(0.064, 0.048, 0.038).multiplyScalar(0.04 + weather.day * 0.88 + weather.snow * 0.24)
     for (const update of chunks) update()
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { weather } from './conditions'
+import { floatingLeaves, rimPanels } from './fountainDetails'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -128,14 +129,20 @@ export function granite() {
 }
 
 const waterVertex = /* glsl */ `
+  #include <common>
+  #include <shadowmap_pars_vertex>
   varying vec3 localPos;
   varying vec3 worldPos;
   varying vec2 bounds;
   void main() {
     localPos=position;
     bounds=uv;
-    worldPos=(modelMatrix*vec4(position,1.)).xyz;
-    gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
+    vec4 worldPosition=modelMatrix*vec4(position,1.);
+    worldPos=worldPosition.xyz;
+    vec4 mvPosition=viewMatrix*worldPosition;
+    vec3 transformedNormal=normalMatrix*normal;
+    #include <shadowmap_vertex>
+    gl_Position=projectionMatrix*mvPosition;
   }
 `
 
@@ -161,6 +168,13 @@ const weatherUniforms = /* glsl */ `
 
 const waterFragment = /* glsl */ `
   ${weatherUniforms}
+  #include <common>
+  #include <packing>
+  #include <shadowmap_pars_fragment>
+  uniform bool receiveShadow;
+  #include <shadowmask_pars_fragment>
+  uniform sampler2D cloudPhoto;
+  uniform float overcast;
   uniform float mirrorY;
   uniform float reflectWeight;
   uniform mat4 mirrorMatrix;
@@ -189,8 +203,17 @@ const waterFragment = /* glsl */ `
   // For off-screen rays and lower graphics tiers, approximate the line of
   // canopy, red brick and pale columns around the open Mall.
   vec3 skyline(vec3 r){
-    vec3 sky=mix(horizon,zenith,smoothstep(-.018,.56,r.y));
-    vec2 arc=vec2(atan(r.z,r.x)*1.48,r.y*2.);
+    // Same cloud photograph, orientation and drift as the rendered sky.
+    // When a reflection misses the live mirror it stays in the same sky.
+    float az=atan(r.z,r.x);
+    vec3 sky=mix(horizon,zenith,pow(smoothstep(-.05,.54,r.y),.397));
+    vec2 skyUV=vec2(az*.15915494+.197+time*.00022,asin(clamp(r.y,-1.,1.))*.31831+.5);
+    float cloud=textureLod(cloudPhoto,skyUV,1.7).r;
+    float fraction=smoothstep(.055,.68,cloud)*smoothstep(.018,.12,r.y);
+    float warm=(1.-smoothstep(.05,.48,sunDir.y))*(1.-overcast)*day;
+    vec3 light=mix(vec3(.044,.068,.113),mix(vec3(1.02,1.03,1.04),vec3(1.18,.54,.26),warm),day);
+    sky=mix(sky,light*(.65+.42*cloud),fraction*(.57+.275*day)*(1.-overcast*.2));
+    vec2 arc=vec2(az*1.48,r.y*2.);
     vec4 crown=texture2D(normalField,arc);
     float gap=abs(r.z);
     float canopy=smoothstep(.09,.41,gap);
@@ -233,7 +256,12 @@ const waterFragment = /* glsl */ `
     vec4 a=texture2D(normalField,p*vec2(.45,.164)+vec2(-.056,.016)*time);
     vec4 b=texture2D(normalField,p.yx*vec2(.32,.252)+vec2(.017,-.033)*time);
     vec4 fine=texture2D(normalField,p*.94-vec2(.188,.059)*time);
-    vec2 slopes=(a.rg+b.gr-1.)*.082+(fine.gr-.5)*(.043*taper+.245*plume);
+    // Gentle, longer capillary patterns in the quiet middle of each pool.
+    // A sheltered band against the walls damps their high frequencies.
+    float fetch=smoothstep(.0,.28,bank);
+    float wind=.73+.18*sin(.84*p.x+.53*p.y-.82*time+a.b)+.18*rain;
+    vec2 slopes=(a.rg+b.gr-1.)*(.076*wind)+(fine.gr-.5)*(.034*taper+.245*plume);
+    slopes*=.64+.36*fetch;
     // Wind crosses the broad waves on the long axis of each pool.
     float breeze=sin(dot(p,vec2(4.1,6.3))-time*1.82+1.37*b.b);
     slopes+=vec2(.006,.009)*breeze*(.36+a.b);
@@ -256,7 +284,8 @@ const waterFragment = /* glsl */ `
     vec3 n=normalize(vec3(slopes.x,1.,slopes.y));
     vec3 r=reflect(-v,n);
     float facing=clamp(dot(n,v),0.,1.);
-    float fresnel=.072+.889*pow(1.-facing,3.16);
+    float fresnel=.045+.913*pow(1.-facing,3.7);
+    float beam=sunStrength*getShadowMask();
 
     // Refract to a dark ceramic bed. At the perimeter the view meets a
     // vertical submerged tile wall before it reaches the floor.
@@ -276,13 +305,18 @@ const waterFragment = /* glsl */ `
     float clarity=1.-smoothstep(.1,.78,max(width.x,width.y));
     float grout=max(seam.x,seam.y);
     float variation=hash(floor(tile));
-    vec3 bed=vec3(.017,.053,.045)*(1.+((variation-.5)*.42-.32*grout)*clarity);
-    float caustics=1.-smoothstep(.004,.086,abs(a.b-b.b-.045+.093*(fine.b-.5)));
-    bed+=vec3(.012,.027,.023)*caustics*clarity*sunStrength*(.18+.68*b.b);
+    vec3 bed=vec3(.026,.066,.052)*(1.+((variation-.5)*.46-.48*grout)*clarity);
+    // Light patterns live in bed space, viewed through the moving surface.
+    // Align them to the refracted hit to avoid sliding against the grout.
+    vec2 low=bedUV*vec2(.28,.335);
+    vec2 streaks=texture2D(normalField,low+vec2(-.038,.026)*time).rg;
+    float caustics=1.-smoothstep(.004,.068,abs(streaks.x-streaks.y+.072*(fine.b-.5)));
+    bed+=vec3(.018,.034,.025)*caustics*clarity*beam*(.18+.68*b.b);
+    bed*=exp(-vec3(.99,.24,.19)*travel);
     float shadowShift=.52/max(.21,sunDir.y);
     float bankSun=min(halfWidth-abs(p.y+sunDir.z*shadowShift),min(xMin+sunDir.x*shadowShift,bounds.y-sunDir.x*shadowShift));
     bed*=1.-.50*sunStrength*(1.-smoothstep(-.055,.094,bankSun));
-    bed*=mix(.37,1.,step(depth,travel))*(.065+day*(.58+.37*sunStrength));
+    bed*=mix(.38,1.,step(depth,travel))*(.065+day*(.58+.48*beam));
 
     // Reproject the closest mirror to the reflected eye of every tier.
     // Higher and lower pools share the distant reflected directions while
@@ -307,7 +341,7 @@ const waterFragment = /* glsl */ `
     float meniscus=1.-smoothstep(.002,.011+fwidth(bank),abs(bank-.012));
     color+=horizon*.123*meniscus*taper;
     float glint=max(0.,dot(r,sunDir));
-    color+=vec3(1.,.83,.52)*sunStrength*(pow(glint,155.)*.48+pow(glint,1520.)*7.);
+    color+=vec3(1.,.83,.52)*beam*(pow(glint,155.)*.48+pow(glint,1520.)*7.);
     color*=.48+.52*smoothstep(.0,.18,bank);
     color*=1.-channel*.79*(1.-smoothstep(impact-.073,impact,bounds.x));
 
@@ -320,11 +354,16 @@ const waterFragment = /* glsl */ `
     // The edges of a sheet entrain air in short, meandering windrows.
     float streak=exp(-5.3*abs(wake-.154*eddy.b-.071*fine.r));
     foam+=.26*streak*smoothstep(.28,.84,fine.r+.29*eddy.g);
-    float whites=channel*smoothstep(.245,.81,foam);
+    // Looser rivulets of bubbles move downstream from the strike zone.
+    float trail=max(.0,bounds.x-impact);
+    float patches=exp(-3.7*trail)*smoothstep(impact-.024,impact+.049,bounds.x);
+    vec2 bubbles=texture2D(normalField,p*vec2(1.81,2.13)-vec2(.39,.062)*time+.17*eddy.rg).ba;
+    foam+=patches*(.25+.98*smoothstep(.71,1.13,bubbles.x+fine.b*.55))*bubbles.y;
+    float whites=channel*smoothstep(.24,.84,foam);
     vec3 froth=vec3(.71,.79,.81)*(.47+.54*eddy.b+.53*fine.a)*(.053+.81*day);
-    color=mix(color,froth,whites);
+    color=mix(color,froth*(.77+.23*beam),whites);
     float sparkle=smoothstep(.77,.96,eddy.b+.24*a.b)*pow(fine.a,7.);
-    color+=vec3(1.4,1.31,1.08)*sparkle*(.07+1.29*plume)*taper*sunStrength;
+    color+=vec3(1.4,1.31,1.08)*sparkle*(.07+1.29*plume)*taper*beam;
     // Paired recessed wall lamps, plus a warmer row under each falling
     // sheet. Distort their soft pools of light with the surface normal.
     float night=1.-day;
@@ -376,7 +415,7 @@ const fallFragment = /* glsl */ `
     vec4 grain=texture2D(normalField,vec2(fold*.77,t*.29-time*.86));
     vec4 threads=texture2D(normalField,vec2(fold*2.81+grain.r*.02,t*.39-time*1.14));
     vec4 mist=texture2D(normalField,vec2(offset*2.52,t*1.76-time*2.12));
-    float base=smoothstep(.918,1.,t+.056*(mist.b-.5));
+    float base=smoothstep(.894,1.,t+.084*(mist.b-.5));
     float lip=1.-smoothstep(.0,.175,t);
     vec3 view=normalize(cameraPosition-worldPos);
     vec3 normal=normalize(vec3(1.15*t+.045,impact*.67+.148*(grain.g-.5),
@@ -386,6 +425,12 @@ const fallFragment = /* glsl */ `
     float ribbons=smoothstep(.2,.92,grain.b*.36+pour.b*.55+threads.b*.34);
     vec3 sky=mix(horizon,zenith,smoothstep(.01,.51,r.y));
     float ridge=smoothstep(.38,.85,threads.r*.4+grain.b*.6)*smoothstep(.31,.77,pour.b);
+    // Streaming capillaries narrow as the free sheet accelerates. Reduce
+    // their contrast at grazing angles rather than glittering in the distance.
+    float ridges=fold*89.+(pour.g-.5)*6.+(grain.r-.5)*2.4;
+    float strand=pow(max(.0,cos(ridges)),7.)*(1.-smoothstep(.7,3.,fwidth(ridges)));
+    float veil=strand*smoothstep(.025,.23,t)*(.29+.71*threads.b);
+    ridge+=.33*veil;
     vec3 c=mix(vec3(.007,.019,.019)*(.081+day),sky*.53,
               (.044+.23*ribbons+.41*ridge+.27*pow(1.-facing,2.))*
               (.17+.83*smoothstep(-.07,.28,r.y)));
@@ -395,7 +440,7 @@ const fallFragment = /* glsl */ `
     float stria=smoothstep(.18,.76,pour.b*.39+threads.r*.32+grain.b*.51);
     c=mix(c,horizon*.83,lip*(.58+grain.b*.38));
     c*=.62+.38*smoothstep(.0,.072,throat-abs(flow.x));
-    float alpha=clamp(.27+.23*stria+.15*ribbons+.31*base+.52*lip+.34*spark+.27*ridge,.26,.97);
+    float alpha=clamp(.23+.15*veil+.23*stria+.15*ribbons+.31*base+.52*lip+.34*spark+.27*ridge,.26,.97);
     alpha*=1.-.41*smoothstep(.68,.94,t)*(1.-stria)*(1.-base);
     float fog=length(cameraPosition-worldPos)*haze;
     float wallLight=mod(flow.x+.493,.986)-.493;
@@ -457,8 +502,7 @@ function makeSpray(time: { value: number }, day: { value: number }) {
 // No individual names are inferred from the photographs.
 function addInscriptions(parent: THREE.Group) {
   const canvas = document.createElement('canvas')
-  canvas.width = 1536
-  canvas.height = 1024
+  canvas.width = canvas.height = 2048
   const ctx = canvas.getContext('2d')!
   ctx.font = '156px Georgia, serif'
   ctx.textAlign = 'center'
@@ -494,6 +538,7 @@ function addInscriptions(parent: THREE.Group) {
     }
   }
   ctx.restore()
+  const imprints = rimPanels(ctx, randomStream())
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = 8
@@ -511,12 +556,12 @@ function addInscriptions(parent: THREE.Group) {
     for (let i = 0; i < uv.count; i++) {
       const u = uv.getX(i),
         v = uv.getY(i)
-      uv.setXY(i, east ? 0.167 + u * 0.666 : u, east ? v * 0.368 : 0.375 + v * 0.625)
+      uv.setXY(i, 0.75 * (east ? 0.167 + u * 0.666 : u), 0.5 + 0.5 * (east ? v * 0.368 : 0.375 + v * 0.625))
     }
     g.rotateX(-Math.PI / 2).rotateY(east ? Math.PI / 2 : -Math.PI / 2)
     return g.translate(east ? edges[5] - endCap / 2 : endCap / 2, levels[east ? 4 : 0] + freeboard + 0.001, 0)
   }
-  const text = new THREE.Mesh(mergeGeometries([seal(false), seal(true)]), ink)
+  const text = new THREE.Mesh(mergeGeometries([seal(false), seal(true), ...imprints]), ink)
   text.receiveShadow = true
   parent.add(text)
   // The two rectangular memorial inserts and the dark riser share
@@ -709,7 +754,8 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
           float strip=1.-smoothstep(.006-width*.48,.009+width*.48,abs(lipDistance-.031));
           float bevel=1.-smoothstep(.0,.016+width*.48,lipDistance);
           diffuseColor.rgb*=1.+(.21*bevel-.41*strip)*topFace*(1.-smoothstep(.008,.052,width));
-          float inward=max(0.,abs(vStone.z)-2.125);
+          float endDistance=max(${endCap}-vStone.x,vStone.x-${edges[5] - endCap});
+          float inward=max(0.,max(abs(vStone.z)-${wet},endDistance));
           float fleck=texture2D(map,vMapUv*.27+vec2(vStone.x*.078,.16)).r;
           float vein=texture2D(map,vec2(vStone.x*.031+vStone.y*.057,vStone.z*.052)).r;
           float plume=1.-smoothstep(.08,.61,min(min(abs(vStone.x-14.78),abs(vStone.x-29.43)),min(abs(vStone.x-44.15),abs(vStone.x-58.60))));
@@ -719,6 +765,13 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
           float heel=1.-smoothstep(.0,.072+width,abs(lipDistance-.31));
           stain*=1.-.109*heel*topFace;
           float waterline=1.-smoothstep(.0,.091,inward+fleck*.027);
+          float tide=1.-smoothstep(.0,.057,abs(vStone.y-${levels[0]}));
+          tide+=1.-smoothstep(.0,.057,abs(vStone.y-${levels[1]}));
+          tide+=1.-smoothstep(.0,.057,abs(vStone.y-${levels[2]}));
+          tide+=1.-smoothstep(.0,.057,abs(vStone.y-${levels[3]}));
+          tide+=1.-smoothstep(.0,.057,abs(vStone.y-${levels[4]}));
+          float runnel=smoothstep(.38,.71,wash)*plume*waterline;
+          stain*=1.-.29*waterline*tide-.09*runnel;
           float splash=max(waterline,saturated);
           diffuseColor.rgb*=stain*(1.-.19*splash);
           float oxidation=smoothstep(.38,.77,vein)*(.19+.81*(1.-topFace));
@@ -888,8 +941,12 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
   const water = new THREE.Mesh(
     makePools(),
     new THREE.ShaderMaterial({
+      lights: true,
       uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
         ...light,
+        cloudPhoto: { value: scene.environment },
+        overcast: { value: 0 },
         mirrorY,
         reflectWeight,
         mirrorMatrix,
@@ -903,6 +960,7 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
       fragmentShader: waterFragment,
     }),
   )
+  water.receiveShadow = true
   const sheets = new THREE.Mesh(
     makeSheets(),
     new THREE.ShaderMaterial({
@@ -916,7 +974,8 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
     }),
   )
   const spray = makeSpray(time, light.day)
-  group.add(water, sheets, spray)
+  const leaves = floatingLeaves(randomStream(), time)
+  group.add(water, sheets, spray, leaves)
 
   // A single merged mesh has an overly large bounding sphere. Test the
   // five shallow volumes before paying for another full-scene reflection.
@@ -961,11 +1020,13 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
   }
 
   function update(t: number, camera: THREE.PerspectiveCamera, quality: number) {
+    leaves.visible = !!weather.autumn && weather.snow < 0.01
     time.value = t
     light.day.value = weather.day
     snow.value = weather.snow
     light.haze.value = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0
     light.rain.value = weather.rain
+    water.material.uniforms.overcast.value = 0.93 * weather.rain + 0.78 * weather.snow + 0.62 * weather.mist
     light.autumn.value = weather.autumn
     light.sunStrength.value =
       weather.day *

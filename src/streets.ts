@@ -1,6 +1,6 @@
 import { bays, spacing } from './parking'
 import * as T from 'three'
-import paving from '../study/data/paving.json'
+import paving from '../study/data/paving.json' with { type: 'json' }
 import { extraPaving } from './extension'
 
 // The county layer mixes narrow paths, parking and roadway. Markings,

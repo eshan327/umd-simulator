@@ -1,3 +1,5 @@
+import { porchFinishes, wallLantern } from './porchFinishes'
+import { sundial } from './sundial'
 import { courtDetails } from './archCourts'
 import { mallRoofs, roofSurfaces } from './mallRoofs'
 import { roofDetails } from './roofDetails'
@@ -156,6 +158,58 @@ function facade(
       }
     }
   }
+  // The county shell has no mouldings. A narrow painted reveal frames
+  // each sash. The surrounding lintel material follows the photographs,
+  // including the wedge keystones on Patterson's long brick wings.
+  const trimHead = (y1: number, left: number, right: number, pale: boolean) => {
+    if (!skin || skin.head === 'modern') return
+    const c = skin.code
+    const keyed = !pale && (c === 'HJP' || c === 'SYM')
+    const row = !pale && (keyed || ['ESJ', 'TLF', 'SKN', 'KEY', 'WDS', 'MMH', 'JMZ', 'CHC'].includes(c))
+    if (row) {
+      // A shallow brick jack arch. The individual bricks fan out towards
+      // the upper bed joint, leaving the painted frame visible beneath.
+      const l = left - 0.039,
+        r = right + 0.039,
+        w = r - l
+      const n = Math.max(7, Math.round(w / 0.139))
+      const y0 = y1 + 0.056,
+        dy = keyed ? 0.244 : 0.211
+      for (let k = 0; k < n; k++) {
+        const a = k / n,
+          b = (k + 1) / n
+        city.face(m.solid, k % 3 === 1 ? 0x98523b : k % 3 === 2 ? 0x8b4336 : 0x854638, [
+          point(l + w * a + 0.004, y0, 0.021),
+          point(l + w * b - 0.004, y0, 0.021),
+          point(l + w * b + 0.258 * (b - 0.5) - 0.004, y0 + dy, 0.021),
+          point(l + w * a + 0.258 * (a - 0.5) + 0.004, y0 + dy, 0.021),
+        ])
+      }
+    }
+    city.face(
+      m.stone,
+      pale ? 0xd6cdbd : skin.paint,
+      face(left - 0.053, right + 0.053, y1, y1 + (row ? 0.052 : 0.083), 0.046),
+    )
+    // Continue the painted head through the shadowed reveal.
+    city.face(m.solid, 0xa59987, [
+      point(left, y1, 0.046),
+      point(left, y1, -0.151),
+      point(right, y1, -0.151),
+      point(right, y1, 0.046),
+    ])
+    if (keyed) {
+      const u = (left + right) / 2
+      const h = c === 'HJP' ? 0.391 : 0.31
+      const a = point(u - 0.092, y1 + 0.007, 0.114)
+      const b = point(u + 0.092, y1 + 0.007, 0.114)
+      const d = point(u - 0.152, y1 + h, 0.126)
+      const e = point(u + 0.152, y1 + h, 0.126)
+      city.face(m.stone, bone, [a, b, e, d])
+      city.face(m.stone, offWhite, [d, e, point(u + 0.152, y1 + h, 0.004), point(u - 0.152, y1 + h, 0.004)])
+      city.face(m.stone, shadow, [b, a, point(u - 0.092, y1, 0.018), point(u + 0.092, y1, 0.018)])
+    }
+  }
   // Cut each opening through the brickwork. A pane placed centimetres
   // over an unbroken wall competes with it in the depth buffer down the Mall.
   wall(0, width, bottom, sill)
@@ -198,7 +252,7 @@ function facade(
       const [e, f, g, h] = face(left, right, y0, y1, -0.155)
       city.face(m.brick, 0xc2ada1, [a, e, h, d], undefined, 3.45)
       city.face(m.brick, 0xb2a092, [f, b, c, g], undefined, 3.45)
-      city.face(m.solid, 0x766859, [h, g, c, d])
+      if (!skin || modern) city.face(m.solid, 0x766859, [h, g, c, d])
       if (modern) {
         const depth = -0.095
         for (const u of [left, center, right])
@@ -206,9 +260,25 @@ function facade(
         for (const h of [y0, y1 - 0.48, y1])
           city.face(m.metal, paint, face(left, right, h - 0.038, h + 0.038, depth))
       }
+      if (!modern && skin) {
+        trimHead(y1, left, right, y1 < belt)
+        // A narrow face turns back into the exterior reveal. The meeting
+        // rail in upper windows is already resolved in the glass material.
+        for (const sign of [-1, 1]) {
+          const x = sign < 0 ? left : right
+          city.face(m.solid, paint, face(x - 0.043, x + 0.043, y0, y1, 0.023))
+          const reveal: Point[] = [
+            point(x - sign * 0.043, y0, 0.023),
+            point(x - sign * 0.043, y1, 0.023),
+            point(x - sign * 0.043, y1, -0.146),
+            point(x - sign * 0.043, y0, -0.146),
+          ]
+          city.face(m.solid, sign < 0 ? 0xc1bbaa : 0xafa793, sign < 0 ? reveal.reverse() : reveal)
+        }
+      }
       if (j) {
         // One cap and a bevelled projecting sill on the distant storeys.
-        city.face(m.stone, 0xe6dccc, face(l, r, y1, y1 + 0.132, 0.064))
+        if (!skin || modern) city.face(m.stone, 0xe6dccc, face(l, r, y1, y1 + 0.132, 0.064))
         city.face(m.stone, 0xd8cdbc, [
           point(l, y0 - 0.125, 0.042),
           point(r, y0 - 0.125, 0.042),
@@ -244,24 +314,6 @@ function facade(
           ])
         }
       }
-      if (skin?.head === 'row') {
-        const n = Math.max(6, Math.round((r - l) / 0.098))
-        for (let k = 0; k < n; k++) {
-          const v = l + ((r - l) * k) / n
-          city.face(
-            m.solid,
-            k % 3 === 1 ? 0x9b5848 : 0x874639,
-            face(v, v + (r - l) / n - 0.007, y1 + 0.027, y1 + 0.247, 0.053),
-          )
-        }
-      } else if (skin?.head === 'key') {
-        city.face(m.stone, offWhite, [
-          point(center - 0.091, y1, 0.067),
-          point(center + 0.091, y1, 0.067),
-          point(center + 0.158, y1 + 0.291, 0.087),
-          point(center - 0.158, y1 + 0.291, 0.087),
-        ])
-      }
       // A sloping nose, end caps and dark drip edge read even in shade.
       const [s, t, u, v] = face(l, r, y0 - 0.137, y0 - 0.018, 0.139)
       const [w, k, n, o] = face(l, r, y0 - 0.137, y0 + 0.019, -0.16)
@@ -270,8 +322,9 @@ function facade(
       city.face(m.stone, shadow, [w, k, t, s])
       city.face(m.stone, bone, [w, s, v, o])
       city.face(m.stone, bone, [t, k, n, u])
-      city.face(m.stone, 0xe7dccc, face(l, r, y1, y1 + 0.153, 0.035))
-      city.face(m.solid, 0x938579, [d, c, point(right, y1, 0.035), point(left, y1, 0.035)])
+      if (!skin || modern) city.face(m.stone, 0xe7dccc, face(l, r, y1, y1 + 0.153, 0.035))
+      if (!skin || modern)
+        city.face(m.solid, 0x938579, [d, c, point(right, y1, 0.035), point(left, y1, 0.035)])
     }
     if (i > 0 && bay > 2.92 && Math.abs(Math.floor(29 * x + 19 * z)) % 18 === 1) {
       const mid = center - bay * 0.5
@@ -413,6 +466,7 @@ function makeDistrict(scene: THREE.Scene, m: Palette, height: Ground, leaves: Do
     obstacles.push({ bounds, floor, walls })
   }
   const porches = entries(city, m, height, leaves)
+  porchFinishes(city, m, height)
   city.finish(scene, 'Campus · surveyed façades and rooflines')
   return { obstacles, porches, surfaces }
 }
@@ -729,9 +783,10 @@ function makeLibrary(scene: THREE.Scene, m: Palette, blocks: Obstacle[], leaves:
         trim(8.027, 0.847 + i * 0.414, u * s + ((i % 2) - 0.5) * w * 0.364, 0.012, 0.41, 0.012, 0xc4b9a4)
       }
       blocks.push([6.96, s * u - w / 2 - 0.09, 8.22, s * u + w / 2 + 0.09])
-      b.box(m.metal, iron, 8.21, 2.01, s * u, 0.28, 0.59, 0.28)
-      b.box(m.lamp, 0xffdda9, 8.36, 2.015, s * u, 0.034, 0.42, 0.19)
-      for (const y of [1.72, 2.32]) b.box(m.metal, iron, 8.24, y, s * u, 0.39, 0.1, 0.37)
+      // Black hooded lanterns with a short bracket on the limestone joints.
+      b.box(m.metal, iron, 8.092, 2.073, s * u, 0.167, 0.403, 0.113)
+      b.rod(m.metal, iron, [8.108, 2.172, s * u], [8.305, 2.245, s * u], 0.032, 6)
+      wallLantern(b, m, 8.304, 2.052, u * s, 0.979)
     }
   }
   // Paired corner shafts, central bays open onto the library windows.
@@ -956,118 +1011,6 @@ function plantings(scene: THREE.Scene, height: Ground, obstacles: Obstacle[]) {
   instances.name = 'Library plaza · low planting beds'
   instances.castShadow = instances.receiveShadow = true
   scene.add(instances)
-}
-
-function sundial(scene: THREE.Scene, m: Palette, y: number) {
-  const b = new Masonry()
-  const brass = 0xc5984c,
-    bronze = 0x654a2f
-  b.rod(m.stone, 0xd8c7ab, [0, -0.51, 0], [0, -0.05, 0], dialRadius, 96)
-  b.rod(m.stone, 0xf0e4d2, [0, -0.08, 0], [0, 0, 0], dialRadius - 0.07, 96)
-  const ring = (r: number, wire: number, color: number) => {
-    b.geometry(
-      m.metal,
-      color,
-      new THREE.TorusGeometry(r, wire, 6, 96).rotateX(Math.PI / 2).translate(0, 0.01, 0),
-    )
-  }
-  ring(3.55, 0.015, bronze)
-  ring(3.14, 0.022, brass)
-  ring(0.69, 0.013, brass)
-  ring(0.53, 0.017, brass)
-  for (let j = 0; j < 12; j++) {
-    const t = (j * Math.PI) / 6 + 0.15
-    const x = 0.525 * Math.cos(t),
-      z = 0.525 * Math.sin(t)
-    b.rod(m.metal, brass, [x, 0.045, z], [x, 0.067, z], 0.025, 6)
-  }
-  b.rod(m.metal, bronze, [0, 0, 0], [0, 0.049, 0], 0.63, 48)
-  // Hour lines for a horizontal dial at the latitude of College Park.
-  for (let i = -30; i <= 30; i++) {
-    const hour = (i * Math.PI) / 48
-    const phi = Math.atan2(Math.sin((38.986 * Math.PI) / 180) * Math.sin(hour), Math.cos(hour))
-    const x = Math.sin(phi),
-      z = -Math.cos(phi)
-    const whole = i % 4 === 0
-    b.rod(
-      m.metal,
-      whole ? bronze : brass,
-      [x * (whole ? 0.65 : 2.86), 0.012, z * (whole ? 0.65 : 2.86)],
-      [x * 3.13, 0.012, z * 3.13],
-      whole ? 0.014 : 0.007,
-      5,
-    )
-    if (whole)
-      b.geometry(
-        m.metal,
-        brass,
-        new THREE.BoxGeometry(0.065, 0.033, 0.115).rotateY(-phi).translate(x * 3.51, 0.018, z * 3.51),
-      )
-  }
-  // A separate thin inlay decal keeps the lettering sharp at standing height.
-  const inlay = m.textured(
-    pattern(1536, 1536, (ctx) => {
-      ctx.translate(768, 768)
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.font = '39px Georgia,serif'
-      ctx.fillStyle = '#4b4033'
-      const labels = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']
-      for (let hour = -7; hour <= 7; hour++) {
-        const theta = (hour * Math.PI) / 12
-        const angle = Math.atan2(Math.sin((38.986 * Math.PI) / 180) * Math.sin(theta), Math.cos(theta))
-        ctx.save()
-        ctx.rotate(angle)
-        ctx.fillText(labels[(hour + 12) % 12], 0, -691, 87)
-        ctx.restore()
-      }
-      ctx.strokeStyle = '#b8aa91'
-      ctx.lineWidth = 1.7
-      for (let i = 0; i < 8; i++) {
-        ctx.rotate(Math.PI / 4)
-        ctx.beginPath()
-        ctx.moveTo(0, 150)
-        ctx.lineTo(0, 640)
-        ctx.stroke()
-      }
-      ctx.strokeStyle = '#998367'
-      ctx.lineWidth = 2.7
-      for (const r of [136, 146, 621, 739, 750]) {
-        ctx.beginPath()
-        ctx.arc(0, 0, r, 0, Math.PI * 2)
-        ctx.stroke()
-      }
-    }),
-  )
-  inlay.alphaTest = 0.42
-  b.geometry(inlay, offWhite, new THREE.CircleGeometry(3.71, 96).rotateX(-Math.PI / 2).translate(0, 0.007, 0))
-  // Place the inclined edge at the origin of the rays, parallel to Earth's axis.
-  const gnomon = 1.98 / Math.tan((38.986 * Math.PI) / 180)
-  const blade = new THREE.Shape()
-  blade.moveTo(0, 0)
-  blade.lineTo(gnomon, 1.98)
-  blade.bezierCurveTo(1.97, 0.81, 2.07, 0.44, 2.83, 0)
-  blade.closePath()
-  const pierce = new THREE.Path()
-  pierce.moveTo(0.65, 0.203)
-  pierce.lineTo(2.04, 1.316)
-  pierce.bezierCurveTo(1.89, 0.722, 1.91, 0.495, 2.24, 0.203)
-  pierce.closePath()
-  blade.holes.push(pierce)
-  const fin = new THREE.ExtrudeGeometry(blade, {
-    depth: 0.085,
-    bevelThickness: 0.009,
-    bevelSize: 0.009,
-    bevelSegments: 2,
-  })
-  b.geometry(m.metal, bronze, fin.rotateY(Math.PI / 2).translate(-0.042, 0.053, 0))
-  b.rod(m.metal, brass, [0, 0.06, 0], [0, 2.04, -gnomon], 0.045)
-  b.box(m.metal, bronze, 0, 0.039, -1.39, 0.227, 0.08, 2.89)
-  for (let j = 0; j < 5; j++) b.box(m.metal, brass, 0, 0.021, -2.92 - j * 0.15, 0.32, 0.05, 0.095)
-  const dial = new THREE.Group()
-  dial.position.set(dialX, y, dialZ)
-  b.finish(dial, 'Sundial · brass markers and gnomon')
-  scene.add(dial)
 }
 
 function intersects(x: number, z: number, r: number, blocks: Obstacle[]) {

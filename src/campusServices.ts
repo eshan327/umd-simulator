@@ -271,14 +271,14 @@ export function campusServices(
       b.box(metal, nickel, u, 1.367, v - 0.511, 0.044, 0.803, 0.033)
       chair(q * (w / 2 - 1.356), 2.36, (q * Math.PI) / 2, 0x425359)
       chair(q * (w / 2 - 1.356), 3.027, (q * Math.PI) / 2, 0x546165)
-      const x = q * 1.138
-      for (const v of [1.793, 3.782]) {
+      const x = q * .958
+      for (const v of [2.217, 3.782]) {
         cup(metal, ink, x, 0.042, v, 0.151, 0.177, 0.072)
         cup(metal, nickel, x, 0.469, v, 0.024, 0.029, 0.849)
         cup(plain, ink, x, 0.934, v, 0.054, 0.054, 0.13)
       }
-      b.box(rug, 0x763a42, x, 0.917, 2.787, 0.016, 0.056, 1.977)
-      solid(x, 2.787, 0.321, 2.313)
+      b.box(rug, 0x763a42, x, 0.917, 3, 0.016, 0.056, 1.558)
+      solid(x, 3, 0.321, 1.89)
     }
     pamphlets(2.846, 0.978, v - 0.296)
   } else if (key === 2) {

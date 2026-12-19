@@ -12,7 +12,9 @@ Use desktop Chrome with WebGL 2, a keyboard and a mouse or trackpad. The simulat
 
 [Inside the 15 buildings](docs/interior-changes.md) · [Exterior reconstruction](docs/exterior.md) · [Student schedules and memory](docs/student-life.md)
 
-Use [the floor audit](docs/floor-audit.md) to jump directly to a landing. The game models 68 public destinations. Of the 74 listed floor drawings, seven levels are omitted and the Academy Loft has its own entrance. Classroom area targets and capacities match the records for 92 teaching spaces. Suites and public corridors are reconstructions, and the model omits many individual rooms.
+Use [the floor audit](docs/floor-audit.md) to jump to any of 68 stops. Use **B** to find a room and see its position. The [room review](docs/room-inventory.md) accounts for 4,059 Facilities records. It identifies 748 distinct modeled numbers plus eight spaces from visitor guides. These include [library carrels and studios](docs/library-rooms.md), [student services](docs/student-desks.md), [workshops and a gallery](docs/named-fittings.md). Dimensions, circulation and access are partly inferred. Seven levels without confirmed student access are omitted and the Academy Loft has its own entrance.
+
+Explore the [fountain terraces](docs/fountain-study.md), [walks and courts](docs/ground-study.md), [plantings](docs/landscape-study.md), [entrances](docs/porch-study.md) and [site furniture](docs/site-furniture.md).
 
 ## First walk
 
@@ -83,7 +85,7 @@ Open [the local build](http://127.0.0.1:4181/). For offline use, run `npm run po
 
 Run `node scripts/floor-audit.mjs --check` to compare the level tables to the model. After a survey, `node scripts/photo-index.mjs test-results/survey` makes a searchable local review at `test-results/campus.html`. The review can combine multiple capture directories. When the same view appears twice the later one wins.
 
-To repeat the walkthrough photographs against a production preview on port 4181, run `OUT=test-results/survey node tests/survey.mjs`. Set `ALL_ROOMS=1` to include other interior bays or `BOUNDS=1` for the outdoor grid. `SHOTS='^room-JMZ-'` restricts the run to Jiménez classrooms. The generated `links.json` contains the camera positions for the same views in the game.
+To repeat the walkthrough photographs against a production preview on port 4181, run `OUT=test-results/survey node tests/survey.mjs`. Set `ALL_ROOMS=1 SUITES=1` for individual rooms and landings or `BOUNDS=1` for the outdoor grid. `SHOTS='^room-JMZ-'` restricts the run to Jiménez classrooms. The generated `links.json` contains the camera positions for the same views in the game.
 
 Run the automated study and simulator checks with `npm test`. The following geometry and pedestrian tests also need installed Chrome or Playwright Chromium. They build the scenes in memory without a server.
 

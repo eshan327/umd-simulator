@@ -442,12 +442,46 @@ h2 {
 #floorGuide p {
   font-size: 0.92em;
 }
-#findRoom {
+#findRoom,
+.floorFinder input,
+.floorFinder select {
   border: 1px solid #908b80;
   background: transparent;
   padding: 0.55em 0.75em;
   width: 100%;
+}
+#findRoom {
   margin: 0.25em 0 0.65em;
+}
+#floorGuide {
+  min-width: 0;
+}
+.floorFinder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 0.45em;
+  margin-top: 0.45em;
+  font-size: 0.94em;
+}
+.floorFinder small {
+  grid-column: 1 / -1;
+  color: var(--red);
+}
+.floorFinder small:empty {
+  display: none;
+}
+.floor small {
+  color: var(--red);
+  margin-left: auto;
+}
+#hallList {
+  margin-top: 0.45em;
+}
+#hallList .hall small {
+  flex-shrink: 0;
+}
+#route .showRoom {
+  color: var(--red);
 }
 #route {
   margin: 0.75em 0 1.2em;
@@ -488,7 +522,7 @@ small {
 }
 #guideColumns:not(.carButtons) {
   display: grid;
-  grid-template-columns: 1.42fr 1fr;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
   gap: 1.2em;
   margin-bottom: 1em;
 }
@@ -674,6 +708,11 @@ td:first-child {
   }
   #welcome {
     font-size: 0.9em;
+  }
+}
+@media (max-width: 470px) {
+  .floorFinder {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -1,4 +1,5 @@
-import { approach } from './approach'
+import { understory } from './underplanting'
+import { leafBanks } from './leafBanks'
 import { gardens } from './gardens'
 import { placeParking } from './parking'
 import { crossingSigns } from './streets'
@@ -131,7 +132,12 @@ function streetLight() {
   ]
 }
 
-function litter(scene: T.Scene, trees: Tree[], paved: (x: number, z: number) => boolean) {
+function litter(
+  scene: T.Scene,
+  trees: Tree[],
+  paved: (x: number, z: number) => boolean,
+  ground: (x: number, z: number) => number,
+) {
   const random = seeded(2771),
     dummy = new T.Object3D()
   // Narrow, curved willow oak leaves with a prominent midrib and curled tips.
@@ -194,9 +200,9 @@ function litter(scene: T.Scene, trees: Tree[], paved: (x: number, z: number) => 
         }
       }
     }
-    const dx = (elevation(a + 0.3, b) - elevation(a - 0.3, b)) / 0.6
-    const dz = (elevation(a, b + 0.3) - elevation(a, b - 0.3)) / 0.6
-    dummy.position.set(a, approach(a, b, true) + 0.008, b)
+    const dx = (ground(a + 0.154, b) - ground(a - 0.154, b)) / 0.308
+    const dz = (ground(a, b + 0.154) - ground(a, b - 0.154)) / 0.308
+    dummy.position.set(a, ground(a, b) + 0.008, b)
     dummy.rotation.set(-dz, random() * PI * 2, dx, 'ZXY')
     dummy.scale.setScalar(0.077 + random() * 0.09)
     dummy.updateMatrix()
@@ -395,10 +401,66 @@ export function grove(
     const s = (mapped ? 0.74 : far ? 0.62 : 0.39) + 0.32 * edgeRandom()
     plant(x, z, s, s * (0.91 + edgeRandom() * 0.18), edgeRandom() > 0.91 ? 1.75 : edgeRandom())
   }
-  const scatter = litter(scene, trees, land.paved)
+  // Small specimen trees in courtyard islands and next to the side walks.
+  // Kept separate from the tall willow-oak rows. The three ESJ trees follow
+  // the west courtyard planting visible in the Maryland Today fall view.
+  for (const [x, z, r, h, hue] of [
+    [-6.76, -132.1, 0.277, 0.39, 0.614],
+    [-6.72, -137.79, 0.285, 0.383, 0.647],
+    [-6.68, -143.74, 0.282, 0.371, 0.628],
+    [-30, -114, 0.34, 0.35, 0.88],
+    [-45, -87.6, 0.387, 0.399, 0.484],
+    [-124, -79, 0.402, 0.482, 0.492],
+    [-153, -77, 0.328, 0.408, 0.358],
+    [-179, -76, 0.423, 0.463, 0.76],
+    [-186, -77, 0.372, 0.434, 0.651],
+    [116.4, -75.1, 0.286, 0.394, 0.486],
+    [145.7, -77.8, 0.369, 0.452, 0.711],
+    [170.5, -91, 0.502, 0.573, 0.481],
+    [208.3, -45.7, 0.435, 0.47, 0.76],
+    [222.8, -59.7, 0.343, 0.387, 0.577],
+    [-162.8, 101, 0.361, 0.444, 0.571],
+    [-140, 101, 0.353, 0.435, 0.62],
+    [-143.8, 70.5, 0.396, 0.476, 0.85],
+    [-109, 76, 0.432, 0.396, 0.467],
+    [-33, 70.4, 0.373, 0.419, 0.73],
+    [-8.12, 70, 0.318, 0.336, 0.825],
+    [15.4, 72.9, 0.357, 0.37, 0.689],
+    [65, 73, 0.399, 0.445, 0.496],
+    [102.7, 72, 0.357, 0.421, 0.89],
+    [143, 69.6, 0.417, 0.421, 0.391],
+    [156.1, 66.5, 0.395, 0.436, 0.771],
+    [206.6, 46, 0.49, 0.544, 0.341],
+    [213, 41, 0.42, 0.49, 0.72],
+    [220.1, 43.8, 0.344, 0.42, 0.54],
+    [238.6, 37, 0.433, 0.467, 0.661],
+    [253, 43.5, 0.42, 0.5, 0.46],
+    [-91, 157, 0.506, 0.47, 0.362],
+    [-157, 159, 0.392, 0.441, 0.702],
+    [45, 154, 0.33, 0.331, 0.706],
+  ]) {
+    for (const [du, dv] of [
+      [0, 0],
+      [1.48, -0.74],
+      [-1.48, 0.74],
+      [0, 1.82],
+      [0, -2.44],
+      [2.86, 0.1],
+      [-2.86, 0],
+    ]) {
+      const a = x + du,
+        b = z + dv
+      if (!clear(a, b, 0.87) || near(a, b, 4.25) || building(a, b, 2.12)) continue
+      plant(a, b, r, h, hue)
+      break
+    }
+  }
+  const ground = (x: number, z: number) => land.surface(x, z) ?? elevation(x, z)
+  const scatter = litter(scene, trees, land.paved, ground)
   land.canopy(trees)
   weather.trees = trees
-  const oaks = growOaks(scene, trees)
+  const oaks = growOaks(scene, trees, ground)
+  const drifts = leafBanks(scene, land, trees)
   function lamp(x: number, z: number) {
     for (const offset of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const u = x + offset
@@ -448,13 +510,13 @@ export function grove(
   for (const geo of [iron, glass]) {
     const set = new T.InstancedMesh(geo, geo === iron ? metal : glow, lamps.length)
     lamps.forEach(({ x, z }, i) =>
-      set.setMatrixAt(i, new T.Matrix4().makeTranslation(x, elevation(x, z) - 0.025, z)),
+      set.setMatrixAt(i, new T.Matrix4().makeTranslation(x, ground(x, z) - 0.025, z)),
     )
     set.castShadow = set.receiveShadow = geo === iron
     set.name = 'Street lamps'
     streetCells(scene, set)
   }
-  for (const sign of crossingSigns(scene, elevation)) {
+  for (const sign of crossingSigns(scene, ground)) {
     blockers.push(sign)
     land.shade(sign.x, sign.z, 0.6, 0.55)
   }
@@ -467,6 +529,7 @@ export function grove(
     }
   }
   const beds = gardens(land, clear, blockers)
+  const flowers = understory(scene, land, clear)
   for (const group of [beds.shrubs, beds.stems]) if (group.count) streetCells(scene, group)
   // Agent paths issue many short clearance checks. Index static poles and
   // trunks by the cells touched by a person walking past them.
@@ -500,6 +563,8 @@ export function grove(
       beds.update()
       oaks(seconds, camera)
       scatter(seconds, camera)
+      drifts(camera, quality)
+      flowers(camera)
     },
   }
 }

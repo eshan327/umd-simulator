@@ -40,7 +40,6 @@ function landing(building, floor, layout) {
 const extra = {
   'MCK 1': ['Library Services Desk', 'Popular reading', 'Living wall'],
   'MCK 2': ['Covered portico'],
-  'ESJ 2': ['2311 · Chemistry study'],
   'KEY 1': ['Passage to Taliaferro'],
   'TLF 1': ['Passage to Key'],
 }

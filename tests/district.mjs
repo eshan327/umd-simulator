@@ -137,6 +137,40 @@ try {
     }
   assert.equal(locations.size, 92)
   console.log('Search results verified', locations.size)
+  // Simulate typing into the real district search, including suffixes.
+  const summary = await p.evaluate(
+    (names) => {
+      const search = document.querySelector('#findRoom')
+      const missing = []
+      for (const [code, number] of names) {
+        search.value = code + ' ' + number
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+        const result = document.querySelectorAll('#hallList button')
+        if (result.length !== 1 || result[0].dataset.room !== number) missing.push(search.value)
+      }
+      return missing
+    },
+    buildings.flatMap((b) =>
+      b.floors.flatMap((f) =>
+        program(b, f)
+          .plan.suites.filter((r) => /^B?\d{4}[A-Z]?$/.test(r.number))
+          .map((r) => [b.code, r.number]),
+      ),
+    ),
+  )
+  assert.deepEqual(summary, [])
+  await p.fill('#findRoom', 'MCK 2100A')
+  await click('#hallList [data-room="2100A"]')
+  await click('.showRoom')
+  await check('#findFloorRoom')
+  const chosen = p.locator('.floorFinder [role="status"]')
+  assert.match(await chosen.innerText(), /2100A/)
+  await p.fill('#findFloorRoom', '2100M')
+  assert.match(await chosen.innerText(), /2100M/)
+  await snap('study-finder')
+  await p.fill('#findFloorRoom', 'zzzz')
+  assert.match(await chosen.innerText(), /No matches/)
+  assert.equal(await p.locator('body.inside').count(), 0)
   await key('Escape')
   let count = 0
   for (const b of buildings) {
@@ -239,7 +273,7 @@ try {
   const views = [
     ['auditorium', '-17.976,4.08,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G'],
     ['esj-1202', 'v2,-14.5,3.9,3.14,-.11,1.65,52,13.34,autumn,clear,1,2026-10-14,ESJ,1'],
-    ['mck-inside', 'v2,0,17.25,3.1416,-.085,1.65,56,15.25,autumn,clear,1,2026-10-14,MCK,1'],
+    ['mck-inside', 'v2,0,27.85,3.1416,-.085,1.65,56,15.25,autumn,clear,1,2026-10-14,MCK,1'],
     ['aerial', '185,22,1.45,-.43,64,48,15.25,autumn,clear,1'],
     ['front-door', '-147,0,1.579,.115,1.65,48,15.25,autumn,clear,1'],
     ['quad', '-152,81,3.14,.15,1.65,55,15.25,autumn,clear,1'],

@@ -315,17 +315,32 @@ export function interiorMaterials(
     },
     512,
   )
-  const rug = make('rug', (ctx, r) => {
-    ctx.fillStyle = '#d2d2d2'
-    ctx.fillRect(0, 0, 256, 256)
-    for (let i = 0; i < 11000; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#11111122' : '#ffffff6d'
-      const x = r() * 256,
-        y = r() * 256
-      if (x > 128 === y > 128) ctx.fillRect(x, y, 6 * r(), 0.94)
-      else ctx.fillRect(x, y, 0.94, 6 * r())
-    }
-  })
+  const rug = make(
+    'rug',
+    (ctx, r) => {
+      const size = 512
+      const data = ctx.createImageData(size, size)
+      // Four quarter-turn carpet tiles per repeat. Short tufts, narrow ribs and
+      // a recessed seam stay legible between chairs at normal eye height.
+      const ribs = Float32Array.from({ length: size }, () => 22 * r())
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++) {
+          const u = x % 256,
+            v = y % 256
+          const a = x < 256 === y < 256 ? x : y
+          const b = a === x ? y : x
+          const seam = Math.min(u, v, 255 - u, 255 - v)
+          const band = ribs[(a >> 3) * 8] * 0.63 + ribs[a] * 0.57
+          const shade = 184 + band + r() * 49 + Math.sin(b * 1.97) * 6 - (seam < 1 ? 31 : seam < 3 ? 7 : 0)
+          const i = (x + size * y) * 4
+          data.data[i] = data.data[i + 1] = data.data[i + 2] = shade
+          data.data[i + 3] = 255
+        }
+      ctx.putImageData(data, 0, 0)
+    },
+    512,
+    0.955,
+  )
   const metal = keep(
     new T.MeshStandardMaterial({
       vertexColors: true,
@@ -606,7 +621,7 @@ export function interiorMaterials(
     )
   }
   // A single compact texture atlas for door numbers, egress and chair tags.
-  const signs = pattern(768, 512, () => {})
+  const signs = pattern(768, 1024, () => {})
   textures.push(signs)
   const lettering = keep(new T.MeshBasicMaterial({ map: signs }))
   const ctx = signs.image.getContext('2d')!
@@ -615,7 +630,7 @@ export function interiorMaterials(
     let id = atlas.get(text)
     if (id === undefined) {
       id = atlas.size
-      if (id >= 32) return
+      if (id >= 64) return
       atlas.set(text, id)
       ctx.save()
       ctx.translate((id % 4) * 192, Math.floor(id / 4) * 64)
@@ -637,7 +652,7 @@ export function interiorMaterials(
       ctx.restore()
     }
     const u = ((id % 4) * 192 + 1) / 768,
-      v = 1 - (Math.floor(id / 4) * 64 + 1) / 512
+      v = 1 - (Math.floor(id / 4) * 64 + 1) / 1024
     const dx = Math.cos(angle) * w * 0.5,
       dz = -Math.sin(angle) * w * 0.5
     b.face(
@@ -650,8 +665,8 @@ export function interiorMaterials(
         [x - dx, y + t * 0.5, z - dz],
       ],
       [
-        [u, v - 62 / 512],
-        [u + 190 / 768, v - 62 / 512],
+        [u, v - 62 / 1024],
+        [u + 190 / 768, v - 62 / 1024],
         [u + 190 / 768, v],
         [u, v],
       ],

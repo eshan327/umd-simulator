@@ -1,7 +1,6 @@
-import { guide } from './floorGuide'
+import { guide, roomMatches, words, type RoomChoice } from './floorGuide'
 import { createInterior } from './interiors'
 import { program } from './interiorProgram'
-import { huddleRooms } from './huddle'
 import { climate } from './environment'
 import { type CampusBuilding, buildings, isOpen, openingLabel } from './campus'
 import { el, menu, notify, mapView } from './menu'
@@ -72,7 +71,10 @@ export function district(
     }
     const room = Object.assign(createInterior(b, f), { building: b, floor: f })
     const shaft = core(room)
-    const remove = entryHardware(room, doors.find((d) => d.code === b.code && d.floor === f) ?? main(b.code))
+    const remove = entryHardware(
+      room,
+      doors.find((d) => d.code === b.code && d.floor === f) ?? main(b.code),
+    )
     cache.set(id, {
       room,
       shaft,
@@ -212,7 +214,10 @@ export function district(
       const u = stairEdge(r) - x,
         v = r.zCore - z,
         a = x - liftEdge(r)
-      if (onCore === 'lift' || (a > -radius - 0.12 && Math.abs(v) < 1.39 && player.x <= liftEdge(r) + 0.1)) {
+      if (
+        onCore === 'lift' ||
+        (a > -radius - 0.12 && Math.abs(v) < 1.39 && player.x <= liftEdge(r) + 0.1)
+      ) {
         if (Math.abs(v) > 1.14 - radius || a > 2.2 - radius) return true
         if (a < 0.22 + radius && (Math.abs(v) > 0.751 - radius || doorsOpen < 0.91)) return true
         if (a > -0.5) return false
@@ -474,7 +479,8 @@ export function district(
       get(current).shaft.update(doorsOpen, riding?.offset ?? 0)
       if (onCore === 'stairs' && flightDir) {
         const target = between(current, flightDir)
-        if (target && !cache.has(key(current.building, target.floor))) make(current.building, target.floor)
+        if (target && !cache.has(key(current.building, target.floor)))
+          make(current.building, target.floor)
       }
       const link = connector()
       if (link && !cache.has(key(link.building, link.floor))) make(link.building, link.floor)
@@ -507,22 +513,53 @@ export function district(
     parent.append(b)
     return b
   }
+  let destination: { building: CampusBuilding; room: RoomChoice } | undefined
+  const targetRoom = (b: CampusBuilding, f: string) =>
+    destination?.building === b && destination.room.floor === f ? destination.room : undefined
+  const linkFor = (b: CampusBuilding, floor: string) =>
+    floor === '1' ? (b.code === 'KEY' ? 'TLF' : b.code === 'TLF' ? 'KEY' : undefined) : undefined
+  function floorMap(level: Level) {
+    const { building: b, floor } = level
+    return guide(
+      level,
+      player,
+      b,
+      floor,
+      linkFor(b, floor),
+      level !== current,
+      targetRoom(b, floor),
+      (room) => {
+        if (room) destination = { building: b, room }
+        else if (targetRoom(b, floor)) destination = undefined
+        for (const hint of section.querySelectorAll<HTMLElement>('#floors small')) {
+          const selected = targetRoom(b, hint.parentElement!.dataset.floor!)
+          hint.textContent = selected?.number || selected?.marker || ''
+        }
+      },
+    )
+  }
   function directory() {
     special('Buildings')
     const map = el('plan')
     const search = document.createElement('input')
     search.type = 'search'
     search.id = 'findRoom'
-    search.placeholder = 'Building, code or room number'
+    search.placeholder = 'Building, room number or service'
     search.setAttribute('aria-label', search.placeholder)
     const summary = document.createElement('section')
     summary.id = 'route'
     summary.hidden = true
     const list = document.createElement('div')
     list.id = 'hallList'
-    section.append(map, search, summary, list)
+    const count = document.createElement('small')
+    count.setAttribute('role', 'status')
+    section.append(map, search, count, summary, list)
     const pos = exterior()
-    function choose(door: Door, detail = '') {
+    function choose(door: Door, room?: RoomChoice) {
+      const b = door.building
+      const remember = () => {
+        destination = room ? { building: b, room } : undefined
+      }
       summary.hidden = false
       const dx = door.x - pos.x,
         dz = door.z - pos.z
@@ -532,91 +569,133 @@ export function district(
       const dir = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][
         (Math.round((Math.atan2(dx, -dz) * 4) / pi) + 8) % 8
       ]
-      directions.textContent =
+      const description =
         (current ? 'From the entrance, ' : '') +
         Math.round(distance(door, pos)) +
         ' m ' +
         dir +
-        ' in a straight line. ' +
-        (detail ? detail + '.' : 'Enter on ' + door.floor + '.') +
-        (openNow(door.building) ? '' : ' Closed now.')
+        ' in a straight line. Enter on ' +
+        door.floor +
+        '.'
+      const describe = () => {
+        directions.textContent =
+          description +
+          (room ? ' Floor ' + room.floor + ' · ' + room.label + '.' : '') +
+          (openNow(door.building) ? '' : ' Closed now.')
+      }
+      describe()
       summary.replaceChildren(heading, directions)
-      button(summary, 'Travel to entrance', () => arrive(door), 'primary').id = 'confirmTravel'
+      const travel = button(
+        summary,
+        'Travel to entrance',
+        () => {
+          remember()
+          arrive(door)
+        },
+        'primary',
+      )
+      travel.id = 'confirmTravel'
       button(
         summary,
         'Walk there',
         () => {
+          remember()
           menu.close()
           notify(door.label + ' · ' + directions.textContent, 7200)
         },
         'secondary',
       )
+      if (room) {
+        const floor = room.floor
+        const show = button(
+          summary,
+          'Show on floor map',
+          () => {
+            const level = make(b, floor)
+            const map = guide(
+              level,
+              player,
+              b,
+              floor,
+              linkFor(b, floor),
+              level !== current,
+              room,
+              (next) => {
+                room = next
+                describe()
+              },
+            )
+            show.replaceWith(map)
+            map.querySelector('input')?.focus({ preventScroll: true })
+            map.scrollIntoView({ block: 'nearest' })
+          },
+          'secondary showRoom',
+        )
+        show.focus({ preventScroll: true })
+      } else travel.focus({ preventScroll: true })
       summary.scrollIntoView({ block: 'nearest' })
     }
     mapView(pos, (i) => choose(ordered[i]))
     function searchRooms() {
       list.replaceChildren()
+      summary.replaceChildren()
       summary.hidden = true
-      const query = search.value
-        .trim()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-      for (const door of ordered) {
+      const query = words(search.value)
+      function result(door: Door, room?: RoomChoice) {
         const b = door.building
-        const nameText = (door.label + ' ' + b.code + ' ' + b.id)
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-        let match = ''
-        if (!nameText.includes(query)) {
-          const q = query.replace(b.code.toLowerCase(), '').trim()
-          if (query !== q && query.split(' ')[0] !== b.code.toLowerCase()) continue
-          for (const f of b.floors) {
-            if ((f === 'Loft') !== (door.floor === 'Loft')) continue
-            const p = program(b, f)
-            const room = [
-              p.halls?.west?.number,
-              p.halls?.east?.number,
-              p.halls?.hub?.number,
-              p.name,
-              ...(b.code === 'ESJ' && f === '1' ? huddleRooms.map((r) => r.number) : []),
-              ...(b.code === 'ESJ' && f === '2' ? ['2311 · Chemistry study'] : []),
-              ...p.rooms.map((v) => v.title),
-            ].find((v) => v && v.toLowerCase().includes(q))
-            if (room) {
-              // A room search should lead to its closest public approach.
-              if (
-                b.code === 'ESJ' &&
-                door.floor !== 'Loft' &&
-                door.floor !== (['G', 'B'].includes(f) ? 'G' : '1')
-              )
-                break
-              const side =
-                p.halls?.west?.number === room
-                  ? 'Left wing'
-                  : p.halls?.east?.number === room
-                    ? 'Right wing'
-                    : ''
-              match = 'Floor ' + f + ' · ' + room + (side ? ' · ' + side : '')
-              break
-            }
-          }
-          if (!match) continue
-        }
-        const row = button(list, '', () => choose(door, match), 'hall')
+        const row = button(list, '', () => choose(door, room), 'hall')
         const code = document.createElement('b'),
           name = document.createElement('span'),
           hours = document.createElement('small')
         code.textContent = b.code
-        name.textContent = door.label + (match ? ' · ' + match : '')
+        name.textContent = room ? 'Floor ' + room.floor + ' · ' + room.label : door.label
         hours.textContent = openNow(b) ? openingLabel(b, climate.date) : 'Closed'
         row.append(code, name, hours)
-        row.dataset.door = b.code + '-' + door.floor
+        row.dataset.door = key(b, door.floor)
+        if (room) row.dataset.room = room.number || room.marker
       }
-      if (!list.childElementCount) list.textContent = 'No matches. Try a building name or a four-digit room.'
+      for (const door of ordered) {
+        const b = door.building
+        if (words([door.label, b.name, b.code, b.id].join(' ')).includes(query)) result(door)
+      }
+      if (query.length > 1)
+        for (const b of buildings) {
+          for (const room of roomMatches(b, query)) {
+            const f = room.floor
+            const entrance =
+              f === 'Loft' ? 'Loft' : b.code === 'ESJ' && ['B', 'G'].includes(f) ? 'G' : b.entryFloor
+            const door = doors.find((d) => d.code === b.code && d.floor === entrance)
+            if (door) result(door, room)
+          }
+        }
+      count.textContent = query
+        ? list.childElementCount + (list.childElementCount === 1 ? ' result' : ' results')
+        : ''
+      if (!list.childElementCount)
+        list.textContent = 'Try a name, service or room number, such as MCK 4211.'
     }
     search.oninput = searchRooms
+    search.onkeydown = (e) => {
+      if (e.isComposing) return
+      const first = list.querySelector('button')
+      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        if (e.key === 'Enter') first?.click()
+        else first?.focus()
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        menu.close()
+      }
+    }
+    list.onkeydown = (e) => {
+      if (!(e.target instanceof HTMLButtonElement) || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+      e.preventDefault()
+      const next =
+        e.key === 'ArrowDown' ? e.target.nextElementSibling : (e.target.previousElementSibling ?? search)
+      if (next instanceof HTMLElement) next.focus()
+    }
     searchRooms()
   }
   function floors(via?: 'stairs' | 'lift') {
@@ -635,7 +714,7 @@ export function district(
     const columns = document.createElement('div')
     columns.id = 'guideColumns'
     const choices = document.createElement('div')
-    if (!car) columns.append(guide(r, player, b, floor, connector()?.building.code))
+    if (!car) columns.append(floorMap(r))
     columns.append(choices)
     section.append(sub, columns)
     if (floor !== 'Loft') {
@@ -656,23 +735,17 @@ export function district(
               return
             }
             if (f === floor) {
-              columns.firstElementChild?.replaceWith(guide(r, player, b, f, connector()?.building.code))
+              columns.firstElementChild?.replaceWith(floorMap(r))
               for (const t of list.querySelectorAll('button'))
                 t.setAttribute('aria-pressed', String(t === btn))
               target.replaceChildren()
               return
             }
             const dest = make(b, f)
-            const preview = guide(
-              dest,
-              player,
-              b,
-              f,
-              f === '1' ? (b.code === 'KEY' ? 'TLF' : b.code === 'TLF' ? 'KEY' : undefined) : undefined,
-              true,
-            )
+            const preview = floorMap(dest)
             columns.firstElementChild?.replaceWith(preview)
-            for (const t of list.querySelectorAll('button')) t.setAttribute('aria-pressed', String(t === btn))
+            for (const t of list.querySelectorAll('button'))
+              t.setAttribute('aria-pressed', String(t === btn))
             target.replaceChildren()
             button(
               target,
@@ -688,6 +761,13 @@ export function district(
         )
         btn.disabled = car ? f === floor : !openNow(b) && f !== floor
         btn.dataset.floor = f
+        const selected = targetRoom(b, f)
+        if (!car) {
+          const hint = document.createElement('small')
+          hint.textContent = selected?.number || selected?.marker || ''
+          btn.append(hint)
+          btn.setAttribute('aria-pressed', String(f === floor))
+        }
       }
       choices.append(list, target)
     }
@@ -719,7 +799,9 @@ export function district(
     if (current) {
       const r = current
       if (onCore === 'lift')
-        return player.x > liftEdge(r) + 0.52 && riding?.phase === 'waiting' ? 'Choose a floor' : undefined
+        return player.x > liftEdge(r) + 0.52 && riding?.phase === 'waiting'
+          ? 'Choose a floor'
+          : undefined
       if (onCore === 'stairs') return
       if (
         r.floor !== 'Loft' &&
@@ -776,7 +858,8 @@ export function district(
       return false
     }
     if (current && !isOpen(current.building, date, hour)) {
-      if (!confirm(current.building.name + ' will be closed. Step outside and change the time?')) return false
+      if (!confirm(current.building.name + ' will be closed. Step outside and change the time?'))
+        return false
       leave()
     }
     return true

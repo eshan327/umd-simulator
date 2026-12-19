@@ -47,7 +47,7 @@ export function hallFittings(
     silver = 0xa6a49a,
     ivory = 0xf2eddf
   const wing = aisle + (twinWings ? 3.22 : 0),
-    W = wing + columns * w
+    W = wing + plan.plan.extent
   const sides = [-1, 1],
     first = index === 0
   const miller = code === 'ADM',
@@ -253,6 +253,7 @@ export function hallFittings(
       if (hall && facing === 1) continue
       const rail = tyd ? 0.712 : woods ? 0.881 : terra ? 0.769 : 0.907
       for (let j = 0; j < columns; j++) {
+        if(!plan.plan.reserved.has([j,facing,side].join('/')))continue
         const size = w * 0.5 - 2.087
         if (size < 0.635) continue
         for (const offset of sides) {
@@ -302,6 +303,7 @@ export function hallFittings(
       if (j % (n / columns) !== 0 || j === n) continue
       for (const q of sides) {
         if (plan.elbow && side === 1 && q === -1) continue
+        if(!plan.plan.reserved.has([j * columns / n,q,side].join('/')))continue
         // An auditorium spans multiple bays with a single door on their seam.
         if (q === 1 && (side < 0 ? plan.halls?.west : plan.halls?.east)) continue
         if (

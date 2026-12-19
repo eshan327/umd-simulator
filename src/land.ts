@@ -1,3 +1,4 @@
+import { courts, bayGrade, controlJoints, walkJoints, clayPavers, curbstones } from './walkFinishes'
 import { borders, chairSites } from './archCourts'
 import pads from '../study/data/pads.json'
 import { approach, flights, refineApproach, registerSurface } from './approach'
@@ -7,12 +8,12 @@ import type { Tree } from './oaks'
 import { distantShade } from './shade'
 import { weather } from './conditions'
 import { createBackdrop } from './horizon'
-import { createLawn } from './lawn'
+import { createLawn, lawnWear } from './lawn'
 import * as T from 'three'
 import { asset } from './assets'
 import { seeded } from './world'
 import terrain from '../study/data/compact.json'
-import paving from '../study/data/paving.json'
+import paving from '../study/data/paving.json' with { type: 'json' }
 import buildings from '../study/data/buildings.json'
 export const texture = (name: string) => {
   const t = new T.TextureLoader().load(asset(name + '.webp'))
@@ -104,27 +105,7 @@ export function createLand(scene: T.Scene) {
   ctx.fillRect(-14.774, 124.78, 17.998, 3.86)
   ctx.fillRect(-1.911, 116.888, 5.221, 3.12)
   ctx.fillRect(0.412, 115.977, 10.398, 3.32)
-  ctx.fillStyle = '#00ff00'
-  ctx.beginPath()
-  ctx.arc(-22, 2, 8.8, 0, Math.PI * 2)
-  ctx.fill()
-  // Continuous concrete under the four paired sets of steps.
-  ctx.fillStyle = '#ff0000'
-  ctx.beginPath()
-  ctx.moveTo(-0.25, -2.12)
-  ctx.lineTo(73.9, -1.05)
-  ctx.lineTo(73.9, 8.41)
-  ctx.lineTo(-0.25, 7.34)
-  ctx.fill()
-  ctx.fillStyle = '#00ff00'
-  // Brick aprons and transverse slot drains are visible at the ends of the pool.
-  ctx.fillRect(-4.5, -1.9, 4.28, 9)
-  ctx.fillRect(73.93, -0.9, 4.5, 9.1)
-  // Join surveyed paved areas across the library crossing. Keep the central
-  // grass bank between the two shorter east flights visible.
-  ctx.fillStyle = '#ff0000'
-  ctx.fillRect(-184.86, -14.72, 5.02, 29.88)
-  ctx.fillRect(-190.14, -5.96, 5.61, 12.1)
+  courts(ctx)
   const mask = new T.CanvasTexture(canvas)
   mask.anisotropy = 8
   const solid = new Uint8Array(canvas.width * canvas.height)
@@ -239,7 +220,7 @@ export function createLand(scene: T.Scene) {
   const slope = new T.Vector3()
   function vertex(x: number, z: number) {
     const i = pos.length / 3
-    pos.push(x, approach(x, z, true), z)
+    pos.push(x, bayGrade(x, z, approach(x, z, true)), z)
     uv.push((x - west) / width, (south - z) / depth)
     slope
       .set(approach(x - 1, z) - approach(x + 1, z), 2, approach(x, z - 1) - approach(x, z + 1))
@@ -261,11 +242,14 @@ export function createLand(scene: T.Scene) {
   g.setIndex(indices)
   const surface = terrainSampler(g)
   registerSurface(surface)
+  curbstones(scene, surface)
+  const joints = controlJoints()
   const grass = texture('leafy_grass'),
     stone = texture('concrete_floor_02'),
     brick = texture('brick_pavement')
   grass.anisotropy = stone.anisotropy = brick.anisotropy = 8
-  const detail = groundDetail()
+  const detail = groundDetail(),
+    wearMap = lawnWear()
   const lamps = document.createElement('canvas')
   lamps.width = width * 4
   lamps.height = depth * 4
@@ -298,6 +282,8 @@ export function createLand(scene: T.Scene) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       sod: { value: grass },
+      walkFrame: { value: joints },
+      lawnWear: { value: wearMap },
       fibers: { value: detail },
       stone: { value: stone },
       brick: { value: brick },
@@ -311,7 +297,7 @@ export function createLand(scene: T.Scene) {
       solar: { value: weather.sun },
     })
     s.fragmentShader =
-      'uniform sampler2D canopy,sod,stone,brick,contact,lamps,fibers; uniform vec4 climate; uniform float lights,phase; uniform vec3 horizon,solar;\n' +
+      'uniform sampler2D walkFrame,lawnWear,canopy,sod,stone,brick,contact,lamps,fibers; uniform vec4 climate; uniform float lights,phase; uniform vec3 horizon,solar;\n' +
       s.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -331,7 +317,7 @@ export function createLand(scene: T.Scene) {
  float walked=smoothstep(.043,.45,edgeDistance)*(1.-smoothstep(.48,.92,nearEdge));
  float pathSide=(1.-smoothstep(.515,.97,edgeDistance))*smoothstep(.51,.93,nearEdge);
  float centre=1.-smoothstep(40.,59.,abs(p.y));
- vec2 mowed=mix(p.yx,p,centre);
+ vec2 mowed=p;
  // Use stable texture gradients across cell seams. The low-frequency wash
  // breaks the alignment of the underlying photo and of the cut blades.
  vec2 px=dFdx(p),py=dFdy(p);
@@ -348,45 +334,35 @@ export function createLand(scene: T.Scene) {
  vec3 grit=texture2D(stone,p*.48).rgb;
  float wear=texture2D(stone,p*.083).r;
  float speckle=.20+(fine.a-.5)*.51;
- float dry=clamp(variance*.968-.314*wear+.084+.35*walked,0.,1.);
+ float fieldWear=texture2D(lawnWear,vMapUv).r;
+ float dryPatch=smoothstep(.437,.965,fieldWear+.49*(variance-.147)+.29*(coarse.b-.46)+.172*walked);
+ float dry=clamp(variance*.92-.239*wear+.129+.37*walked+.51*dryPatch,0.,1.);
  float verge=smoothstep(.015,.29,nearEdge)*(1.-smoothstep(.49,.97,nearEdge));
  // Different mowing directions on the long lawn and the side slopes.
  // The broad passes line up with the pool, drifting slightly near the
  // borders. Finer cross-cuts lose contrast before they become subpixel.
  float localWear=.78+.22*centre;
- vec2 mower=vec2((mowed.y-.026*mowed.x)*1.237,.89*mowed.x+.157*mowed.y);
+ vec2 mower=vec2((mowed.y-.014474*mowed.x)*1.237,.89*mowed.x+.157*mowed.y);
  mower+=vec2(.117*sin(mowed.x*.138),.246*sin(mowed.y*.077))+wash*.34;
  vec2 band=1.-smoothstep(vec2(.67),vec2(2.83),fwidth(mower));
  float swath=sin(mower.x);
  float grainAngle=clamp(.54+solar.y*.28+abs(solar.x)*.27,0.,1.);
- float stripe=(.052+.076*centre)*band.x*swath*(1.327-.45*swath*swath)*grainAngle;
+ float stripe=(.057+.093*centre)*band.x*swath*(1.327-.45*swath*swath)*grainAngle;
  stripe+=(.095-.054*centre)*band.y*sin(mower.y);
  float tuft=(coarse.b-.465)*.795*localWear;
  float value=max(.37,.483+turf.g*3.146+1.024*variance+stripe+tuft);
  value*=clamp(1.+(fine.b-.466)*1.257+(coarse.a-.5)*.227,.427,1.654);
- vec3 blade=mix(vec3(.034,.093,.016),vec3(.151,.174,.054),dry*dry*.943);
+ vec3 blade=mix(vec3(.038,.092,.017),vec3(.191,.168,.055),dry*dry*.951);
  blade=mix(blade,vec3(.048,.136,.032),climate.y*.73);
  blade=mix(blade,vec3(.198,.149,.064),climate.x*.75);
  vec3 grass=blade*value+max(turf.r-turf.g,0.)*vec3(.134,.103,.008);
- float thinning=smoothstep(.27,.79,dry)*smoothstep(.148,.396,broad)*.174;
+ float thinning=smoothstep(.27,.79,dry)*smoothstep(.148,.396,broad)*.225+.148*dryPatch*dryPatch;
+ grass*=.901+.214*fieldWear;
  vec3 soil=vec3(.125,.076,.034)*(.615+2.17*grit.r);
- float trampling=walked*clamp(.111+.316*coarse.a+.251*(fine.a-.5)+.29*variance,0.,.678);
+ float trampling=walked*clamp(.119+.274*coarse.a+.26*(fine.a-.5)+.22*variance+.24*dryPatch,0.,.723);
  grass=mix(grass,soil,min(1.,verge*(.257+.451*coarse.a)+roots+thinning+trampling));
  grass*=1.-.092*walked;
- vec2 panel=vec2((p.x+p.y*.01447+.247)/2.474,(abs(q.y)-2.605)/2.176);
- if(abs(q.y)>5.22||q.x<0.||q.x>74.)panel=vec2(p.x,p.y)*.47;
- vec2 lines=abs(fract(panel+.5)-.5),fw=max(vec2(.0001),fwidth(panel));
- // Filter real-world joint widths per axis. Long seams remain sharp
- // where only the perpendicular family has become subpixel.
- vec2 jointWidth=vec2(.00185,.0021)*(.85+.62*grit.r);
- vec2 joint=1.-smoothstep(jointWidth-.53*fw,jointWidth+.53*fw,lines);
- joint*=min(vec2(1.),jointWidth*2./fw);
- float seam=max(joint.x,joint.y);
- float cracks=1.-smoothstep(.006,.065,min(fw.x,fw.y));
- float panelDetail=1.-smoothstep(.13,.7,max(fw.x,fw.y));
- float seed=mix(.5,fract(sin(dot(floor(panel),vec2(37.13,75.1)))*714.33),panelDetail);
- vec3 cement=vec3(.62,.543,.437)*(.275+grit.r*1.05+speckle*.59+wear*.47+seed*.048);
- cement*=1.-.58*seam;
+ ${walkJoints}
  cement*=1.-.231*verge-.107*pathSide;
  // A narrow margin of fine aggregate and faint rain marks at the path edge.
  float runoff=pathSide*(.314+grit.r+.593*coarse.a);
@@ -400,20 +376,7 @@ export function createLand(scene: T.Scene) {
  float deposit=smoothstep(.59,.72,wear+variance*.38)*(.22+.78*max(seam*cracks,verge));
  cement*=mix(vec3(1.),vec3(.76,.66,.58),deposit);
 
- // Follow the pool azimuth through the apron, including transverse
- // soldier courses. Preserve antialiasing across orientation changes.
- vec2 pavedUV=p*.42;
- vec2 brickDx=px*.42,brickDy=py*.42;
- float edgeAlong=min(abs(q.x-.03),abs(q.x-74.2));
- if(abs(q.y)<4.52&&edgeAlong<4.22){
-   pavedUV=vec2(p.x+p.y*.01447,q.y)*.42;
-   if(abs(q.y)>4.22||edgeAlong<.382||edgeAlong>3.92){
-     pavedUV=pavedUV.yx;
-     brickDx=brickDx.yx;
-     brickDy=brickDy.yx;
-   }
- }
- vec3 bricks=textureGrad(brick,pavedUV,brickDx,brickDy).rgb*vec3(2.31,1.61,1.17)*(.86+wear*.34+variance*.21);
+ ${clayPavers}
  float edgeAA=clamp(fwidth(nearEdge)*.56,.047,.43);
  float pavement=smoothstep(.482-edgeAA,.482+edgeAA,
                         nearEdge+.19*(coarse.b-.46)+.267*(fine.b-.46)+.087*(fine.a-.5));
@@ -422,7 +385,7 @@ export function createLand(scene: T.Scene) {
  vec3 asphalt=vec3(.061,.067,.068)*(.49+grit.r*.77+speckle*.47+wear*.39);
  vec3 hard=(cement*surface.r+bricks*surface.g+asphalt*surface.b)/max(.01,dot(surface,vec3(1.)));
  // Painted strokes contain both blue and red, unlike the asphalt and paving masks.
- float markings=smoothstep(.14,.93,surface.r);
+ float markings=smoothstep(.35,.687,surface.r)*(.96+.04*smoothstep(.24,.64,coarse.a));
  float road=smoothstep(.65,.98,surface.b);
  vec3 paint=mix(vec3(.85,.43,.025),vec3(.82,.80,.72),smoothstep(.52,.85,surface.g/max(.01,surface.r)));
  hard=mix(hard,mix(asphalt,paint*(.72+speckle*.49)*(.92+grit.r*.11),markings),road);
@@ -452,7 +415,8 @@ export function createLand(scene: T.Scene) {
  // A small, filtered normal change catches side light on cut leaves, grit
  // and hand-tooled joints without an extra height texture or parallax loop.
  vec2 fiberSlope=(fine.rg-.5)*.49+(coarse.rg-.5)*.176;
- vec2 gravel=(vec2(fine.a,coarse.a)-.5)*.146;
+ vec2 gravel=(vec2(fine.a,coarse.a)-.5)*.158;
+ gravel+=.31*cement.r*surface.r*edging*(axis*joint.x*sign(diffJoint.x)+lateral*joint.y*sign(diffJoint.y));
  vec2 slopeXZ=mix(fiberSlope,gravel,pavement)*(1.-snow*.86);
  normal=normalize(normal+mat3(viewMatrix)*vec3(slopeXZ.x,0.,-slopeXZ.y));
  `,
@@ -485,7 +449,7 @@ export function createLand(scene: T.Scene) {
   mesh.receiveShadow = true
   scene.add(mesh)
   const backdrop = createBackdrop(scene, grass, rim)
-  const blades = createLawn(scene, paved, surface, climate, phase, ao)
+  const blades = createLawn(scene, paved, surface, climate, phase, ao, wearMap)
   function update(seconds: number, camera: T.Camera, quality: number) {
     phase.value = seconds
     lights.value = weather.night

@@ -21,6 +21,7 @@ export function studios(
   d: number,
   cross: number,
   h: number,
+  fitted = false,
 ) {
   const workshop = title === '0201 · Instructional Development Studio'
   if (!workshop && !title.endsWith(' · One Button Studio')) return false
@@ -41,6 +42,7 @@ export function studios(
     block(p.x, p.z, width, depth)
     m.shadow(p.x, p.z, width + 0.08, depth + 0.08)
   }
+  if (fitted) cross -= 1.82
   function wheel(u: number, v: number) {
     b.rod(metal, ink, [u - 0.031, 0.05, v], [u + 0.031, 0.05, v], 0.047, 7)
     b.box(metal, steel, u, 0.09, v, 0.035, 0.047, 0.052)
@@ -262,10 +264,10 @@ export function studios(
     // study bay. The aspect ratios are estimates. Dimension the interior
     // faces first, then add half of each partition to its centre line.
     const squareFeet = tydings ? 174 : library ? 227 : 220
-    const width = tydings ? 3.51 : library ? 4.12 : 4.04
+    const width = fitted ? w - 0.194 : tydings ? 3.51 : library ? 4.12 : 4.04
     const edge = (width + 0.115) / 2,
       front = 1.88,
-      back = front + 0.112 + (squareFeet * 0.09290304) / width,
+      back = fitted ? front + d - 0.164 : front + 0.112 + (squareFeet * 0.09290304) / width,
       pitch = (back - front - 0.394) / 7,
       dz = (back - 9.141) * 0.642,
       mark = -0.15,
@@ -356,6 +358,10 @@ export function studios(
     b.box(plain, ink, cart + 0.24, 1.173, 6.814 + dz, 0.394, 0.277, 0.039)
     b.box(plain, 0x27454d, cart + 0.24, 1.173, 6.79 + dz, 0.358, 0.242, 0.013)
     b.rod(plain, 0xc83141, [cart + 0.24, 1.173, 6.786 + dz], [cart + 0.24, 1.173, 6.776 + dz], 0.036, 11)
+    if (fitted) {
+      parent.append(b, x, 0, s * cross, turn)
+      return true
+    }
     // Retain workstations in the library media bay and reading tables at TYD.
     const rows = d > 22 ? 3 : d > 18 ? 2 : 1
     for (const side of [-1, 1]) {
