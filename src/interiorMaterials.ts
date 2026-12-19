@@ -5,6 +5,7 @@ import { Masonry, pattern, surfacePattern } from './archMesh'
 import { weather } from './conditions'
 import type { Wing } from './interiorProgram'
 import { floorLight, roomLighting } from './interiorLight'
+import { acoustic, block, carpet, paint, terrazzo, veneer } from './interiorTextures'
 
 /** One wall opening. The aperture center and dimensions are in metres in floor
  * space. Rotate +Z by yaw to obtain the inward normal of its glass. */
@@ -195,152 +196,20 @@ export function interiorMaterials(
     }
     return m
   }
-  const plain = make(
-    'plaster',
-    (ctx, r) => {
-      const data = ctx.createImageData(256, 256)
-      for (let i = 0; i < data.data.length; i += 4) {
-        const value = 251 - 8 * r() - 2 * r()
-        data.data[i] = data.data[i + 1] = data.data[i + 2] = value
-        data.data[i + 3] = 255
-      }
-      ctx.putImageData(data, 0, 0)
-    },
-    256,
-    0.731,
-  )
-  const ceiling = make(
-    'acoustic',
-    (ctx, r) => {
-      ctx.fillStyle = '#f0eeea'
-      ctx.fillRect(0, 0, 512, 512)
-      for (let i = 0; i < 13152; i++) {
-        ctx.fillStyle = r() > 0.643 ? '#aba39751' : '#fcfbefd7'
-        ctx.fillRect(r() * 512, r() * 512, 1.63, 0.91)
-      }
-      for (const step of [128, 256]) {
-        for (let k = 0; k < 512; k += step) {
-          ctx.fillStyle = '#7e7e785d'
-          ctx.fillRect(k, 0, 1.52, 512)
-          ctx.fillStyle = '#efeeec'
-          ctx.fillRect(k + 1.5, 0, 1.82, 512)
-        }
-        ctx.translate(512, 0)
-        ctx.rotate(Math.PI / 2)
-      }
-    },
-    512,
-    0.927,
-  )
-  const wood = make(
-    'oak',
-    (ctx, r) => {
-      ctx.fillStyle = '#e0dcd4'
-      ctx.fillRect(0, 0, 256, 256)
-      for (let k = 0; k < 520; k++) {
-        ctx.strokeStyle = r() > 0.42 ? '#4527090c' : '#ffffee2e'
-        const y = r() * 260
-        ctx.beginPath()
-        ctx.moveTo(0, y)
-        ctx.bezierCurveTo(71, y - 5 * r(), 175, y + 4 * r(), 256, y)
-        ctx.stroke()
-      }
-    },
-    256,
-    0.54,
-  )
+  const plain = make('plaster', paint, 256, 0.731)
+  const ceiling = make('acoustic', acoustic, 512, 0.927)
+  const wood = make('oak', veneer, 512, 0.54)
   const tile = make(
     miller ? 'ceremonial-terrazzo' : 'terrazzo',
-    (ctx, r) => {
-      ctx.fillStyle = '#efede8'
-      ctx.fillRect(0, 0, 512, 512)
-      for (let i = 0; i < 23000; i++) {
-        ctx.fillStyle = r() > 0.57 ? '#514e4952' : '#ffffffac'
-        const w = 0.26 + r() * 2.31
-        ctx.fillRect(r() * 512, r() * 512, w, w * 0.79)
-      }
-      for (let i = 0; i < 4; i++) {
-        for (let j = 0; j < 27; j++) {
-          ctx.strokeStyle = j % 3 ? '#48474012' : '#fff7e648'
-          ctx.lineWidth = 0.47 + r() * 0.52
-          ctx.beginPath()
-          ctx.ellipse(512 * r(), 512 * r(), 7 + r() * 17, 3 + r() * 7, r() * Math.PI, r() * 3, r() * 5)
-          ctx.stroke()
-        }
-        ctx.fillStyle = '#635d545a'
-        ctx.fillRect(128 * i, 0, 1.2, 512)
-        ctx.fillRect(0, 128 * i, 512, 1.2)
-        ctx.fillStyle = '#fff7ed91'
-        ctx.fillRect(128 * i + 1, 0, 1, 512)
-        ctx.fillRect(0, 128 * i + 1, 512, 1)
-      }
-      if (miller) {
-        ctx.globalCompositeOperation = 'multiply'
-        for (let x = 0; x <= 512; x += 128)
-          for (let y = 0; y <= 512; y += 128) {
-            ctx.fillStyle = '#8b907d'
-            ctx.beginPath()
-            ctx.moveTo(x - 33, y)
-            ctx.lineTo(x, y - 33)
-            ctx.lineTo(x + 33, y)
-            ctx.lineTo(x, y + 33)
-            ctx.closePath()
-            ctx.fill()
-            ctx.lineWidth = 1.4
-            ctx.strokeStyle = '#7f8379'
-            ctx.stroke()
-          }
-      }
-    },
+    terrazzo(miller),
     512,
     miller || code === 'ESJ' ? 0.305 : 0.462,
   )
-  const blockwork = make(
-    'painted block',
-    (ctx, r) => {
-      ctx.fillStyle = '#b5b3ac'
-      ctx.fillRect(0, 0, 512, 512)
-      for (let j = 0; j < 8; j++)
-        for (let i = -1; i < 4; i++) {
-          const u = 128 * i + (j % 2) * 64
-          ctx.fillStyle = '#fffefb'
-          ctx.fillRect(u + 1, j * 64 + 1, 126, 62)
-          ctx.fillStyle = r() > 0.5 ? '#f0f0ed' : '#efefea'
-          ctx.fillRect(u + 1, j * 64 + 1, 126, 60)
-        }
-      for (let i = 0; i < 13570; i++) {
-        ctx.fillStyle = r() > 0.5 ? '#ffffff77' : '#77736330'
-        ctx.fillRect(512 * r(), 512 * r(), r() * 1.83, r() * 1.58)
-      }
-    },
-    512,
-  )
-  const rug = make(
-    'rug',
-    (ctx, r) => {
-      const size = 512
-      const data = ctx.createImageData(size, size)
-      // Four quarter-turn carpet tiles per repeat. Short tufts, narrow ribs and
-      // a recessed seam stay legible between chairs at normal eye height.
-      const ribs = Float32Array.from({ length: size }, () => 22 * r())
-      for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-          const u = x % 256,
-            v = y % 256
-          const a = x < 256 === y < 256 ? x : y
-          const b = a === x ? y : x
-          const seam = Math.min(u, v, 255 - u, 255 - v)
-          const band = ribs[(a >> 3) * 8] * 0.63 + ribs[a] * 0.57
-          const shade = 184 + band + r() * 49 + Math.sin(b * 1.97) * 6 - (seam < 1 ? 31 : seam < 3 ? 7 : 0)
-          const i = (x + size * y) * 4
-          data.data[i] = data.data[i + 1] = data.data[i + 2] = shade
-          data.data[i + 3] = 255
-        }
-      ctx.putImageData(data, 0, 0)
-    },
-    512,
-    0.955,
-  )
+  const blockwork = make('painted block', block, 512)
+  // Shared families reflect the geometric carpet at ESJ, crosshatched
+  // fabric at MMH, and more mottled pile in halls like TLF and JMZ.
+  const style = code === 'ESJ' ? 'geometric' : code === 'MCK' || code === 'MMH' ? 'woven' : 'heather'
+  const rug = make('rug-' + style, carpet(style), 512, 0.955)
   const metal = keep(
     new T.MeshStandardMaterial({
       vertexColors: true,
@@ -522,7 +391,8 @@ export function interiorMaterials(
       if (i % 4 === 0) {
         // Campus elevations under a setting sun.
         mark('#ffdda5', 177, 56, 39, 39)
-        for (let j = 0; j < 54; j++) mark('#51593f', r() * 264, 138 + r() * 78, 7 + r() * 35, 25 + r() * 32)
+        for (let j = 0; j < 54; j++)
+          mark('#51593f', r() * 264, 138 + r() * 78, 7 + r() * 35, 25 + r() * 32)
         g.fillStyle = '#994634'
         g.fillRect(21, 132, 216, 78)
         g.fillStyle = '#353b42'

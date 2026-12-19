@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { seeded } from './world'
-import { weather } from './conditions'
+import { seeded } from './world.ts'
+import { weather } from './conditions.ts'
 import type { Tree } from './oaks'
 import type { createLand } from './land'
 
@@ -15,13 +15,53 @@ type Patch = {
   angle: number
   n: number
   seed: number
+  reachSq: number
+  warmSq: number
   data?: Float32Array
 }
 export function leafBanks(scene: T.Scene, land: ReturnType<typeof createLand>, trees: Tree[]) {
-  const sites: Patch[] = []
+  // Keep the shader's 21 m fade inside the refresh radius, including
+  // the full diagonal of every rotated patch. The grid also gives an
+  // upper bound on storage without evicting partly visible windrows.
+  const cell = 16,
+    fade = 21,
+    step = 2
+  const cells = new Map<number, { sites: Patch[]; capacity: number }>()
+  const key = (i: number, j: number) => i + 1024 * j
+  let capacity = 0
   const random = seeded(72612)
   function patch(x: number, z: number, width: number, depth: number, angle: number, n: number) {
-    sites.push({ x, z, width, depth, angle, n: Math.round(n), seed: Math.floor(random() * 2147483646) })
+    const reach = fade + step + Math.hypot(width, depth)
+    const warm = reach + 4
+    const p: Patch = {
+      x,
+      z,
+      width,
+      depth,
+      angle,
+      n: Math.round(n),
+      seed: Math.floor(random() * 2147483646),
+      reachSq: reach * reach,
+      warmSq: warm * warm,
+    }
+    for (let i = Math.floor((x - warm) / cell); i <= Math.floor((x + warm) / cell); i++)
+      for (let j = Math.floor((z - warm) / cell); j <= Math.floor((z + warm) / cell); j++) {
+        const dx = Math.max(i * cell - x, 0, x - (i + 1) * cell),
+          dz = Math.max(j * cell - z, 0, z - (j + 1) * cell)
+        const d = dx * dx + dz * dz
+        if (d > p.warmSq) continue
+        const id = key(i, j)
+        let block = cells.get(id)
+        if (!block) {
+          block = { sites: [], capacity: 0 }
+          cells.set(id, block)
+        }
+        block.sites.push(p)
+        if (d <= p.reachSq) {
+          block.capacity += p.n
+          capacity = Math.max(capacity, block.capacity)
+        }
+      }
   }
   for (const t of trees) {
     const r = t.scale
@@ -73,11 +113,12 @@ export function leafBanks(scene: T.Scene, land: ReturnType<typeof createLand>, t
     ),
   )
   geometry.setIndex([0, 4, 1, 0, 2, 4, 1, 4, 3, 4, 2, 3])
-  const capacity = 14000
-  const loc = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
-  const attr = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
-  geometry.setAttribute('leafAt', loc)
-  geometry.setAttribute('lean', attr)
+  // Match each cached patch's stride so we can copy a whole patch directly.
+  const instances = new T.InstancedInterleavedBuffer(new Float32Array(capacity * 8), 8).setUsage(
+    T.DynamicDrawUsage,
+  )
+  geometry.setAttribute('leafAt', new T.InterleavedBufferAttribute(instances, 4, 0))
+  geometry.setAttribute('lean', new T.InterleavedBufferAttribute(instances, 4, 4))
   // A fixed up normal also works on the underside of a curled leaf.
   geometry.setAttribute(
     'normal',
@@ -98,7 +139,7 @@ export function leafBanks(scene: T.Scene, land: ReturnType<typeof createLand>, t
         '#include <begin_vertex>',
         `
       float L=distance(leafAt.xz,cameraPosition.xz);
-      vec3 local=position*leafAt.w*(1.-smoothstep(12.,21.,L));
+      vec3 local=position*leafAt.w*(1.-smoothstep(12.,${fade.toFixed(1)},L));
       vec2 offsets=mat2(cos(lean.z),sin(lean.z),-sin(lean.z),cos(lean.z))*local.xz;
       vec3 transformed=leafAt.xyz+vec3(offsets.x,dot(offsets,lean.xy)+local.y,offsets.y);
       vec3 bronze=mix(vec3(.182,.049,.009),vec3(.512,.143,.025),smoothstep(.0,.53,lean.w));
@@ -115,13 +156,15 @@ export function leafBanks(scene: T.Scene, land: ReturnType<typeof createLand>, t
   carpet.frustumCulled = false
   carpet.receiveShadow = true
   scene.add(carpet)
-  function leaves(p: Patch) {
-    if (p.data) return p.data
-    const data = new Float32Array(8 * p.n),
+  function leaves(p: Patch, count: number) {
+    // Spring only uses the first few leaves. Replaying the same seed in
+    // autumn extends that prefix without changing any leaf's placement.
+    if (p.data && p.data.length >= 8 * count) return p.data
+    const data = new Float32Array(8 * count),
       rng = seeded(p.seed)
     const ca = Math.cos(p.angle),
       sa = Math.sin(p.angle)
-    for (let i = 0; i < p.n; i++) {
+    for (let i = 0; i < count; i++) {
       const u = (rng() + rng() - 1) * p.width,
         v = (rng() + rng() - 1) * p.depth
       const x = p.x + ca * u + sa * v,
@@ -139,38 +182,59 @@ export function leafBanks(scene: T.Scene, land: ReturnType<typeof createLand>, t
     p.data = data
     return data
   }
+  const pending: Patch[] = []
   let lastX = Infinity,
     lastZ = Infinity,
     lastSeason = -1
-  return (camera?: T.Camera, quality = 2) => {
-    const fraction = (weather.autumn * 0.961 + 0.039) * (1 - weather.snow) * (quality === 0 ? 0.625 : 1)
+  return (camera?: T.Camera) => {
+    // Resolution changes must not remove leaves directly underfoot.
+    const fraction = (weather.autumn * 0.961 + 0.039) * (1 - weather.snow)
     const x = camera?.position.x ?? 0,
       z = camera?.position.z ?? 0
-    if ((x - lastX) ** 2 + (z - lastZ) ** 2 < 16 && lastSeason === fraction) return
+    const moved = (x - lastX) ** 2 + (z - lastZ) ** 2
+    if (moved < step * step && lastSeason === fraction) {
+      // While walking, prepare just the next strip outside the visible
+      // radius. A teleport still fills the entire visible set immediately.
+      if (moved > 0.0001)
+        for (let budget = 192; budget > 0 && pending.length;) {
+          const p = pending.pop()!
+          const n = Math.round(p.n * fraction)
+          leaves(p, n)
+          budget -= n
+        }
+      return
+    }
+    pending.length = 0
     lastX = x
     lastZ = z
     lastSeason = fraction
-    const distance = (p: Patch) => (p.x - x) ** 2 + (p.z - z) ** 2
+    if (fraction === 0) {
+      carpet.visible = false
+      geometry.instanceCount = 0
+      return
+    }
+    const block = cells.get(key(Math.floor(x / cell), Math.floor(z / cell)))
     let count = 0
-    if (fraction > 0)
-      for (const p of sites.filter((p) => distance(p) < 30 ** 2).sort((a, b) => distance(a) - distance(b))) {
-        // Omit fully collapsed outer patches without dropping foreground leaves.
-        if (distance(p) > (25 + Math.hypot(p.width, p.depth)) ** 2) continue
-        const data = leaves(p),
-          end = Math.min(capacity, count + Math.round(p.n * fraction))
-        for (let i = 0; count < end; i += 8, count++) {
-          loc.setXYZW(count, data[i], data[i + 1], data[i + 2], data[i + 3])
-          attr.setXYZW(count, data[i + 4], data[i + 5], data[i + 6], data[i + 7])
+    if (block)
+      for (const p of block.sites) {
+        const d = (p.x - x) ** 2 + (p.z - z) ** 2
+        if (d > p.warmSq) continue
+        const n = Math.round(p.n * fraction)
+        if (!n) continue
+        if (d > p.reachSq) {
+          if (!p.data || p.data.length < n * 8) pending.push(p)
+          continue
         }
-        if (count === capacity) break
+        const data = leaves(p, n)
+        instances.array.set(data.length === n * 8 ? data : data.subarray(0, n * 8), count * 8)
+        count += n
       }
     geometry.instanceCount = count
     carpet.visible = count > 0
-    if (count)
-      for (const a of [loc, attr]) {
-        a.clearUpdateRanges()
-        a.addUpdateRange(0, count * 4)
-        a.needsUpdate = true
-      }
+    if (count) {
+      instances.clearUpdateRanges()
+      instances.addUpdateRange(0, count * 8)
+      instances.needsUpdate = true
+    }
   }
 }

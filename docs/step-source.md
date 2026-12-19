@@ -10,3 +10,9 @@
 The grass recording layers boot impacts with the sound of moving grass. These are illustrative recordings for the simulator, recorded independently of the campus.
 
 Each slot lasts 0.5 seconds, starting at the slot number divided by two. The source audio came from the [stone](https://cdn.freesound.org/previews/521/521590_9395330-hq.mp3) and [grass](https://cdn.freesound.org/previews/521/521587_9395330-hq.mp3) high-quality previews linked by Freesound. Processing removed low rumble, trimmed each sound with about 5 ms of lead time, softened the edges and partially matched levels without flattening individual impacts. The result is a 6-second mono PCM WAV at 32 kHz and 16 bits. Each slot begins and ends at silence.
+
+## Indoor playback
+
+The simulator filters stone impacts for hard floors, tile and carpet. It uses the modeled room finish and the entrance mat footprint under each walker. A student crossing tile can sound brighter than the listener walking on the other side of a carpeted doorway. Reflections and ventilation follow the listener's room. These acoustic settings are estimates.
+
+The outdoor sound uses the same eye elevation as the view through the windows. Opening a door changes the outdoor mix on its own floor. Run `node --test tests/audio.mjs tests/audioZones.test.mjs` to compare isolated audio levels and check modeled room types and mats.

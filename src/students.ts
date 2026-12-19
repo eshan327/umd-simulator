@@ -5,7 +5,7 @@ import type { Lectern } from './lecture'
 import { buildings } from './campus'
 import { seeded } from './world'
 import { roster, schoolDay, type Activity, type Student, type Seat, type Threshold } from './studentLife'
-import { bakeCrowd, crowdLayer } from './studentCrowd'
+import { bakeCrowd, crowdLayer, tiltUmbrella } from './studentCrowd'
 import { bodyTime, studyPeriod } from './studentAnimation'
 import { journeys } from './studentTime'
 import { companions } from './studentRiders'
@@ -109,7 +109,16 @@ function accessory() {
     for (let i = 0; i < attr.count; i++) attr.setXYZ(i, c.r, c.g, c.b)
     parts.push(box.setAttribute('color', attr))
   }
-  function piece(w: number, h: number, d: number, x: number, y: number, z: number, hex: number, turn = 0) {
+  function piece(
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    hex: number,
+    turn = 0,
+  ) {
     const box =
       Math.min(w, h, d) < 0.017
         ? new THREE.BoxGeometry(w, h, d).toNonIndexed()
@@ -127,9 +136,9 @@ function accessory() {
   return { piece, finish, part }
 }
 
-function dayPack(color: number) {
+function dayPack(color: number, compact = false) {
   const { piece, finish, part } = accessory()
-  const shell = new RoundedBoxGeometry(0.322, 0.425, 0.171, 2, 0.071)
+  const shell = new RoundedBoxGeometry(0.322, 0.425, 0.171, compact ? 1 : 2, 0.071)
   const pos = shell.attributes.position
   for (let i = 0; i < pos.count; i++) {
     const k = THREE.MathUtils.smoothstep(pos.getY(i), 0.09, 0.22)
@@ -137,7 +146,9 @@ function dayPack(color: number) {
     pos.setZ(i, pos.getZ(i) + k * 0.013)
   }
   part(shell.translate(0, -0.003, -0.183), color)
-  piece(0.276, 0.143, 0.052, 0, -0.086, -0.28, color)
+  if (compact)
+    part(new THREE.BoxGeometry(0.276, 0.143, 0.052).toNonIndexed().translate(0, -0.086, -0.28), color)
+  else piece(0.276, 0.143, 0.052, 0, -0.086, -0.28, color)
   piece(0.237, 0.008, 0.012, 0, -0.053, -0.307, 0x292731)
   piece(0.042, 0.031, 0.005, 0, 0.091, -0.269, 0xac8d5e, Math.PI / 4)
   piece(0.011, 0.024, 0.007, 0.093, -0.061, -0.315, 0xb5b1a7, 0.3)
@@ -157,12 +168,14 @@ function dayPack(color: number) {
       [0.135, -0.184, -0.166],
     ]
     const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new V(x * side, y, z)))
-    const band = new THREE.TubeGeometry(curve, 16, 1, 6, false)
+    const segments = compact ? 9 : 16
+    const sides = compact ? 3 : 6
+    const band = new THREE.TubeGeometry(curve, segments, 1, sides, false)
     const p = band.attributes.position
-    for (let i = 0; i <= 16; i++) {
-      const c = curve.getPointAt(i / 16)
-      for (let j = i * 7; j < i * 7 + 7; j++) {
-        const wide = i < 12 ? 0.025 : 0.014
+    for (let i = 0; i <= segments; i++) {
+      const c = curve.getPointAt(i / segments)
+      for (let j = i * (sides + 1); j < (i + 1) * (sides + 1); j++) {
+        const wide = i / segments < 0.75 ? 0.025 : 0.014
         p.setXYZ(
           j,
           c.x + (p.getX(j) - c.x) * wide,
@@ -245,7 +258,12 @@ function sit(person: ReturnType<typeof figure>, lawn: boolean, reading = !lawn, 
     const suffix = side > 0 ? '_L' : '_R'
     const raised = lawn && !reading && side > 0
     pose('thigh' + suffix, 0.14 * side, lawn ? (raised ? 0.69 : 0.23) : 0.04, 1)
-    pose('calf' + suffix, -0.05 * side, lawn ? (raised ? -0.8 : -0.3) : -1, lawn ? 1 : 0.14 + side * 0.13)
+    pose(
+      'calf' + suffix,
+      -0.05 * side,
+      lawn ? (raised ? -0.8 : -0.3) : -1,
+      lawn ? 1 : 0.14 + side * 0.13,
+    )
     pose('foot' + suffix, 0.14 * side, lawn ? -0.08 : -0.7, 1)
     pose('upperarm' + suffix, 0.08 * side, -1, attentive ? -0.28 : raised ? 0.92 : 0.53)
     pose(
@@ -311,7 +329,9 @@ function armPose(person: Person, upper: THREE.Vector3, lower: THREE.Vector3, sid
     const world = joint.getWorldQuaternion(new THREE.Quaternion())
     const axis = new V(0, 1, 0).applyQuaternion(world)
     world.premultiply(new THREE.Quaternion().setFromUnitVectors(axis, (i ? lower : upper).normalize()))
-    joint.quaternion.copy(joint.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world))
+    joint.quaternion.copy(
+      joint.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world),
+    )
     return joint.quaternion.clone()
   })
   joints.forEach((j, i) => j.quaternion.copy(reset[i]))
@@ -334,7 +354,7 @@ function waitingPose(actor: Person) {
   }
 }
 
-function makeUmbrella(color: number) {
+function makeUmbrella(color: number, compact = false) {
   const parts: THREE.BufferGeometry[] = []
   function insert(g: THREE.BufferGeometry, c: THREE.Color) {
     const shape = g.index ? g.toNonIndexed() : g
@@ -355,7 +375,7 @@ function makeUmbrella(color: number) {
   rod(new V(0, -0.074, 0), pole, 0.008)
   rod(new V(0, -0.106, 0), new V(0, 0.089, 0), 0.019, new THREE.Color(0x6f4421))
   for (let i = 0; i < 8; i++) {
-    const p = new THREE.PlaneGeometry(1, 1, 6, 6)
+    const p = new THREE.PlaneGeometry(1, 1, compact ? 3 : 6, compact ? 3 : 6)
     const { position, uv } = p.attributes
     const a = (i * Math.PI) / 4
     for (let j = 0; j < position.count; j++) {
@@ -369,6 +389,7 @@ function makeUmbrella(color: number) {
     }
     p.computeVertexNormals()
     insert(p, new THREE.Color(color).multiplyScalar(i % 2 === 0 ? 0.84 : 1))
+    if (compact) continue
     const hinge = new V(0.37 * Math.cos(a), 0.807, 0.37 * Math.sin(a))
     rod(new V(0, 0.58, 0), hinge, 0.004)
     rod(hinge, new V(0.669 * Math.cos(a), 0.64, 0.669 * Math.sin(a)), 0.004)
@@ -387,40 +408,57 @@ function makeUmbrella(color: number) {
   return canopy
 }
 
-function umbrella(person: Person, color: number) {
-  const { root, bone } = person
+function umbrellaGrip(person: Person) {
+  const { bone } = person
   const arm = ['upperarm_R', 'forearm_R', 'hand_R'].map(bone)
   const pose = armPose(person, new V(-0.21, -1, 0.11), new V(0.24, 0.66, 1))
-  const canopy = prop('umbrella/' + color, () => makeUmbrella(color))
-  root.add(canopy)
   const fingers = ['middle', 'ring', 'index', 'pinky'].flatMap((name) =>
     [1, 2, 3].map((i) => bone(name + '_0' + i + '_R')),
   )
   const open = fingers.map((j) => j.quaternion.clone())
   const grip = open.map((q, i) =>
-    q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), [-0.66, -0.81, -0.53][i % 3])),
+    q
+      .clone()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), [-0.66, -0.81, -0.53][i % 3])),
   )
   const unposed = arm.map((j) => j.quaternion.clone())
+  return {
+    hold() {
+      arm.forEach((j, i) => j.quaternion.copy(pose[i]))
+      fingers.forEach((j, i) => j.quaternion.copy(grip[i]))
+    },
+    release() {
+      arm.forEach((j, i) => j.quaternion.copy(unposed[i]))
+      fingers.forEach((j, i) => j.quaternion.copy(open[i]))
+    },
+  }
+}
+
+function umbrella(person: Person, color: number) {
+  const { root, bone } = person
+  const hand = bone('hand_R')
+  const grip = umbrellaGrip(person)
+  const canopy = prop('umbrella/' + color, () => makeUmbrella(color))
+  root.add(canopy)
   return (t: number, outside: boolean) => {
     if (!outside || weather.rain < 0.2) {
-      if (canopy.visible) {
-        arm.forEach((j, i) => j.quaternion.copy(unposed[i]))
-        fingers.forEach((j, i) => j.quaternion.copy(open[i]))
-      }
+      if (canopy.visible) grip.release()
       canopy.visible = false
       return
     }
-    if (!canopy.visible) arm.forEach((j, i) => unposed[i].copy(j.quaternion))
     canopy.visible = true
-    fingers.forEach((j, i) => j.quaternion.copy(grip[i]))
-    arm.forEach((j, i) => j.quaternion.copy(pose[i]))
-    root.worldToLocal(arm[2].localToWorld(canopy.position.set(0, 0.072, 0.003)))
-    canopy.rotation.set(-0.2 + 0.022 * Math.sin(2.5 * t), 0, -0.171 + 0.025 * Math.sin(3.2 * t))
+    grip.hold()
+    root.worldToLocal(hand.localToWorld(canopy.position.set(0, 0.072, 0.003)))
+    tiltUmbrella(canopy.rotation, t)
   }
 }
 
 const fairWeather = () =>
-  weather.wet < 0.1 && weather.rain < 0.1 && weather.winter < 0.5 && weather.snow < 0.1 && weather.day > 0.59
+  weather.wet < 0.1 &&
+  weather.rain < 0.1 &&
+  weather.winter < 0.5 &&
+  weather.snow < 0.1 &&
+  weather.day > 0.59
 
 function discGame(
   man: GLTF,
@@ -473,7 +511,9 @@ function discGame(
       if (camera && age >= 0 && age < 2.5) {
         const u = smoothstep(age, 0, 0.24) * (1 - smoothstep(age, 1.55, 2.45))
         const facing = Math.atan2(camera.position.x - x, camera.position.z - z) - root.rotation.y
-        head.rotateY(THREE.MathUtils.clamp(Math.atan2(Math.sin(facing), Math.cos(facing)), -0.86, 0.86) * u)
+        head.rotateY(
+          THREE.MathUtils.clamp(Math.atan2(Math.sin(facing), Math.cos(facing)), -0.86, 0.86) * u,
+        )
         head.rotateX(0.15 * u * Math.sin(age * 7))
       }
       arm.forEach((j, k) => j.quaternion.copy(ready[k]).slerp(wind[k], windUp).slerp(reach[k], action))
@@ -689,7 +729,7 @@ function studentRig(models: GLTF[], person: Student, pose: Pose, shadow: THREE.M
     const base = position.y ?? (seat && blend === 1 ? seat.y : surface(x, z))
     root.position.set(x, seat ? base + (seat.y - base) * blend : base, z)
     root.rotation.y = yaw
-    shade.visible = !seat && d < 37
+    shade.visible = !seat
     if (shade.visible) {
       shade.position.set(0, room ? 0.012 : 0.043, lawn ? 0.16 : 0)
       if (!room) {
@@ -764,8 +804,8 @@ function studentRig(models: GLTF[], person: Student, pose: Pose, shadow: THREE.M
       head.rotateY(THREE.MathUtils.clamp(turn - bodyTurn, -0.98, 0.98) * Math.max(weight, glance * 0.78))
       if (talking) head.rotateX(weight * (0.094 * Math.sin(greeting * 6.3) - (seated ? 0.35 : 0)))
       // In a crowded cab, nod instead of swinging an arm into another face.
-      if (talking && !seated && d > 1.55) {
-        const hello = weight * (1 - smoothstep(greeting, 1.14, 1.84))
+      if (talking && !seated && d > 1.3) {
+        const hello = weight * (1 - smoothstep(greeting, 1.14, 1.84)) * smoothstep(d, 1.3, 1.8)
         leftArm.forEach((j, i) => j.quaternion.slerp(wave[i], hello))
         leftArm[2].rotateZ(0.26 * hello * Math.sin(13 * greeting))
       }
@@ -839,7 +879,9 @@ function instructor(models: GLTF[], course: string, shadow: THREE.Mesh) {
     head.rotateY(gazeAngle * (1 - notes))
     head.rotateX(0.3 * notes + 0.04 * Math.sin(time * 3.5))
     hands[0](
-      smoothstep(Math.sin(time * 0.91), -0.05, 0.78) * (0.61 + 0.17 * Math.sin(time * 4.7)) * (1 - notes),
+      smoothstep(Math.sin(time * 0.91), -0.05, 0.78) *
+        (0.61 + 0.17 * Math.sin(time * 4.7)) *
+        (1 - notes),
     )
     hands[1](
       smoothstep(Math.cos(time * 1.17), 0.17, 0.93) * (0.78 + 0.16 * Math.sin(time * 3.8)) * (1 - notes),
@@ -876,7 +918,7 @@ export function createStudents(
   let campusPortal: Threshold | null = null
   let previewKit: ReturnType<typeof studyKit> | undefined
   let thresholds: Threshold[] = []
-  let occupied: Seat[] = []
+  const occupied: Seat[] = []
   const passing = new Set<string>()
   let preview = false,
     previewDate = '',
@@ -888,6 +930,7 @@ export function createStudents(
   let room: Interior | null = null
   const people = roster()
   const looks = people.map(outfit)
+  const onThisFloor = new Uint8Array(people.length)
   let blocked: Blocked = () => false,
     paved: (x: number, z: number) => boolean = () => true
   let positionAt = positions(blocked)
@@ -915,13 +958,20 @@ export function createStudents(
       const assets = await Promise.all(
         loaded.map((model) => {
           const actor = figure(model, 0xffffff, 1)
-          return bakeCrowd(actor, () => sit(actor, false, true, true), waitingPose(actor))
+          return bakeCrowd(
+            actor,
+            (read, attentive) => sit(actor, false, read, attentive),
+            waitingPose(actor),
+            umbrellaGrip(actor).hold,
+          )
         }),
       )
-      const pack = dayPack(0xffffff)
-      crowd = crowdLayer(group, assets, pack, shadow)
-      outsideCrowd = crowdLayer(street, assets, pack, shadow)
-      lobbyCrowd = crowdLayer(lobby, assets, pack, shadow)
+      const pack = dayPack(0xffffff, true)
+      const book = prop('book', paperback)
+      const rain = makeUmbrella(0xffffff, true)
+      crowd = crowdLayer(group, assets, pack, shadow, book, rain)
+      outsideCrowd = crowdLayer(street, assets, pack, shadow, book, rain)
+      lobbyCrowd = crowdLayer(lobby, assets, pack, shadow, book, rain)
       models = loaded
       playDisc = discGame(
         loaded[0],
@@ -1006,12 +1056,10 @@ export function createStudents(
     )
       clock.pause(person, 3.8 + (person.index % 3))
   }
-  function actor(person: Student, pose: Pose, parent: THREE.Group) {
-    const key = person.id + '/' + pose
-    let rig = rigs.get(key)
+  function actor(person: Student, pose: Pose, parent: THREE.Group, rig: Rig | undefined) {
     if (!rig) {
       rig = studentRig(models!, person, pose, shadow)
-      rigs.set(key, rig)
+      rigs.set(person.id + '/' + pose, rig)
     }
     active.add(rig)
     if (rig.root.parent !== parent) parent.add(rig.root)
@@ -1023,7 +1071,7 @@ export function createStudents(
     neighbors.length = 0
     passing.clear()
     for (const s of occupied) if (s !== playerSeat) s.occupied = false
-    occupied = []
+    occupied.length = 0
     street.visible = false
     lawnGroup.visible = false
     riders.visible = false
@@ -1061,9 +1109,9 @@ export function createStudents(
       planKey = key
     }
     const now = (preview ? previewHour : climate.hour) * 3600
-    clock.advance(date, now)
+    const epoch = clock.advance(date, now)
     const poses = positionAt(people, now, room, camera, playerSeat, clock)
-    passengers.update(poses, room, Date.parse(date + 'T00:00Z') / 1000 + now)
+    passengers.update(poses, room, epoch)
     const cabin = passengers.scene()
     if (cabin && riders.parent !== cabin) cabin.add(riders)
     if (!cabin) riders.removeFromParent()
@@ -1115,20 +1163,25 @@ export function createStudents(
       const step = stride[person.index]
       const dt = t - step.last
       const facing =
-        inside && inside.building.code === campusPortal?.code ? campusPortal.yaw : (inside?.building.yaw ?? 0)
+        inside && inside.building.code === campusPortal?.code
+          ? campusPortal.yaw
+          : (inside?.building.yaw ?? 0)
       const raw = !climate.cycle || preview ? NaN : p.gait
+      p.gait = raw
       if (dt > 0 && dt < 0.32) {
         const delta = p.yaw + facing - step.yaw
-        p.yaw = step.yaw - facing + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 13))
-        if (Number.isFinite(raw) && Number.isFinite(step.gait)) {
+        // Once a turn settles the seated crowd needs no angular filtering.
+        if (Math.abs(delta) > 1e-8)
+          p.yaw =
+            step.yaw - facing + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 13))
+        // A frozen clock or a pause at an endpoint needs a standing pose.
+        if (raw === step.distance) p.gait = NaN
+        else if (Number.isFinite(raw) && Number.isFinite(step.gait)) {
           // Door, stairs and room paths each start counting at zero.
           const ds = raw - step.distance
           p.gait = step.gait + (Math.abs(ds) > dt * 4 ? dt * person.speed : ds)
-        } else p.gait = raw
-      } else p.gait = raw
-      // A fixed campus clock (for example during a benchmark) can leave
-      // an otherwise valid route at the very same metre across frames.
-      if (dt > 0 && dt < 0.32 && raw === step.distance) p.gait = NaN
+        }
+      }
       step.last = t
       step.yaw = p.yaw + facing
       step.gait = p.gait
@@ -1158,7 +1211,7 @@ export function createStudents(
         !p.lawn &&
         !ride &&
         !p.inStairs &&
-        (greeting < 0 || greeting > 3) &&
+        (greeting < 0 || greeting > 3.7) &&
         (d > detailed || (!previous && builds >= 2 && d > 2.6))
       ) {
         const base = p.y ?? (seat && (p.seated ?? 1) === 1 ? seat.y : surface(x, z))
@@ -1167,11 +1220,20 @@ export function createStudents(
           looks[person.index],
           seat ? base + (seat.y - base) * (p.seated ?? 1) : base,
           t,
-          d < 75,
+          pose === 'seat'
+            ? 'rest'
+            : pose === 'desk' && person.index % 3 === 0
+              ? 'read'
+              : seat
+                ? 'lecture'
+                : !inside && weather.rain >= 0.2
+                  ? 'rain'
+                  : 'dry',
+          !!inside,
         )
       } else {
         if (!previous) builds++
-        actor(person, pose, parent).update(p, t, d, view, inside, surface, quality, greeting)
+        actor(person, pose, parent, previous).update(p, t, d, view, inside, surface, quality, greeting)
       }
     }
     if (previewRoom && lobbyCrowd) {
@@ -1201,11 +1263,14 @@ export function createStudents(
       }
       lobby.visible = true
       const peopleInside = positionAt(people, now, portal, throughCamera, null, clock)
-      const here = room ? new Set(poses.map((p) => p.person.index)) : undefined
+      if (room) {
+        onThisFloor.fill(0)
+        for (const p of poses) onThisFloor[p.person.index] = 1
+      }
       previewKit?.start()
       for (const p of peopleInside) {
         // The open stairwell and occupied elevator each own a single rig.
-        if (p.inStairs || here?.has(p.person.index)) continue
+        if (p.inStairs || (room && onThisFloor[p.person.index])) continue
         if (!room && Math.abs(p.x) < 1.5 && Math.abs(p.z - (portal.bridge ?? 0)) < 2.3)
           passing.add(b.code + '/' + portal.floor)
         if (p.seat) {
@@ -1226,7 +1291,9 @@ export function createStudents(
           show(p, d, exteriorCamera, null, p.lawn ? lawnGroup : street, outsideCrowd)
       }
     }
-    const playing = outdoor.filter((p) => p.activity === 'playing catch').length === 2
+    let players = 0
+    for (const p of outdoor) if (p.activity === 'playing catch') players++
+    const playing = players === 2
     group.visible = true
     playDisc?.(t, room ? exteriorCamera : camera, playing)
     lawnGroup.visible = true
@@ -1239,21 +1306,26 @@ export function createStudents(
         seat.occupied = true
         occupied.push(seat)
       }
-      const levelY = p.y ?? (seat && p.seated === 1 ? seat.y - 0.51 : surface(x, z))
-      if (d < 25 && Math.abs(levelY + 1.55 - camera.position.y) < 3.1)
-        neighbors.push({
-          employee: !!person.desk && person.desk === room?.building.code,
-          transfer: p.transfer,
-          id: person.id,
-          name: person.name,
-          friend: person.friend,
-          course,
-          activity,
-          destination,
-          x,
-          z,
-          y: levelY,
-        })
+      // Share this frame's ground query with the rendered rig. A chair's
+      // contact height differs from the floor used for the sound source.
+      if (d < 25) {
+        const levelY = p.y ?? (seat && p.seated === 1 ? seat.y - 0.51 : surface(x, z))
+        if (!seat || p.seated !== 1) p.y = levelY
+        if (Math.abs(levelY + 1.55 - camera.position.y) < 3.1)
+          neighbors.push({
+            employee: !!person.desk && person.desk === room?.building.code,
+            transfer: p.transfer,
+            id: person.id,
+            name: person.name,
+            friend: person.friend,
+            course,
+            activity,
+            destination,
+            x,
+            z,
+            y: levelY,
+          })
+      }
       if (playing && activity === 'playing catch') continue
       const riding = passengers.occupants.has(person.index) && !!cabin
       const parent = riding ? riders : p.inStairs && stairPeople.parent ? stairPeople : group

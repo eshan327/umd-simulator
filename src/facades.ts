@@ -58,6 +58,12 @@ const shells: Record<number, string> = {
 export function skinAt(id: number, z: number) {
   return skins[id === 458085 && z > 114 ? 'TLF' : id === 458086 && z > 110 ? 'SKN' : shells[id]]
 }
+// The modern wing has its own facade treatment but shares ESJ's interior.
+// Conversely, two county meshes each contain parts of two different halls.
+export function shellBuilding(id: number, z: number) {
+  const code = skinAt(id, z)?.code
+  return code === 'ESJ-NEW' ? 'ESJ' : code
+}
 type Palette = ReturnType<typeof materials>
 // Distinct entrance surrounds follow the photographed porch types. Secondary
 // hardware, relief patterns and joins are interpreted at close walking scale.

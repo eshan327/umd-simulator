@@ -1,5 +1,5 @@
 import { namedFittings } from './namedFittings'
-import { studios } from './studios'
+import { recordingStudio } from './studios'
 import { Masonry } from './archMesh'
 import { libraryFurniture } from './libraryFurniture'
 import { libraryRooms } from './libraryRooms'
@@ -175,7 +175,7 @@ export function fitSuites(
     if (k) continue
     if (use.startsWith('030')) washroom(b, m, block, x, z, w, d, s, use, code)
     else if (r.title.endsWith(' · One Button Studio'))
-      studios(b, m, block, seats, fit.table, r.title, x, s, w, d, s * z - d / 2, h, true)
+      recordingStudio(b, m, block, code, x, s, w, d, s * z - d / 2, h)
     else if (lib) libraryFurniture(b, m, fit, block, x, z, w, d, s, lib, seats)
     else if (namedFittings(b, m, fit, block, x, z, code, r, seats)) continue
     else if (use === '530') libraryFurniture(b, m, fit, block, x, z, w, d, s, studio, seats)
@@ -186,8 +186,9 @@ export function fitSuites(
       (code === 'MIT' && n === '0115') ||
       (code === 'MCK' && ['1137', '2100S'].includes(n))
     ) {
-      const title = code === 'MCK' ? (n === '1137' ? 'FootNotes Café' : 'Equipment loan') : r.title
-      campusServices(b, m, block, seats, title, x, s, w, d, s * z - d / 2, h, floor)
+      const service =
+        code === 'LEE' ? 'billing' : code === 'MIT' ? 'financialAid' : n === '1137' ? 'cafe' : 'equipment'
+      campusServices(b, m, block, seats, service, x, s, w, d, s * z - d / 2, h)
     } else populate(b, m, fit, block, x, z, code, r, Math.abs(r.z) + d / 2 >= layout.depth - 1.05)
   }
 }

@@ -30,8 +30,7 @@ export function teachingGroups(
     media = style === 'media'
   const linked = code === 'JMZ' && style === 'eyeTable'
   const ink = 0x303236,
-    chrome = 0x8d9394,
-    ivory = 0xeeeae0
+    chrome = 0x8d9394
   const edge = w / 2,
     end = depth - 1.58,
     roomSeed = parseInt(number.replace(/\D/g, ''), 10) || 0

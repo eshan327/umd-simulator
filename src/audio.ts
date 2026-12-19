@@ -1,12 +1,23 @@
 import { fieldRecordings, type Recordings } from './recordings'
 import { roomSamples, roomTone } from './roomTone'
 import type { Classmate } from './students'
-import type { Interior } from './interiors'
+import { acoustics, footing, type AudioRoom, type Surface, type Response } from './audioZones'
 import { seeded } from './world'
 import { weather } from './conditions'
 
-type Portal = { x: number; y: number; z: number; yaw: number; amount: number }
+type Portal = { x: number; y: number; z: number; yaw: number; amount: number; floor?: string }
 type Point = { x: number; y: number; z: number }
+// Early reflection gain, high-frequency cutoff (Hz) and decay feedback.
+// Keep the compact, tiled rooms bright with a short tail.
+const roomResponses: Record<Response, [number, number, number]> = {
+  outside: [0, 5120, 0],
+  corridor: [0.131, 7280, 0.47],
+  washroom: [0.121, 7280, 0.215],
+  lecture: [0.128, 5120, 0.58],
+  room: [0.084, 5120, 0.36],
+  lift: [0.083, 4400, 0.11],
+  study: [0.033, 1690, 0.14],
+}
 const rate = 24_000
 const pi2 = 2 * Math.PI
 const clamp = (v: number, max = 1) => Math.max(0, Math.min(v, max))
@@ -154,8 +165,7 @@ function details(ctx: BaseAudioContext, rand: () => number, voices?: AudioBuffer
     }
     return b
   }
-  const ring = (t: number, hz: number, decay: number) =>
-    Math.sin(pi2 * hz * t) * Math.exp(-t * decay)
+  const ring = (t: number, hz: number, decay: number) => Math.sin(pi2 * hz * t) * Math.exp(-t * decay)
   const latch = sample(0.72, (t, w, low) => {
     const k = t > 0.38 ? t - 0.38 : t
     return (
@@ -175,14 +185,10 @@ function details(ctx: BaseAudioContext, rand: () => number, voices?: AudioBuffer
     const k = (t + 0.015 * Math.sin(28 * t) + 0.012 * Math.sin(t * 11)) % 0.127
     return (w + low * 0.6) * Math.exp(-k * 137) * 0.62 + ring(k, 880, 87) * 0.09
   })
-  const splash = sample(
-    0.3,
-    (t, w, low) => (w - low) * Math.exp(-t * 19) * (0.6 + 0.36 * Math.sin(t * 127)),
-  )
+  const splash = sample(0.3, (t, w, low) => (w - low) * Math.exp(-t * 19) * (0.6 + 0.36 * Math.sin(t * 127)))
   const chair = sample(
     0.53,
-    (t, w, low) =>
-      Math.sin(t * 5.85) * (0.52 * low + 0.09 * Math.sin(pi2 * (180 + 50 * t) * t) + 0.03 * w),
+    (t, w, low) => Math.sin(t * 5.85) * (0.52 * low + 0.09 * Math.sin(pi2 * (180 + 50 * t) * t) + 0.03 * w),
   )
   if (voices) return { latch, pages, keys, splash, chair, murmur: voices }
   // Layer vowel-like resonances with varied pauses into a distant, unintelligible crowd.
@@ -201,10 +207,7 @@ function details(ctx: BaseAudioContext, rand: () => number, voices?: AudioBuffer
         wave[Math.floor(at * rate) + j] +=
           0.048 *
           Math.sin(p * Math.PI) ** 2 *
-          (0.57 * Math.sin(angle) +
-            Math.sin(angle * a) +
-            0.43 * Math.sin(angle * b) +
-            0.14 * (rand() - 0.5))
+          (0.57 * Math.sin(angle) + Math.sin(angle * a) + 0.43 * Math.sin(angle * b) + 0.14 * (rand() - 0.5))
       }
     }
   }
@@ -255,7 +258,7 @@ export class Soundscape {
   private lastShoe = -1
   private floors?: ReturnType<typeof roomTone>
   private takes?: ReturnType<Soundscape['prepare']>
-  private tile = false
+  private surface: Surface = 'hard'
   readonly ready = fieldRecordings().then((takes) => {
     this.takes = this.prepare(takes)
   })
@@ -433,8 +436,7 @@ export class Soundscape {
 
   volume(level: number) {
     this.level = clamp(level)
-    if (this.ctx && this.master)
-      this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.025)
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.025)
   }
 
   private play(buffer: AudioBuffer, gain: number, pan: number, speed: number, cutoff = 0, lag = 0) {
@@ -552,7 +554,7 @@ export class Soundscape {
     yaw: number,
     now: number,
     people: Classmate[],
-    room: Interior | null,
+    room: AudioRoom | null,
   ) {
     if (!this.chatter || !this.props || now < this.nextCheck) return
     this.nextCheck = now + 0.11
@@ -602,12 +604,19 @@ export class Soundscape {
         if (stride < 0.9) walk.distance += stride
         if (walk.distance > 0.72) {
           walk.distance -= 0.65 + this.random() * 0.12
+          // Sample at contact, even when a doorway separates the two finishes.
+          const surface = room
+            ? footing(room, person.x, person.z, acoustics(room, room.zone(person.x, person.z)))
+            : 'hard'
+          const carpet = surface === 'carpet'
+          const hard = !!room || (weather.snow < 0.51 && this.paved(person.x, person.z))
+          const cutoff = carpet ? 2350 : surface === 'tile' ? 11100 : 8600
           this.play(
-            this.steps[this.shoe(!!room || this.paved(person.x, person.z))],
-            (0.32 * level * (this.soft ? 0.51 : 1)) / Math.sqrt(1 + people.length * 0.035),
+            this.steps[this.shoe(hard)],
+            (0.32 * level * (carpet ? 0.55 : 1)) / Math.sqrt(1 + people.length * 0.035),
             pan,
-            0.86 + this.random() * 0.22,
-            8600 / (1 + d * 0.18),
+            (0.86 + this.random() * 0.22) * (carpet ? 0.92 : 1),
+            cutoff / (1 + d * 0.18),
             this.random() * 0.057,
           )
         }
@@ -623,19 +632,11 @@ export class Soundscape {
       0.085,
     )
     this.chatter.pan.setTargetAtTime(balance / (crowd + 0.01), now, 0.18)
-    this.chatter.gain.setTargetAtTime(
-      Math.min(0.3, crowd * 0.29) * (this.soft ? 0.34 : 1),
-      now,
-      0.36,
-    )
+    this.chatter.gain.setTargetAtTime(Math.min(0.3, crowd * 0.29) * (this.soft ? 0.34 : 1), now, 0.36)
     if (room && now > this.nextProp && nearest < 15) {
       this.nextProp = now + 2 + this.random() * 7
       const effect =
-        this.random() < 0.28
-          ? this.props.chair
-          : this.random() < 0.55
-            ? this.props.pages
-            : this.props.keys
+        this.random() < 0.28 ? this.props.chair : this.random() < 0.55 ? this.props.pages : this.props.keys
       this.play(effect, 0.19 / (1 + nearest * 0.24), propPan, 0.78 + this.random() * 0.42)
     }
   }
@@ -644,7 +645,7 @@ export class Soundscape {
     if (!this.steps.length) return
     const snow = this.indoors ? 0 : weather.snow
     const hard = (this.indoors || paved) && snow < 0.51
-    const carpet = this.indoors && this.soft && !stairs
+    const carpet = this.indoors && this.surface === 'carpet' && !stairs
     const pan = this.nextFoot++ % 2 ? 0.072 : -0.072
     const index = this.shoe(hard, this.lastShoe)
     this.lastShoe = index
@@ -654,21 +655,14 @@ export class Soundscape {
       ? [0.6, 0.92, 2350]
       : stairs
         ? [1.11, 0.97, 9000]
-        : this.indoors && this.tile
+        : this.indoors && this.surface === 'tile'
           ? [0.92, 1.03, 11100]
           : hard
             ? [1, 1, 8200]
             : [0.94, 0.97, 9800]
     this.play(this.steps[index], volume * weight, pan, rate * speed * (1 - 0.15 * snow), cutoff)
     if (!this.indoors && this.props && paved && weather.rain)
-      this.play(
-        this.props.splash,
-        0.16 * weather.rain,
-        pan,
-        0.73 + this.random() * 0.24,
-        6700,
-        0.043,
-      )
+      this.play(this.props.splash, 0.16 * weather.rain, pan, 0.73 + this.random() * 0.24, 6700, 0.043)
   }
 
   update(
@@ -678,9 +672,10 @@ export class Soundscape {
     yaw: number,
     time: number,
     people: Classmate[],
-    room: Interior | null,
+    room: AudioRoom | null,
     doorDistance: number,
     portal?: Portal | null,
+    outdoorY?: number,
   ) {
     const ctx = this.ctx
     if (!ctx || !this.wind || !this.level) return
@@ -693,43 +688,33 @@ export class Soundscape {
       forward = Math.sin(angle)
     const wx = portal ? portal.x + x * right + (z - bridge) * forward : x
     const wz = portal ? portal.z - x * forward + (z - bridge) * right : z
-    const wy = (portal?.y ?? 0) + y
+    const wy = outdoorY ?? (portal?.y ?? 0) + y
     const c = Math.cos(yaw + angle),
       s = Math.sin(yaw + angle)
     const zone = room?.zone(x, z) ?? ''
-    const indoor = (this.indoors = !!room && !/covered portico/i.test(zone))
-    const nearEntry = room ? Math.hypot(x, z - bridge) : doorDistance
-    const soft = (this.soft =
-      indoor &&
-      (nearEntry < 1.1 || /reading|study|books|stack|office|lounge|quiet|graduate/i.test(zone)))
+    const profile = acoustics(room, zone)
+    const indoor = (this.indoors = profile.response !== 'outside')
+    this.surface = room ? footing(room, x, z, profile) : 'hard'
+    this.soft = profile.response === 'study'
+    // Upper floors keep the entry transform for their windows. An entrance
+    // opening below must never expose the listener directly to the Mall.
+    const sameLevel = !room?.floor || !portal?.floor || room.floor === portal.floor
+    const nearEntry = !room ? doorDistance : sameLevel ? Math.hypot(x, z - bridge) : Infinity
     const openDoor = portal?.amount ?? clamp(1 - (now - this.lastDoor) / 2)
     const exposure = indoor ? openDoor / (1 + nearEntry * 0.52) : 1
     const leak = indoor ? 0.055 + 0.9 * exposure + 0.085 / (1 + nearEntry) : 1
-    const hall = /lecture|theater|auditorium|^B?\d{4}\b/i.test(zone)
-    const glass = /atrium|gallery|lobby|concourse|stair|commons|cross hall/i.test(zone)
-    const lift = /elevator|lift/i.test(zone)
-    this.tile = glass || /hall|corridor|lobby|landing|entrance/i.test(zone)
-    this.floors?.(room, zone, people.length, exposure)
+    const waterLeak = room && !portal ? 0 : leak
+    const [reflective, cutoffHz, feedback] = roomResponses[profile.response]
+    this.floors?.(room, zone, people.length, exposure, profile.response)
     const occupied = 1 / (1 + Math.min(people.length, 35) * 0.021)
     this.outdoor?.frequency.setTargetAtTime(indoor ? 460 + exposure * 10300 : 11800, now, 0.113)
-    const reflective = hall ? 0.128 : glass ? 0.131 : lift ? 0.083 : soft ? 0.033 : 0.084
     this.reflections?.gain.setTargetAtTime(
-      indoor
-        ? reflective * occupied * (1 - 0.74 * exposure)
-        : 0.003 + 0.04 * clamp(1 - doorDistance / 4),
+      indoor ? reflective * occupied * (1 - 0.74 * exposure) : 0.003 + 0.04 * clamp(1 - doorDistance / 4),
       now,
       0.113,
     )
-    this.lowReflections?.frequency.setTargetAtTime(
-      (soft ? 1690 : lift ? 4400 : glass ? 7280 : 5120) * occupied,
-      now,
-      0.16,
-    )
-    this.late?.gain.setTargetAtTime(
-      indoor ? (hall ? 0.58 : glass ? 0.47 : lift ? 0.11 : soft ? 0.14 : 0.36) * occupied : 0,
-      now,
-      0.19,
-    )
+    this.lowReflections?.frequency.setTargetAtTime(cutoffHz * occupied, now, 0.16)
+    this.late?.gain.setTargetAtTime(feedback * occupied, now, 0.19)
     this.soundOfPeople(x, z, yaw, now, people, room)
     // One broad emitter per cascade. Smooth the changing side, loudness and
     // brightness independently, including when fast travel moves the listener.
@@ -747,18 +732,14 @@ export class Soundscape {
       side += (local * (dx * c - dz * s)) / d
       const front = -(dx * s + dz * c) / d
       pan.setTargetAtTime((0.91 * (dx * c - dz * s)) / d, now, 0.041)
-      gain.setTargetAtTime(
-        ((room && !portal ? 0 : leak) * (0.84 + 0.11 * front)) / (1 + 0.078 * d + 0.012 * d * d),
-        now,
-        0.064,
-      )
+      gain.setTargetAtTime((waterLeak * (0.84 + 0.11 * front)) / (1 + 0.078 * d + 0.012 * d * d), now, 0.064)
       cutoff.setTargetAtTime(780 + (9650 * (0.79 + 0.21 * front)) / (1 + 0.066 * d), now, 0.064)
     }
     side /= weight || 1
     this.wash?.pan.setTargetAtTime(0.71 * side, now, 0.065)
-    this.wash?.gain.setTargetAtTime((0.21 * leak) / (1 + 0.085 * closest * closest), now, 0.12)
+    this.wash?.gain.setTargetAtTime((0.21 * waterLeak) / (1 + 0.085 * closest * closest), now, 0.12)
     this.pump?.pan.setTargetAtTime(0.44 * side, now, 0.128)
-    this.pump?.gain.setTargetAtTime((0.0028 * leak) / (1 + 0.047 * closest * closest), now, 0.17)
+    this.pump?.gain.setTargetAtTime((0.0028 * waterLeak) / (1 + 0.047 * closest * closest), now, 0.17)
     if (now >= this.nextTree) {
       this.nextTree = now + 0.29
       this.canopy = 0
@@ -774,7 +755,7 @@ export class Soundscape {
       }
     }
     const canopy = this.canopy * (1 - 0.68 * weather.winter)
-    const shelter = Math.max(canopy, clamp(1 - doorDistance / 5) * 1.58)
+    const shelter = Math.max(canopy, clamp(1 - nearEntry / 5) * 1.58)
     this.closeRain?.frequency.setTargetAtTime(11300 / (1 + shelter * 2.7), now, 0.16)
     this.rustle?.pan.setTargetAtTime(
       (0.81 * (this.canopyX * c - this.canopyZ * s)) / Math.hypot(this.canopyX, this.canopyZ, 3),
@@ -825,8 +806,7 @@ export class Soundscape {
     if (time < this.lastT) this.nextBird = time + 5
     this.lastT = time
     if (time < this.nextBird) return
-    this.nextBird =
-      time + (7 + 15 * this.random()) * (1 + 0.74 * weather.winter - 0.32 * weather.spring)
+    this.nextBird = time + (7 + 15 * this.random()) * (1 + 0.74 * weather.winter - 0.32 * weather.spring)
     if (indoor || weather.day < 0.42 || weather.rain > 0.4 || weather.snow > 0.35) return
     const dx = 32 * (this.random() - 0.5),
       dz = (z < 0 ? -53 : 53) - z

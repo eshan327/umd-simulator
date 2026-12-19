@@ -1,6 +1,3 @@
-import { studios } from './studios'
-import { departmentBay } from './departmentBay'
-import { campusServices } from './campusServices'
 import { folios } from './featureExhibits'
 import { readingFurniture } from './featureLibrary'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -8,7 +5,7 @@ import * as T from 'three'
 import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
 import { seeded, type Seat } from './world'
-import type { Room, Wing } from './interiorProgram'
+import type { Wing } from './interiorProgram'
 type Block = (x: number, z: number, w: number, d: number) => void
 export function furnishings(
   b: Masonry,
@@ -328,182 +325,23 @@ export function furnishings(
     block(x, z, w + 0.08, 1.033)
     shadow(x, z, w + 0.52, 1.53)
   }
-  function livingWall(x: number, z: number, s: number, w: number) {
-    b.box(wood, timber, x, 1.79, z, w, 2.65, 0.17)
-    b.box(plain, 0x294230, x, 1.8, z - s * 0.09, w - 0.14, 2.5, 0.1)
-    for (let j = 0; j < 225; j++) {
-      const u = x + (rng() - 0.5) * (w - 0.29),
-        y = 0.68 + rng() * 2.23
-      const a = new T.IcosahedronGeometry(0.143 + rng() * 0.114, 0).scale(0.92, 1.25, 0.84).rotateZ(rng() * 3)
-      b.geometry(
-        plain,
-        [0x4f7822, 0x556c2b, 0x375820, 0x9fa94d, 0x254323][j % 5],
-        a.translate(u, y, z - s * 0.17),
-      )
-    }
-    for (let k = 0; k < 4; k++) {
-      const u = x - w * 0.37 + k * w * 0.246
-      b.rod(plain, 0x244716, [u, 0.58, z - s * 0.31], [u + 0.08, 0.21 - rng() * 0.1, z - s * 0.31], 0.048, 4)
-    }
-    block(x, z, w, 0.65)
-  }
   function pendant(x: number, z: number, base: number, k = 1) {
     if (classic) return reading.pendant(x, z)
     b.rod(metal, dark, [x, base, z], [x, h, z], 0.016, 6)
     cylinder(x, base, z, 0.09 * k, 0.278 * k, 0.207 * k, theme.color)
     cylinder(x, base - 0.11 * k, z, 0.237 * k, 0.233 * k, 0.041, lamp.color.getHex(), lamp)
   }
-  function decorate(r: Room, x: number, signZ: number, w: number, d: number, cross: number) {
-    if (studios(b, m, block, seats, table, r.title, x, signZ, w, d, cross, h)) return
-    if (campusServices(b, m, block, seats, r.title, x, signZ, w, d, cross, h, floor)) return
-    if (
-      !library &&
-      !esj &&
-      departmentBay(
-        b,
-        m,
-        theme,
-        floor,
-        { block, chair, table, books, plant, bench, folio, cylinder },
-        r,
-        x,
-        signZ,
-        w,
-        d,
-        cross,
-      )
-    )
-      return
-    const s = signZ,
-      center = s * (cross + d * 0.5),
-      far = s * (cross + d - 0.56)
-    const spacing = w * 0.254
-    const study = r.style === 'reading',
-      cafe = r.style === 'cafe'
-    if (r.style === 'stack') {
-      for (let depth = 2.15; depth < d - 1.04; depth += 2.19) {
-        for (const side of [-1, 1]) {
-          const u = x + side * w * 0.267,
-            z = s * (cross + depth)
-          books(u, z, w * 0.355)
-        }
-      }
-    } else if (cafe || r.style === 'service') {
-      if (cafe) livingWall(x, far, s, Math.min(5.5, w - 0.7))
-      const v = center + s * 1.42
-      welcome(x, v, Math.min(w - 0.8, 4.41), -s)
-      if (cafe) {
-        const shelfWidth = 4.72
-        b.box(wood, timber, x, 1.22, far - s * 0.51, shelfWidth, 0.125, 0.51)
-        for (let j = 0; j < 10; j++) {
-          const u = x - 1.88 + j * 0.322
-          cylinder(u, 1.354, far - s * 0.56, 0.058, 0.041, 0.135, 0xf5eee3)
-          cylinder(u, 1.43, far - s * 0.56, 0.061, 0.062, 0.019, 0x392319)
-        }
-
-        block(x, far - s * 0.52, shelfWidth, 0.49)
-        for (const i of [-1, 1]) cylinder(x + i * 0.73, 1.143, v, 0.058, 0.046, 0.18, 0xece2d2)
-      }
-      for (const side of [-1, 1]) table(x + side * spacing, center - s * 1.53, 'round')
-      for (const side of [-1, 1]) pendant(x + side, v, 2.6)
-    } else if (r.style === 'lecture' || r.style === 'computer' || r.style === 'studio') {
-      const board = far - s * 0.45
-      b.box(metal, dark, x, 1.749, board, 3.92, 2.06, 0.133)
-      b.box(plain, 0xf4f2df, x, 1.749, board - s * 0.081, 3.78, 1.936, 0.032)
-      for (let k = 0; k < 5; k++)
-        b.box(plain, 0x5c7376, x - 0.59, 2.33 - k * 0.253, board - s * 0.11, 0.53 + rng() * 1.77, 0.019, 0.01)
-      for (const side of [-1, 1]) b.box(metal, dark, x + side * 1.64, 0.593, board, 0.072, 1.16, 0.068)
-      block(x, board, 3.92, 0.26)
-      // In 2100 students pull out toward the center aisle. The space directly
-      // behind the seat would trap them between the chair and the next table.
-      const seminar = r.title === '2100'
-      const n = seminar ? 3 : Math.min(5, Math.max(2, Math.floor((d - 2.62) / 2.25)))
-      const first = seminar ? 1.81 : 2.1
-      const pitch = seminar ? 1.98 : (d - 4.9) / (n - 1)
-      for (let j = 0; j < n; j++)
-        for (const a of [-1, 1]) {
-          const z = s * (cross + first + j * pitch)
-          table(
-            x + a * spacing,
-            z,
-            r.style === 'computer' ? 'computer' : r.style === 'studio' ? 'desk' : 'class',
-            -s,
-            seminar ? -a : 0,
-          )
-        }
-    } else if (r.style === 'gallery' || r.style === 'maps') {
-      for (const a of [-1, 1]) {
-        const u = x + a * spacing
-        for (const side of [-1, 1]) {
-          const z = center + side * d * 0.236
-          b.box(wood, timber, u, 0.413, z, 2.36, 0.81, 1.21)
-          // Collections sit beneath the glass lid with a light rail on the inner edge.
-          b.box(plain, 0xddd1ae, u, 0.832, z, 2.318, 0.029, 1.169)
-          b.box(m.glass, 0xffffff, u, 1.056, z, 2.311, 0.431, 1.161)
-          for (const s of [-1, 1]) {
-            b.box(metal, brass, u, 1.27, z + s * 0.575, 2.348, 0.034, 0.031)
-            b.box(metal, brass, u + 1.159 * s, 1.27, z, 0.032, 0.034, 1.185)
-            b.box(lamp, 0xffefdb, u, 1.242, z + s * 0.558, 2.309, 0.008, 0.014)
-            for (const t of [-1, 1])
-              b.box(metal, brass, u + 1.146 * s, 1.043, z + t * 0.567, 0.029, 0.46, 0.029)
-          }
-          const maps = r.style === 'maps'
-          for (let j = 0; j < 3; j++) {
-            const cx = u + (j - 1) * 0.707
-            const cover = [0x7b412e, 0x485956, 0x665139, 0x533736][Math.floor(4 * rng())]
-            if (j === 1 && !maps) {
-              cylinder(cx, 0.881, z, 0.211, 0.212, 0.063, 0x73543b, wood)
-              cylinder(cx, 0.982, z, 0.109, 0.164, 0.151, 0xb79863, metal)
-              cylinder(cx, 1.094, z, 0.085, 0.112, 0.084, 0x987143, metal)
-              cylinder(cx, 1.145, z, 0.127, 0.084, 0.044, 0xc0a57b, metal)
-            } else {
-              const w = 0.493 + 0.111 * rng(),
-                d = 0.494 + rng() * 0.222
-              b.box(plain, cover, cx, 0.864, z, w + 0.034, 0.035, d + 0.034)
-              b.box(plain, 0xe4d5ab, cx, 0.913, z, w, 0.066, d)
-              folio(cx, z, 0.948, (maps ? 0 : 2) + Math.floor(rng() * 2), w - 0.014, d - 0.018)
-              b.box(plain, 0xd6c797, cx, 0.948, z, 0.006, 0.003, d)
-            }
-            b.box(plain, 0xf9f1d7, cx, 0.858, z + side * 0.448, 0.263, 0.019, 0.082)
-            for (let l = 0; l < 3; l++)
-              b.box(
-                plain,
-                0x8e8b80,
-                cx,
-                0.869,
-                z + side * (0.431 + 0.016 * l),
-                0.202 - 0.019 * l,
-                0.002,
-                0.005,
-              )
-          }
-          block(u, z, 2.36, 1.21)
-          shadow(u, z, 2.42, 1.31)
-        }
-      }
-    } else if (study || r.style === 'portico' || r.style === 'seminar') {
-      const mainReading = classic && r.title === 'Reading Room'
-      if (mainReading) reading.readingCarpet(x, center, w, d)
-      const round = r.style === 'portico'
-      const rows = round ? 4 : d > 11 ? 3 : 2
-      for (let j = 0; j < rows; j++)
-        for (const a of [-1, 1]) {
-          const v = center + (j - (rows - 1) / 2) * ((d - (round ? 1.31 : d < 7.5 ? 1.526 : 0.56)) / rows)
-          table(x + a * spacing, v, study ? 'light' : round ? 'round' : 'desk')
-          if (mainReading) reading.pendant(x + a * spacing, v)
-          if (round && a === 1) pendant(x + a * spacing, v, 2.49, 0.93)
-        }
-    } else {
-      for (const a of [-1, 1]) {
-        const u = x + a * spacing
-        for (const j of [-1, 1]) chair(u, center + 1.24 * j, j, true)
-        cylinder(u, 0.36, center, 0.52, 0.517, 0.103, timber, wood)
-        cylinder(u, 0.18, center, 0.091, 0.26, 0.31, dark, metal)
-        shadow(u, center, 1.19, 1.19)
-        block(u, center, 1.08, 1.08)
-        books(u, far, w * 0.33, true)
-      }
-    }
+  // Taliaferro 2100. Chairs pull out towards the centre aisle.
+  function seminar(x: number, s: number, w: number, d: number, cross: number) {
+    const board = s * (cross + d - 1.01)
+    b.box(metal, dark, x, 1.749, board, 3.92, 2.06, 0.133)
+    b.box(plain, 0xf4f2df, x, 1.749, board - s * 0.081, 3.78, 1.936, 0.032)
+    for (let k = 0; k < 5; k++)
+      b.box(plain, 0x5c7376, x - 0.59, 2.33 - k * 0.253, board - s * 0.11, 0.53 + rng() * 1.77, 0.019, 0.01)
+    for (const side of [-1, 1]) b.box(metal, dark, x + side * 1.64, 0.593, board, 0.072, 1.16, 0.068)
+    block(x, board, 3.92, 0.26)
+    for (let j = 0; j < 3; j++)
+      for (const a of [-1, 1]) table(x + a * w * 0.254, s * (cross + 1.81 + j * 1.98), 'class', -s, -a)
     plant(x + w * 0.5 - 0.62, s * (cross + 0.72), 0.88)
   }
   return {
@@ -513,13 +351,12 @@ export function furnishings(
     solid: block,
     surface,
     tiers,
-    decorate,
+    seminar,
     plant,
     books,
     chair,
     welcome,
     pendant,
     table,
-    livingWall,
   }
 }

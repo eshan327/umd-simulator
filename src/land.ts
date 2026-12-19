@@ -8,10 +8,9 @@ import type { Tree } from './oaks'
 import { distantShade } from './shade'
 import { weather } from './conditions'
 import { createBackdrop } from './horizon'
-import { createLawn, lawnWear } from './lawn'
+import { createLawn, lawnWear, pavingMask } from './lawn'
 import * as T from 'three'
 import { asset } from './assets'
-import { seeded } from './world'
 import terrain from '../study/data/compact.json'
 import paving from '../study/data/paving.json' with { type: 'json' }
 import buildings from '../study/data/buildings.json'
@@ -21,54 +20,6 @@ export const texture = (name: string) => {
   t.wrapS = t.wrapT = T.RepeatWrapping
   t.anisotropy = 4
   return t
-}
-// One periodic texture stores the orientation, lightness and roughness of
-// short, overlapping grass blades. Alpha doubles as granular paving detail.
-// Mipmaps attenuate these features with pixel footprint, including at grazing angles.
-function groundDetail() {
-  const size = 512,
-    mask = size - 1,
-    pixels = new Uint8ClampedArray(size * size * 4)
-  const random = seeded(634851)
-  for (let i = 0; i < pixels.length; i += 4) {
-    pixels[i] = pixels[i + 1] = 128
-    pixels[i + 2] = 54 + 80 * random()
-    pixels[i + 3] = 255 * random()
-  }
-  for (let blade = 0; blade < 22400; blade++) {
-    const x = random() * size,
-      y = random() * size
-    const phi = random() * Math.PI + Math.sin(y * 0.01227) * 0.47
-    const dx = Math.cos(phi),
-      dy = Math.sin(phi)
-    const n = Math.floor(6 + 14 * random())
-    const light = 75 + 104 * random()
-    const crease = random() > 0.5 ? 1 : -1
-    for (let k = 0; k < n; k++) {
-      const f = k / n
-      const bend = f * f * 1.9
-      const u = x + k * dx - dy * bend,
-        v = y + k * dy + dx * bend
-      for (let j = -1; j <= 1; j++) {
-        if (j !== 0 && f > 0.72) continue
-        const col = Math.floor(u - j * dy) & mask,
-          row = Math.floor(v + j * dx) & mask
-        const i = (row * size + col) * 4
-        const slope = crease * (j === 0 ? 0.43 : j)
-        pixels[i] = 128 + dy * 102 * slope
-        pixels[i + 1] = 128 - dx * 102 * slope
-        pixels[i + 2] = light + f * 56 - 28 - 29 * slope
-      }
-    }
-  }
-  const result = new T.DataTexture(new Uint8Array(pixels.buffer), size, size)
-  result.wrapS = result.wrapT = T.RepeatWrapping
-  result.magFilter = T.LinearFilter
-  result.minFilter = T.LinearMipMapLinearFilter
-  result.generateMipmaps = true
-  result.anisotropy = 8
-  result.needsUpdate = true
-  return result
 }
 export function createLand(scene: T.Scene) {
   // One surface, with a channel per paving material and the void rings left open.
@@ -108,21 +59,7 @@ export function createLand(scene: T.Scene) {
   courts(ctx)
   const mask = new T.CanvasTexture(canvas)
   mask.anisotropy = 8
-  const solid = new Uint8Array(canvas.width * canvas.height)
-  function readMask() {
-    // Read one band at a time to limit peak memory on large maps.
-    for (let y = 0; y < canvas.height; y += 256) {
-      const pixels = ctx.getImageData(0, y, canvas.width, Math.min(256, canvas.height - y)).data
-      let j = y * canvas.width
-      for (let i = 0; i < pixels.length; i += 4)
-        solid[j++] = Number(pixels[i] + pixels[i + 1] + pixels[i + 2] > 110)
-    }
-  }
-  readMask()
-  function paved(x: number, z: number) {
-    const col = Math.floor((x - west) * r)
-    return col >= 0 && col < width * r && solid[Math.floor((z - north) * r) * width * r + col] === 1
-  }
+  const paved = pavingMask(ctx, r)
   const contact = document.createElement('canvas')
   contact.width = width * 4
   contact.height = depth * 4
@@ -248,8 +185,12 @@ export function createLand(scene: T.Scene) {
     stone = texture('concrete_floor_02'),
     brick = texture('brick_pavement')
   grass.anisotropy = stone.anisotropy = brick.anisotropy = 8
-  const detail = groundDetail(),
-    wearMap = lawnWear()
+  // Green carries blade luminance. Red and blue hold the matching tangent
+  // normal, so web compression preserves the finest edges in luma.
+  const detail = texture('mown_turf')
+  detail.colorSpace = T.NoColorSpace
+  detail.anisotropy = 8
+  const wearMap = lawnWear()
   const lamps = document.createElement('canvas')
   lamps.width = width * 4
   lamps.height = depth * 4
@@ -317,47 +258,52 @@ export function createLand(scene: T.Scene) {
  float walked=smoothstep(.043,.45,edgeDistance)*(1.-smoothstep(.48,.92,nearEdge));
  float pathSide=(1.-smoothstep(.515,.97,edgeDistance))*smoothstep(.51,.93,nearEdge);
  float centre=1.-smoothstep(40.,59.,abs(p.y));
- vec2 mowed=p;
  // Use stable texture gradients across cell seams. The low-frequency wash
  // breaks the alignment of the underlying photo and of the cut blades.
  vec2 px=dFdx(p),py=dFdy(p);
  vec2 wash=texture2D(sod,p*.017+vec2(7.51,1.3),2.2).rg;
  float variance=wash.r,broad=wash.g;
  vec2 drift=vec2(sin(.76*p.y+.35*p.x),sin(.53*p.x-.24*p.y))*.071+.138*(wash-.21);
- vec3 turf=textureGrad(sod,p*.40+drift,px*.40,py*.40).rgb;
+ // Use the cut lawn at its own scale. Retain sparse grass and bare soil
+ // for dry areas, tree roots and the edges of concrete.
  mat2 turn=mat2(.78,-.63,.63,.78);
  vec2 weave=turn*p;
- vec4 fine=textureGrad(fibers,weave*.84+drift,turn*px*.84,turn*py*.84);
- vec4 coarse=textureGrad(fibers,p*.126-drift,px*.126,py*.126);
- vec3 second=textureGrad(sod,weave*.289-drift,turn*px*.289,turn*py*.289).rgb;
- turf=mix(turf,second,smoothstep(.152,.329,broad)*.83);
+ vec3 cutMap=textureGrad(fibers,weave*.58+drift,turn*px*.58,turn*py*.58).rgb;
+ vec3 tuftMap=textureGrad(fibers,p*.372-drift,px*.372,py*.372).rgb;
+ vec3 turf=textureGrad(sod,p*.343+drift,px*.343,py*.343).rgb;
+ float layer=smoothstep(.18,.31,broad);
+ vec2 blades=mix((cutMap.rb-.5)*turn,tuftMap.rb-.5,layer);
+ float tips=mix(cutMap.g,tuftMap.g,layer)-.518;
+ // Decorrelate the two roughness samples for chips at path edges.
+ vec4 fine=vec4(cutMap.rb,cutMap.g-.052,clamp(.5+2.6*(cutMap.r-cutMap.b),0.,1.));
+ vec4 coarse=vec4(tuftMap.rb,tuftMap.g-.052,clamp(.5+2.6*(tuftMap.b-tuftMap.r),0.,1.));
  vec3 grit=texture2D(stone,p*.48).rgb;
  float wear=texture2D(stone,p*.083).r;
  float speckle=.20+(fine.a-.5)*.51;
  float fieldWear=texture2D(lawnWear,vMapUv).r;
- float dryPatch=smoothstep(.437,.965,fieldWear+.49*(variance-.147)+.29*(coarse.b-.46)+.172*walked);
- float dry=clamp(variance*.92-.239*wear+.129+.37*walked+.51*dryPatch,0.,1.);
+ float dryPatch=smoothstep(.36,.91,fieldWear+.38*(variance-.30)+.25*tips+.21*walked);
+ float dry=clamp(.18+.30*variance-.114*wear+.37*walked+.49*dryPatch,0.,1.);
  float verge=smoothstep(.015,.29,nearEdge)*(1.-smoothstep(.49,.97,nearEdge));
  // Different mowing directions on the long lawn and the side slopes.
  // The broad passes line up with the pool, drifting slightly near the
  // borders. Finer cross-cuts lose contrast before they become subpixel.
- float localWear=.78+.22*centre;
- vec2 mower=vec2((mowed.y-.014474*mowed.x)*1.237,.89*mowed.x+.157*mowed.y);
- mower+=vec2(.117*sin(mowed.x*.138),.246*sin(mowed.y*.077))+wash*.34;
+ vec2 mower=vec2((p.y-.014474*p.x)*1.237,.89*p.x+.157*p.y);
+ mower+=vec2(.117*sin(p.x*.138),.246*sin(p.y*.077))+wash*.34;
  vec2 band=1.-smoothstep(vec2(.67),vec2(2.83),fwidth(mower));
  float swath=sin(mower.x);
  float grainAngle=clamp(.54+solar.y*.28+abs(solar.x)*.27,0.,1.);
- float stripe=(.057+.093*centre)*band.x*swath*(1.327-.45*swath*swath)*grainAngle;
- stripe+=(.095-.054*centre)*band.y*sin(mower.y);
- float tuft=(coarse.b-.465)*.795*localWear;
- float value=max(.37,.483+turf.g*3.146+1.024*variance+stripe+tuft);
- value*=clamp(1.+(fine.b-.466)*1.257+(coarse.a-.5)*.227,.427,1.654);
- vec3 blade=mix(vec3(.038,.092,.017),vec3(.191,.168,.055),dry*dry*.951);
- blade=mix(blade,vec3(.048,.136,.032),climate.y*.73);
+ float stripe=(.062+.12*centre)*band.x*swath*(1.327-.45*swath*swath)*grainAngle;
+ stripe+=(.108-.038*centre)*band.y*sin(mower.y);
+ stripe+=.048*band.y*sin(mower.y*2.+wash.y*.72)*(1.-smoothstep(.3,1.3,fwidth(mower.y)));
+ float value=max(.45,1.33+stripe+.44*variance+.34*(fieldWear-.43));
+ value*=clamp(1.+tips*3.85,.33,2.04);
+ vec3 blade=mix(vec3(.046,.101,.022),vec3(.167,.152,.052),dry*dry);
+ blade=mix(blade,vec3(.048,.137,.032),climate.y*.76);
  blade=mix(blade,vec3(.198,.149,.064),climate.x*.75);
- vec3 grass=blade*value+max(turf.r-turf.g,0.)*vec3(.134,.103,.008);
- float thinning=smoothstep(.27,.79,dry)*smoothstep(.148,.396,broad)*.225+.148*dryPatch*dryPatch;
- grass*=.901+.214*fieldWear;
+ vec3 grass=blade*value;
+ float thinning=smoothstep(.27,.85,dry)*.14+.15*dryPatch*dryPatch;
+ float rough=min(1.,dryPatch*.72+walked*.6+roots);
+ grass=mix(grass,grass*(.37+2.65*turf.g)+max(turf.r-turf.g,0.)*vec3(.12,.088,.015),rough);
  vec3 soil=vec3(.125,.076,.034)*(.615+2.17*grit.r);
  float trampling=walked*clamp(.119+.274*coarse.a+.26*(fine.a-.5)+.22*variance+.24*dryPatch,0.,.723);
  grass=mix(grass,soil,min(1.,verge*(.257+.451*coarse.a)+roots+thinning+trampling));
@@ -414,18 +360,33 @@ export function createLand(scene: T.Scene) {
  #include <normal_fragment_begin>
  // A small, filtered normal change catches side light on cut leaves, grit
  // and hand-tooled joints without an extra height texture or parallax loop.
- vec2 fiberSlope=(fine.rg-.5)*.49+(coarse.rg-.5)*.176;
+ vec2 fiberSlope=blades*.89;
  vec2 gravel=(vec2(fine.a,coarse.a)-.5)*.158;
  gravel+=.31*cement.r*surface.r*edging*(axis*joint.x*sign(diffJoint.x)+lateral*joint.y*sign(diffJoint.y));
  vec2 slopeXZ=mix(fiberSlope,gravel,pavement)*(1.-snow*.86);
  normal=normalize(normal+mat3(viewMatrix)*vec3(slopeXZ.x,0.,-slopeXZ.y));
  `,
         )
+        // Crossfade from the live sun to the surveyed canopy shadows
+        // before the edge of the light's footprint, at every shadow range.
+        .replace(
+          '#include <lights_fragment_begin>',
+          `
+ float distant=1.;
+ #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+   vec2 edge=abs(vDirectionalShadowCoord[0].xy/vDirectionalShadowCoord[0].w-.5);
+   distant=smoothstep(.37,.492,max(edge.x,edge.y));
+ #endif
+ ` +
+            T.ShaderChunk.lights_fragment_begin.replace(
+              'directionalLightShadow.shadowIntensity',
+              'directionalLightShadow.shadowIntensity*(1.-distant)',
+            ),
+        )
         .replace(
           '#include <lights_fragment_end>',
           `
  #include <lights_fragment_end>
- float distant=smoothstep(38.,79.,distance(p,vec2(cameraPosition.x,-cameraPosition.z)));
  float shade=texture2D(canopy,vMapUv).r;
  reflectedLight.directDiffuse*=1.-shade*distant*.87;
  `,
@@ -450,7 +411,7 @@ export function createLand(scene: T.Scene) {
   scene.add(mesh)
   const backdrop = createBackdrop(scene, grass, rim)
   const blades = createLawn(scene, paved, surface, climate, phase, ao, wearMap)
-  function update(seconds: number, camera: T.Camera, quality: number) {
+  function update(seconds: number, camera: T.Camera) {
     phase.value = seconds
     lights.value = weather.night
     climate.value.set(weather.winter, weather.spring, weather.wet, weather.snow)
@@ -463,7 +424,7 @@ export function createLand(scene: T.Scene) {
 
 // Index the actual rendered triangles. The one-metre survey and the simplified
 // mesh disagree by several blade lengths in places, especially beside paths.
-export function terrainSampler(g: T.BufferGeometry) {
+function terrainSampler(g: T.BufferGeometry) {
   const p = g.getAttribute('position').array
   const indices = g.index!.array
   const cols = width / 2,

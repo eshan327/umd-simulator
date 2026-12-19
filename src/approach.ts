@@ -126,7 +126,7 @@ function westGrade(x: number, z: number, raw: number, render: boolean) {
   const deck = surface + (f.top - surface) * lip
   return raw + (deck - raw) * along * across
 }
-export function nearStairs(x: number, z: number) {
+function nearStairs(x: number, z: number) {
   return x >= -193 && x <= -173 && Math.abs(z) < 18
 }
 // One continuous datum for collision, terrain, grass and paving. A shallow

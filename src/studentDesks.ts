@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { studentCount } from './studentLife'
+import { appendInstance } from './studentBatch'
 import type { Motion } from './studentMotion'
 import { seeded } from './world'
 
@@ -112,14 +113,11 @@ export function studyKit(parent: T.Group) {
       transform.scale(size.setScalar(T.MathUtils.smoothstep(p.seated ?? 1, 0.67, 0.98)))
       const base = laptop ? machine : book
       const face = laptop ? screens[id % 2] : notes
-      base.setMatrixAt(base.count++, transform)
-      face.setMatrixAt(face.count++, transform)
+      appendInstance(base, transform)
+      appendInstance(face, transform)
     },
     finish() {
-      for (const set of groups) {
-        set.visible = !!set.count
-        if (set.count) set.instanceMatrix.needsUpdate = true
-      }
+      for (const set of groups) set.visible = !!set.count
     },
   }
 }

@@ -16,7 +16,6 @@ type Trip = {
 export function companions(clock: ReturnType<typeof journeys>) {
   const manifest = new Map<number, Trip>()
   let car: Ride | null = null
-  let candidates: Motion[] = []
   let currentTime = 0
   const occupants = new Set<number>()
   function ride(next: Ride | null) {
@@ -52,16 +51,16 @@ export function companions(clock: ReturnType<typeof journeys>) {
     ) {
       const lift = room.transitions?.find((t) => t.kind === 'lift')
       if (lift) {
-        const distance = (p: Motion) => Math.hypot(p.x - lift.x, p.z - lift.z)
-        candidates = poses
+        const distance2 = (p: Motion) => (p.x - lift.x) ** 2 + (p.z - lift.z) ** 2
+        const candidates = poses
           .filter(
             (p) =>
               !p.seat &&
-              distance(p) < 2.5 &&
+              distance2(p) < 2.5 * 2.5 &&
               (p.person.desk === carHere.code ||
                 (p.transfer === 'lift' && (!carHere.to || p.floor === carHere.to))),
           )
-          .sort((a, b) => distance(a) - distance(b))
+          .sort((a, b) => distance2(a) - distance2(b))
         for (const p of candidates) {
           const id = p.person.index
           if (carHere.passengers.includes(id)) continue
@@ -83,20 +82,19 @@ export function companions(clock: ReturnType<typeof journeys>) {
       const person = trip.pose.person
       const elapsed = trip.left === undefined ? 0 : time - trip.left
       const employee = person.desk === trip.code
-      const job = person.stops.find(
-        (s) =>
-          s.site.building?.code === trip.code &&
-          s.from <= clock.localTime(person) &&
-          s.to > clock.localTime(person),
-      )
-      if (trip.left !== undefined && (!job || (!employee && elapsed >= 3))) {
-        manifest.delete(id)
-        continue
+      if (trip.left !== undefined) {
+        const local = clock.localTime(person)
+        const atWork = person.stops.some(
+          (s) => s.site.building?.code === trip.code && s.from <= local && s.to > local,
+        )
+        if (!atWork || (!employee && elapsed >= 3)) {
+          manifest.delete(id)
+          continue
+        }
       }
       const old = poses.findIndex((p) => p.person === person)
       if (old >= 0) poses.splice(old, 1)
-      if (!room || room.building.code !== trip.code || (trip.level && trip.level !== room.floor))
-        continue
+      if (!room || room.building.code !== trip.code || (trip.level && trip.level !== room.floor)) continue
       const lift = room.transitions?.find((t) => t.kind === 'lift')
       if (!lift) continue
       const z = room.zCore ?? lift.z,

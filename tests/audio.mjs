@@ -30,7 +30,7 @@ async function bundle() {
 
 async function listen() {
   const rate = 48000
-  const context = new OfflineAudioContext(2, 21 * rate, rate)
+  const context = new OfflineAudioContext(2, 28 * rate, rate)
   const sound = new window.CampusAudio.Soundscape([{ x: 4, y: 1, z: 0 }])
   await sound.ready
   if (sound.takes.steps.length !== 12 || !sound.takes.water || !sound.takes.crowd)
@@ -70,14 +70,32 @@ async function listen() {
       await context.resume()
     })
   const vestibule = { ...hall, bridge: 0 }
-  const door = (amount) =>
-    sound.update(0, 1, 0, 0, context.currentTime, [], vestibule, 0, {
-      x: 0,
-      y: 0,
-      z: 0,
-      yaw: Math.PI,
-      amount,
-    })
+  const door = (amount, floor = '1', y = 1) =>
+    sound.update(
+      0,
+      1,
+      0,
+      0,
+      context.currentTime,
+      [],
+      { ...vestibule, floor },
+      0,
+      {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: Math.PI,
+        amount,
+        floor: '1',
+      },
+      y,
+    )
+  // Keep the listener in the hard corridor, with identical stride, distance
+  // and recorded take in both passes. Only the walker's surface changes.
+  const walker = (carpet, x) =>
+    move(0, 0, { ...hall, zone: (u) => (u > 1 && carpet ? 'Quiet reading room' : 'Cross hall') }, [
+      { id: carpet ? 'rug' : 'tile', x, z: 0, activity: 'walking' },
+    ])
   const events = [
     at(1.8, () => move(0, Math.PI)),
     at(3.4, () => move(95)),
@@ -104,12 +122,29 @@ async function listen() {
       sound.mix(0, 1, 0)
       sound.step(true, false)
     }),
+    at(20.65, () => {
+      sound.mix(1, 0, 0)
+      // Isolate the floor check by deliberately holding world height constant.
+      door(1, '7')
+    }),
+    at(22.4, () => {
+      sound.mix(0, 1, 0)
+      sound.random = () => 0.5
+    }),
+    at(22.95, () => walker(false, 1.4)),
+    at(23.2, () => walker(false, 2)),
+    at(24.45, () => walker(true, 1.4)),
+    at(24.7, () => walker(true, 2)),
+    at(25.65, () => {
+      sound.mix(1, 0, 0)
+      // Isolate vertical falloff with unchanged local coordinates and door.
+      door(1, '1', 27)
+    }),
   ]
   const [buffer] = await Promise.all([context.startRendering(), ...events])
   const channels = [buffer.getChannelData(0), buffer.getChannelData(1)]
   let peak = 0
-  for (const channel of channels)
-    for (const sample of channel) peak = Math.max(peak, Math.abs(sample))
+  for (const channel of channels) for (const sample of channel) peak = Math.max(peak, Math.abs(sample))
 
   // Compare RMS after pan, gain and low-pass smoothing have settled.
   function measure(start, end) {
@@ -136,6 +171,10 @@ async function listen() {
     shutPortal: measure(17.84, 18.31),
     silence: measure(19.35, 19.75),
     footsteps: measure(19.82, 20.05),
+    upstairs: measure(21.72, 22.31),
+    walkerTile: measure(23.22, 23.72),
+    walkerCarpet: measure(24.72, 25.22),
+    highPortal: measure(26.73, 27.72),
   }
 }
 
@@ -166,9 +205,7 @@ test(
       await page.addScriptTag({ content: code })
       const levels = await page.evaluate(listen)
       const { peak, near, turned, far, inside, voices, occluded, muted, restored } = levels
-      t.diagnostic(
-        JSON.stringify(levels, (_, v) => (typeof v === 'number' ? Number(v.toPrecision(4)) : v)),
-      )
+      t.diagnostic(JSON.stringify(levels, (_, v) => (typeof v === 'number' ? Number(v.toPrecision(4)) : v)))
       assert.ok(
         levels.openPortal.left > 2 * levels.openPortal.right,
         'door rotation applies to outdoor sound',
@@ -177,13 +214,19 @@ test(
         levels.openPortal.power > levels.shutPortal.power * 3,
         'closed exterior door attenuates water',
       )
+      assert.ok(levels.silence.power < 0.000001, 'independent group levels can silence all channels')
+      assert.ok(levels.footsteps.power > 0.001, 'footsteps remain audible when other channels are muted')
       assert.ok(
-        levels.silence.power < 0.000001,
-        'independent group levels can silence all channels',
+        levels.openPortal.power > 2 * levels.highPortal.power,
+        'the fountain attenuates at the mapped outdoor eye height',
       )
       assert.ok(
-        levels.footsteps.power > 0.001,
-        'footsteps remain audible when other channels are muted',
+        levels.openPortal.power > 3 * levels.upstairs.power,
+        'an open ground-floor door cannot expose upper floors',
+      )
+      assert.ok(
+        levels.walkerCarpet.power > 0.0001 && levels.walkerTile.power > 1.4 * levels.walkerCarpet.power,
+        'the surface under the walker controls their footfall across a doorway',
       )
       assert.ok(peak > 0 && peak < 1, 'samples must be finite, audible and unclipped')
       assert.ok(near.right > 2 * near.left, 'fountain to the listener’s right')

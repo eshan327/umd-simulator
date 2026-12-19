@@ -30,7 +30,7 @@ export type Seat = Point & {
   occupied?: boolean
 }
 export type Threshold = Point & { code: string; floor: string; yaw: number }
-export type Site = Point & {
+type Site = Point & {
   name: string
   building?: CampusBuilding
   beyond?: Point

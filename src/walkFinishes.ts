@@ -9,7 +9,7 @@ import { clamp } from './world.ts'
 // rather than world X. The two centre seats leave the crosswalk open.
 export const bays = [4.45, 10.06, 19.4, 25.1, 33.85, 40.3, 48, 54.3, 63.2, 69.4]
 export const setback = 5.34
-export const circleRadius = 8.25
+const circleRadius = 8.25
 
 // Extend the shallow crossfall locally over each poured bench bay. The lidar
 // elsewhere should still meet the original land mesh, including the cascades.

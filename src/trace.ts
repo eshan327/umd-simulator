@@ -1,7 +1,7 @@
 import { FrameRun } from '../study/bench.mjs'
 import { clamp, type Pose, type Seat } from './world'
 
-export type TestMode = 'walk' | 'seat'
+type TestMode = 'walk' | 'seat'
 export function testPose(mode: TestMode, t: number, s: Seat): Pose {
   if (mode === 'seat')
     return {

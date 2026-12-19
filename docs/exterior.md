@@ -27,7 +27,7 @@ The [county shell assignments and trim](../src/facades.ts) separate adjoining ha
 | Front | Details to look for |
 | --- | --- |
 | McKeldin | Three arches, columns, stepped base, grilles and balcony rails |
-| Miller Administration | Wide flight, deep coffers and paired porch lanterns |
+| Miller Administration | Broad central flight and paired lanterns, flanked by two recessed porticos with four columns each |
 | Jiménez | Three segmental arches, one through-door and a balcony |
 | H.J. Patterson | Lantern, flat entrance and arched dormers |
 | Edward St. John | Mall colonnade, two smaller entrances and the west atrium |
@@ -60,7 +60,13 @@ The [oak rows](https://arboretum.umd.edu/sustainable-projects/tree-appraisal-mck
 
 ## Distant views
 
-The same branch meshes and folded foliage remain in place from all viewpoints. Seasons determine the leaf count and the shape of exposed winter branches. Camera movement and quality changes leave those meshes intact. Each 3.21 m lawn tile has up to 49 × 49 tufts that shrink into the soil between 4.05 and 9.43 m. The seven-by-seven tile grid recycles rows at least 9.63 m away. Scattered leaves taper out between 19 and 35 m, inside the 42 m upload radius. The larger buildings beyond the district retain their footprint and roof silhouette with simpler windows. Window grids, masonry joints, lawn stripes and paving seams soften as their projected size falls below a pixel. Exterior lettering uses filtered transparency.
+[From the library plaza](https://eshan327.github.io/umd-simulator/#view=v2,-195,.4,-1.556,-.076,1.65,52,15.25,autumn,clear,1,2026-10-14) · [Across the fountain](https://eshan327.github.io/umd-simulator/#view=v2,-9,-2.3,-1.558,-.036,1.65,52,15.25,autumn,clear,1,2026-10-14) · [Uphill from the east lawn](https://eshan327.github.io/umd-simulator/#view=v2,155,-4,1.584,.025,1.65,52,15.25,autumn,clear,1,2026-10-14) · [Through McKeldin’s front windows](https://eshan327.github.io/umd-simulator/#view=v2,0,27.85,3.1416,-.085,1.65,52,15.25,autumn,clear,1,2026-10-14,MCK,1)
+
+These views use a 1.65 m eye and 52° vertical field of view. Compare the central sightline with [the university's summer view](https://umd-main.transforms.svdcdn.com/production/umd/images/default/Mall_07132021_JC_1488-1.jpg?dm=1729188663&fit=max&fm=webp&h=1024&q=80&s=3d32bbf4370b3e73ad582259ca6ea23e&w=1024) and [the view toward Miller](https://admin.umd.edu/sites/default/files/styles/optimized/public/2024-07/Students_Mall_11062020_JC_8664.tif__1.jpg?itok=6VjLBlKh). The cameras and dates differ. Looking back from the fountain revealed two side pediments missing from the original survey model. [UMD’s closer photograph](https://admin.umd.edu/who-we-are) helped place the colonnades and trees. The side doors are decorative.
+
+In clear weather, the afternoon haze blends in about 4% sky color at 400 m on axis. Rain, snow, mist and lower light increase that contribution. Distant scenery fades toward the sky beyond the Mall. On browsers with clip control and floating-point targets, [the camera](../src/optics.ts) uses reversed depth to keep overlapping frames, roofs and brickwork distinct hundreds of metres away. Conventional depth remains available on other hardware. The light follows the walk in shadow-map pixel increments. Mapped canopy shade blends in at the edge of the moving shadow map.
+
+The same branch meshes and folded foliage remain in place from all viewpoints. Seasons determine the leaf count and the shape of exposed winter branches. Camera movement and quality changes leave those meshes intact. Each 3.21 m lawn tile has up to 49 × 49 tufts that shrink into the soil between 5.15 and 11.86 m. Shorter blades taper earlier. The nine-by-nine grid recycles rows at least 12.84 m away. Scattered leaves taper out between 19 and 35 m, inside the 42 m upload radius. The larger buildings beyond the district retain their footprint and roof silhouette with simpler windows. Window grids, masonry joints, lawn stripes and paving seams soften as their projected size falls below a pixel. Exterior lettering uses filtered transparency.
 
 ## Daylight and sound
 
@@ -68,10 +74,17 @@ The model uses [NOAA’s fractional-year solar equations](https://gml.noaa.gov/g
 
 Four separately positioned [cascades](water-source.md) use a mix of three field recordings. The pool's high frequencies and faint pump follow a distance-weighted position between the falls. The [footsteps](step-source.md) alternate among six takes per surface. Nearby walkers make an impact only after moving a stride. The [crowd bed](crowd-source.md) follows nearby people. The mixer transforms the listener through the entry, reduces high frequencies as doors close and varies ventilation, paper movement and reflections with the room and occupancy. These are interpretations. The source recordings were made elsewhere.
 
+## Moving between sections
+
+[Outdoor tiles](../src/tiles.ts) give the large terrain and façade meshes independent vertex and index buffers. All visible sections draw immediately. Window views, reflections and shadows count as use. One extra section per frame can warm up within 125 m, even behind the visitor. A section can release its graphics buffers after ten seconds out of view, once the player has moved more than 64 m from the last viewing point and the section is over 165 m away. At most one section retires per frame. Turning around in place retains the whole view. The current download includes the entire Mall and keeps the geometry locally for offline play.
+
+[Interior streaming](../src/district.ts) keeps up to three floors. The player's position and direction help choose the next entrance, stair, passage or lift destination. The occupied floor and a visible connecting floor stay loaded. Pending requests can survive a quick turn and are cancelled on departure. [Doorway views](../src/portals.ts) prepare shaders and upload static batches ahead of a turn. At 21–30 m, the rendered glass blends over the live lobby. Cropping the second camera to the opening keeps the same perspective and limits work on the rest of the scene. The [student timetable](student-life.md) keeps running outside the visible scene.
+
 ## Checks
 
 - `node --test tests/grade.test.mjs` checks the terrain for open seams, samples the full sundial perimeter and compares the walking height with all eight fountain flights. The test samples each tread at three distances from the pool.
-- `node --test tests/tiles.test.mjs` checks that splitting the large district meshes for visibility testing preserves the triangles and bounds at tile edges.
+- `node --test tests/optics.test.mjs` checks depth precision and both reflection projections. Run `node tests/turns.mjs` against the local preview to measure static uploads during turns by the library, the pool and Miller.
+- `node --test tests/tiles.test.mjs` checks that splitting the large district meshes for visibility testing preserves triangles, vertex attributes and bounds across tile edges. It also exercises release and return from opposite ends of the district.
 - `node --test tests/exterior.mjs` checks window brightness, the evening light transition and the invariance of tree geometry in an isolated software WebGL fixture.
 - `node --test tests/exterior.test.mjs` checks solar direction, daylight-saving offsets, stair elevations and lateral grade continuity.
 - `node --test tests/route.mjs` probes the two side approaches, both full-length fountain paths, standing points, closed door leaves, open passages and standing-height sightlines from either side of each doorway.

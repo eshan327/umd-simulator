@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { weather } from './conditions'
 import { floatingLeaves, rimPanels } from './fountainDetails'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Reflector } from 'three/addons/objects/Reflector.js'
+import { poolCamera } from './optics'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import {
@@ -233,7 +233,7 @@ const waterFragment = /* glsl */ `
   // Coordinates of the mirrored projection at one particular pool level.
   // The older camera matrix stays paired with its own image during handoff.
   vec3 projectWater(sampler2D image, mat4 basis, float h, vec3 jitter, vec3 fallback) {
-    vec4 q=basis*vec4(vec3(worldPos.x,-worldPos.z,h-worldPos.y)+jitter,1.);
+    vec4 q=basis*vec4(worldPos+vec3(jitter.x,jitter.z,-jitter.y),1.);
     vec2 at=q.xy/max(.001,q.w);
     vec2 margin=min(at,1.-at);
     float fade=smoothstep(.003,.085,min(margin.x,margin.y))*step(.05,q.w);
@@ -862,7 +862,11 @@ function makeSheets() {
   return mergeGeometries(sheets)
 }
 
-export function createFountain(scene: THREE.Scene, height: (x: number, z: number) => number) {
+export function createFountain(
+  scene: THREE.Scene,
+  height: (x: number, z: number) => number,
+  reverse = false,
+) {
   const group = new THREE.Group()
   group.name = 'ODK Fountain'
   group.position.set(west.x, 0, west.z)
@@ -895,21 +899,10 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
 
   // Retain the last projection during the short handoff between pools.
   // Only one mirror is refreshed in a frame, even during the dissolve.
-  const plane = new THREE.PlaneGeometry(1, 1)
+  const reflection = poolCamera(reverse)
   const mirrors = [0, 1].map(() => {
-    const reflector = new Reflector(plane, {
-      textureWidth: 512,
-      textureHeight: 320,
-      clipBias: 0.001,
-      multisample: 0,
-    })
-    reflector.rotation.x = -Math.PI / 2
-    const uniforms = (reflector.material as THREE.ShaderMaterial).uniforms
-    return {
-      reflector,
-      matrix: uniforms.textureMatrix.value as THREE.Matrix4,
-      texture: reflector.getRenderTarget().texture,
-    }
+    const buffer = new THREE.WebGLRenderTarget(640, 400, { type: THREE.HalfFloatType })
+    return { buffer, matrix: new THREE.Matrix4(), texture: buffer.texture }
   })
   let index = 0,
     target = 0,
@@ -992,8 +985,8 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
 
   let lastRefresh = -Infinity
   let needsRefresh = false
-  water.onBeforeRender = (renderer, sc, cam, geom, material, drawGroup) => {
-    if (!needsRefresh) return
+  water.onBeforeRender = (renderer, sc, cam) => {
+    if (!needsRefresh || !(cam instanceof THREE.PerspectiveCamera) || cam.position.y <= target) return
     needsRefresh = false
     const changing = target !== mirrorY.value && Number.isFinite(lastRefresh)
     if (changing) {
@@ -1005,16 +998,18 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
       handoff.value = 0
     }
     lastRefresh = time.value
-    const { reflector, matrix, texture } = mirrors[index]
-    reflector.position.y = target
-    reflector.updateMatrixWorld()
+    const { buffer, matrix, texture } = mirrors[index]
+    const original = renderer.getRenderTarget()
     water.visible = false
     try {
-      reflector.onBeforeRender(renderer, sc, cam, geom, material, drawGroup)
-      mirrorY.value = reflector.position.y
+      renderer.setRenderTarget(buffer)
+      if (!renderer.autoClear) renderer.clear()
+      renderer.render(sc, reflection(cam, target, matrix))
+      mirrorY.value = target
       mirror.value = texture
       mirrorMatrix.value = matrix
     } finally {
+      renderer.setRenderTarget(original)
       water.visible = true
     }
   }
@@ -1055,6 +1050,8 @@ export function createFountain(scene: THREE.Scene, height: (x: number, z: number
     camera.updateWorldMatrix(true, false)
     frustum.setFromProjectionMatrix(
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem,
+      camera.reversedDepth,
     )
     if (!bounds.some(visible)) {
       needsRefresh = false

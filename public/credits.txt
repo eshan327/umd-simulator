@@ -75,6 +75,12 @@ simulated. Consult the university for current schedules and access.
 Art and sound
 -------------
 
+Grass 005 · ambientCG · CC0
+https://ambientcg.com/view?id=Grass005
+The 2K color and OpenGL normal maps supply the green and red/blue
+channels of mown_turf.webp at 1536 px. The shader combines this with
+local wear, shade and seasonal color.
+
 Poly Haven · CC0 1.0 · https://polyhaven.com/license
 The sky and surface textures were converted to WebP for this scene.
 

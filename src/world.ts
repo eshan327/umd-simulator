@@ -44,6 +44,7 @@ export type Seat = {
   yaw: number
   occupied?: boolean
 }
+export const campusBounds = { west: -310, east: 310, north: -190, south: 170 } as const
 export const arrivals = [
   {
     name: 'East lawn',
@@ -71,10 +72,10 @@ export const arrivals = [
   },
 ]
 export function areaName(x: number, z: number) {
-  if (x < -150) return 'Library plaza'
   if (Math.abs(z) > 38) return z > 0 ? 'South walk' : 'North walk'
-  if (x < -39) return 'West lawn'
-  if (x < -3) return 'Sundial plaza'
+  if (x < -150) return 'Library plaza'
+  if ((x + 22) ** 2 + (z + 2) ** 2 <= 9 ** 2) return 'Sundial plaza'
+  if (x < -3) return 'West lawn'
   if (x < 82 && Math.abs(z + 3) < 15) return 'ODK Fountain'
   return 'East lawn'
 }
@@ -106,7 +107,8 @@ export class Walker {
     this.vx = this.vz = 0
   }
   clear(x: number, z: number) {
-    return x > -310 && x < 310 && z > -190 && z < 170 && !this.blocked(x, z, 0.26)
+    const { west, east, north, south } = campusBounds
+    return x > west && x < east && z > north && z < south && !this.blocked(x, z, 0.26)
   }
   place(p: Pose) {
     if (!this.clear(p.x, p.z)) return false

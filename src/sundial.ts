@@ -158,24 +158,24 @@ function medallion(b: Masonry, m: Palette, brass: number, bronze: number) {
 function dialMaterials(m: Palette) {
   const stone = m.stone.clone(),
     metal = m.metal.clone()
-  stone.onBeforeCompile = (shader) => {
+  stone.onBeforeCompile = (shader, renderer) => {
+    m.stone.onBeforeCompile(shader, renderer)
     shader.vertexShader = shader.vertexShader.replace(
       '#include <uv_vertex>',
       `
       #include <uv_vertex>
-      vMapUv=position.xz*.94+position.y*vec2(.55,.81);
-      vBumpMapUv=vMapUv;
+      vNormalMapUv=position.xz*.94+position.y*vec2(.55,.81);
     `,
     )
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
       `
       #include <map_fragment>
-      vec2 p=vMapUv/.94;
+      vec2 p=vNormalMapUv/.94;
       float radius=length(p);
       float seam=1.-smoothstep(.002,.008+fwidth(radius),abs(radius-3.72));
       float oxide=exp(-abs(radius-3.14)*15.)+.73*exp(-abs(radius-3.55)*22.);
-      float mottling=texture2D(map,vMapUv*.12).r;
+      float mottling=.49+.51*texture2D(normalMap,vNormalMapUv*.12).a;
       float wear=exp(-abs(radius-.62)*11.)+.54*oxide;
       diffuseColor.rgb*=.84+.19*mottling-.37*seam;
       diffuseColor.rgb*=mix(vec3(1.),vec3(.65,.575,.454),wear*(1.15-mottling));
@@ -194,12 +194,14 @@ function dialMaterials(m: Palette) {
   })
   metal.metalness = 0.51
   metal.roughness = 0.38
-  metal.onBeforeCompile = (shader) => {
+  metal.onBeforeCompile = (shader, renderer) => {
+    m.metal.onBeforeCompile(shader, renderer)
     shader.vertexShader = shader.vertexShader.replace(
       '#include <uv_vertex>',
       `
       #include <uv_vertex>
       vMapUv=position.xz*.76+position.y*vec2(.53,.09);
+      vNormalMapUv=vMapUv;
     `,
     )
   }

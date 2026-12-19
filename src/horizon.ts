@@ -39,6 +39,14 @@ function hill(x: number, z: number) {
   return T.MathUtils.lerp(elevation(x, z), slope, T.MathUtils.smoothstep(distance, 6, 111))
 }
 
+// Keep the air clear through the entire Mall. Merge the distant skyline
+// into the sky before the far clip. Range stays constant on a head turn.
+export const skylineFog = `
+#ifdef USE_FOG
+  vFogDepth = length(mvPosition.xyz);
+  vFogDepth *= 1. + 3.2 * smoothstep(445., 1030., vFogDepth);
+#endif`
+
 export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, number][]) {
   const season = { value: new T.Vector4() }
   const pos: number[] = [],
@@ -69,6 +77,7 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
   const grass = new T.MeshLambertMaterial({ map: turf })
   grass.onBeforeCompile = (s) => {
     s.uniforms.uWeather = season
+    s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', skylineFog)
     s.fragmentShader =
       'uniform vec4 uWeather;\n' +
       s.fragmentShader.replace(
@@ -173,6 +182,7 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
   walls.defines = { USE_UV: 1 }
   walls.onBeforeCompile = (s) => {
     s.uniforms.uWeather = season
+    s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', skylineFog)
     s.fragmentShader =
       'uniform vec4 uWeather;\n' +
       s.fragmentShader.replace(

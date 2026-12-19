@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { surround } from './facades'
 import { details } from './archDetail'
 import type { DoorAssembly } from './exteriorDoors'
-import { Masonry, materials, pattern, type Point } from './archMesh'
+import { Masonry, materials, pattern, columnFinish, type Point } from './archMesh'
 
 import { fronts, stairSection, toe, type Facade } from './entryGrade'
 
@@ -431,7 +431,8 @@ export function entries(
             ].map(([scale, h]) => new THREE.Vector2(scale * r, h)),
             18,
           )
-          b.geometry(m.solid, pale, column.translate(front, 0, u))
+          const columnLight = columnFinish(column, r, u * 0.617)
+          b.geometry(m.solid, pale, column.translate(front, 0, u), columnLight)
           if (['KEY', 'SYM', 'SKN', 'ESJ', 'HJP', 'MMH', 'TYD'].includes(code)) {
             for (const sign of [-1, 1]) {
               const v = u + sign * r * 0.923
@@ -540,12 +541,12 @@ export function entries(
       }
     }
     const thickness = Math.max(upper - base + 0.28, 1.84)
-    b.box(m.stone, sandstone, back + d / 2, upper - thickness / 2, 0, d + 0.9, thickness, w)
+    b.box(m.paving, sandstone, back + d / 2, upper - thickness / 2, 0, d + 0.9, thickness, w)
     const level = apron + 0.44 + 0.37 * splitAt,
       flat = upper - rise * splitAt
     if (landing) {
       b.box(
-        code === 'KEY' ? m.stone : m.brick,
+        code === 'KEY' ? m.paving : m.brick,
         code === 'KEY' ? trim : 0xf5ded6,
         level + 0.5 * landing,
         flat - 0.78,
@@ -553,7 +554,7 @@ export function entries(
         landing + 0.011,
         1.56,
         w,
-        3.456,
+        code === 'KEY' ? 2 : 3.456,
       )
       b.box(m.stone, ivory, level + landing - 0.076, flat - 0.042, 0, 0.152, 0.09, w + 0.044)
       for (const sign of [-1, 1]) {

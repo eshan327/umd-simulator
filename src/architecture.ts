@@ -10,7 +10,7 @@ import { dialSupport, dialX, dialY, dialZ, dialRadius, terrainSurface, flights }
 import { exteriorDoors, type DoorAssembly } from './exteriorDoors'
 import { entries, millerPortico, coversWindow } from './archEntries'
 import shells from '../study/data/shells.json'
-import { Masonry, materials, pattern, type Point } from './archMesh'
+import { Masonry, materials, pattern, columnFinish, type Point } from './archMesh'
 
 type Palette = ReturnType<typeof materials>
 type Position = [number, number]
@@ -87,6 +87,118 @@ function facade(
   if (skin) color = skin.brick
   if (annexWall(id, (p.x + q.x) / 2, (p.z + q.z) / 2)) {
     wall(0, width, bottom, top)
+    return
+  }
+  // Miller's end projections are solid brick only below the first floor.
+  // Retain all three surveyed edges (and their original collision footprint).
+  if (id === 458070 && Math.min(p.x, q.x) < 205.4 && Math.abs(p.z + 5) > 16) {
+    const deck = 4.07
+    wall(0, width, bottom, deck)
+    if (width < 5) return
+    const depth = p.z < 0 ? 2.89 : 2.63
+    const recessed = (v: THREE.Vector3) => new THREE.Vector3(v.x + uz * depth, deck, v.z - ux * depth)
+    facade(city, m, id, color, recessed(p), recessed(q), top, height)
+    const x = (p.x + q.x) * 0.5,
+      z = (p.z + q.z) * 0.5
+    const b = new Masonry()
+    const grade = height(x, z)
+    const trim = (u: number, y: number, v: number, d: number, h: number, w: number, c = offWhite) =>
+      b.box(m.solid, c, u, y, v, d, h, w)
+    trim(-depth * 0.5, deck - 0.07, 0, depth + 0.27, 0.19, width + 0.27, bone)
+    // Ground-level sash and arched service door below the colonnade.
+    trim(0.041, grade + 1, 0, 0.11, 2.14, 1.23)
+    for (const sign of [-1, 1]) {
+      const v = sign * width * 0.318
+      b.front(m.glass, 0xe6e8df, 0.064, grade + 1.34, v, 1.19, 1.48)
+      for (const j of [-1, 1]) {
+        trim(0.085, grade + 1.34, v + j * 0.606, 0.106, 1.59, 0.092)
+        trim(0.081, grade + 1.34 + j * 0.758, v, 0.112, 0.09, 1.19)
+        trim(0.111, grade + 1.34 + j * 0.34, v, 0.052, 0.032, 1.16)
+      }
+      for (const row of [0, 1, 2])
+        trim(0.11, grade + 0.39 + row * 0.612, sign * 0.277, 0.035, 0.495, 0.445, bone)
+      trim(0.112, grade + 1.34, v, 0.04, 1.46, 0.038)
+      trim(0.117, grade + 1.34, v, 0.046, 0.057, 1.17)
+      trim(0.091, grade + 1.01, sign * 0.65, 0.157, 2.17, 0.117, bone)
+      b.box(
+        m.brick,
+        color,
+        -depth + 0.01,
+        (deck + top) / 2,
+        sign * (width / 2 - 0.08),
+        0.23,
+        top - deck,
+        0.16,
+        3.45,
+      )
+    }
+    const fan = grade + 2.064
+    b.geometry(
+      m.solid,
+      bone,
+      new THREE.TorusGeometry(0.65, 0.061, 5, 20, Math.PI).rotateY(Math.PI / 2).translate(0.098, fan, 0),
+    )
+    b.geometry(
+      m.glass,
+      0xd8dbd9,
+      new THREE.CircleGeometry(0.62, 20, 0, Math.PI).rotateY(Math.PI / 2).translate(0.072, fan, 0),
+    )
+    for (const j of [-3, -1, 1, 3]) {
+      const v = (j * (width - 0.99)) / 6
+      const shaft = new THREE.LatheGeometry(
+        [
+          [0.453, deck + 0.126],
+          [0.453, deck + 0.223],
+          [0.357, deck + 0.296],
+          [0.332, deck + 0.362],
+          [0.289, 10.476],
+          [0.341, 10.52],
+          [0.327, 10.58],
+          [0.438, 10.776],
+          [0.438, 10.849],
+        ].map(([r, y]) => new THREE.Vector2(r, y)),
+        16,
+      )
+      const shade = columnFinish(shaft, 0.332, v)
+      b.geometry(m.solid, offWhite, shaft.translate(-0.38, 0, v), shade)
+      trim(-0.38, deck + 0.083, v, 0.925, 0.168, 0.925, bone)
+      trim(-0.38, 10.919, v, 0.94, 0.168, 0.94)
+      trim(-depth + 0.115, 7.552, v, 0.275, 6.961, 0.732, bone)
+    }
+    // Raised copper gable covers the lidar hip. Separate rake mouldings
+    // leave a dark reveal around the white triangular field.
+    const half = width / 2 + 0.273,
+      rise = p.z < 0 ? 2.226 : 1.957,
+      eave = top + 0.102
+    for (const [y, h, over, c] of [
+      [11.038, 0.142, 0.192, bone],
+      [11.382, 0.568, 0.157, offWhite],
+      [11.685, 0.106, 0.245, shadow],
+      [11.792, 0.153, 0.328, offWhite],
+    ])
+      trim(-depth / 2, y, 0, depth + 2 * over, h, width + 2 * over, c)
+    b.face(m.stone, offWhite, [
+      [0.14, eave, half],
+      [0.14, eave, -half],
+      [0.14, eave + rise, 0],
+    ])
+    for (const sign of [-1, 1]) {
+      const angle = sign * Math.atan2(rise, half)
+      const slope = Math.hypot(rise, half)
+      for (const [u, y, d, h, c] of [
+        [-2.28, 0.061, 5.175, 0.139, 0x668c86],
+        [0.215, -0.086, 0.248, 0.179, offWhite],
+        [0.197, -0.238, 0.167, 0.067, shadow],
+      ])
+        b.geometry(
+          u < 0 ? m.metal : m.solid,
+          c,
+          new THREE.BoxGeometry(d, h, slope + 0.043)
+            .rotateX(angle)
+            .translate(u, eave + rise / 2 + y, (sign * half) / 2),
+        )
+    }
+    city.append(b, x, 0, z, Math.PI + Math.atan2(ux, uz))
     return
   }
   const grade = Math.min(height(p.x, p.z), height(q.x, q.z))
@@ -499,7 +611,8 @@ function capital(b: Masonry, m: Palette, x: number, z: number) {
     profile.map(([r, h]) => new THREE.Vector2(r, h)),
     32,
   )
-  b.geometry(m.solid, offWhite, column.translate(x, 0, z))
+  const columnLight = columnFinish(column, 0.475, z * 0.617)
+  b.geometry(m.solid, offWhite, column.translate(x, 0, z), columnLight)
   for (let i = 0; i < 18; i++) {
     const angle = (i * Math.PI) / 9
     b.rod(
@@ -862,7 +975,7 @@ function makeLibrary(scene: THREE.Scene, m: Palette, blocks: Obstacle[], leaves:
   for (let i = -5; i <= 5; i++)
     trim(8.277, 16.26 + i * 0.108, 0, 0.045, 0.045, 2 * Math.sqrt(0.39 - i * i * 0.0117), 0x92928b)
   // Entry slab and short flight. The longer steps down to the lawn are separate.
-  stone(4.41, -0.53, 0, 9.36, 1.06, 14.85, 0xdbcdb6)
+  b.box(m.paving, 0xdbcdb6, 4.41, -0.53, 0, 9.36, 1.06, 14.85)
   for (let i = 0; i < 4; i++) {
     stone(9.3 + i * 0.44, -0.57 - i * 0.076, 0, 0.45, 0.858 - i * 0.152, 14.75, 0xe4d8c7)
     trim(9.527 + i * 0.44, -0.159 - i * 0.152, 0, 0.029, 0.028, 14.77, bone)

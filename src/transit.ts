@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { Masonry, pattern, surfacePattern } from './archMesh'
+import { Masonry, surfacePattern } from './archMesh'
 import type { CampusBuilding } from './campus'
-import { program } from './interiorProgram'
 import type { Interior } from './interiors'
-import { clamp } from './world'
+import { floorHeight, floorLayout, landing } from './floorLevels'
+export { floorHeight } from './floorLevels'
 
 export type Ride = {
   code: string
@@ -16,47 +16,8 @@ export type Ride = {
   phase: 'opening' | 'waiting' | 'closing' | 'moving' | 'arrived'
 }
 export type Level = Interior & { building: CampusBuilding; floor: string }
-export function levels(b: CampusBuilding) {
-  return b.floors.filter((f) => f !== 'Loft')
-}
-const heightCache = new Map<string, number[]>()
-export function floorHeight(b: CampusBuilding, floor: string) {
-  const fs = levels(b)
-  if (!heightCache.has(b.code)) {
-    let base = 0
-    heightCache.set(
-      b.code,
-      fs.map((f) => {
-        const y = base
-        base += program(b, f).ceiling + 0.3
-        return y
-      }),
-    )
-  }
-  const ys = heightCache.get(b.code)!
-  return ys[fs.indexOf(floor === 'Loft' ? '2' : floor)] - ys[fs.indexOf(b.entryFloor)]
-}
-// The landing lies just inside the opening. Distance grows into the stairwell.
-// Compare both halves against the same pitch so changing direction retraces every tread.
-export function flight(span: number) {
-  const count = Math.ceil(span / 0.344),
-    run = count * 0.292
-  return { count, run, rise: span / (count * 2) }
-}
-export function between(r: Level, direction: number) {
-  const fs = levels(r.building),
-    f = fs[fs.indexOf(r.floor) + direction]
-  if (!f || r.floor === 'Loft') return
-  const h = Math.abs(floorHeight(r.building, f) - floorHeight(r.building, r.floor))
-  return { floor: f, h, ...flight(h) }
-}
-export const landing = 1.36
 export const liftEdge = (r: Level) => r.aisle - 1.82
 export const stairEdge = (r: Level) => -liftEdge(r)
-export function progressAt(depth: number, side: number, dir: number, run: number) {
-  const phase = clamp((depth - landing) / run, 0, 1) * 0.5
-  return side * dir > 0 ? phase : 1 - phase
-}
 export function rideEase(p: number) {
   return p * p * (3 - 2 * p)
 }
@@ -127,7 +88,6 @@ export function core(r: Level) {
     metalness: 0.23,
   })
   const luminous = new T.MeshBasicMaterial({ vertexColors: true })
-  const textures: T.Texture[] = []
   const hatches = new Map<string, T.Mesh>()
   const stair = new Masonry(),
     cab = new Masonry()
@@ -146,7 +106,9 @@ export function core(r: Level) {
     angle: number,
     width: number,
   ) {
-    const tex = pattern(384, 128, (ctx) => {
+    // The same finite set of signs is mounted in every building. As with
+    // the brushed panels, unloading one floor must not dispose another's map.
+    const tex = surfacePattern('floor-sign-' + label, 384, 128, (ctx) => {
       ctx.fillStyle = '#252521'
       ctx.fillRect(0, 0, 384, 128)
       ctx.fillStyle = '#484a46'
@@ -156,21 +118,18 @@ export function core(r: Level) {
       ctx.textAlign = 'center'
       ctx.fillText(label, 192, 84, 348)
     })
-    textures.push(tex)
-    const sign = new T.Mesh(
-      new T.PlaneGeometry(width, width / 3),
-      new T.MeshBasicMaterial({ map: tex }),
-    )
+    const sign = new T.Mesh(new T.PlaneGeometry(width, width / 3), new T.MeshBasicMaterial({ map: tex }))
     sign.position.set(x, y, z)
     sign.rotation.y = angle
     sc.add(sign)
   }
-  const fs = levels(r.building)
+  const { floors: fs, flights, heights } = floorLayout(r.building)
   const idx = fs.indexOf(r.floor)
   if (idx >= 0) {
-    const min = floorHeight(r.building, fs[0]) - floorHeight(r.building, r.floor)
-    const max = floorHeight(r.building, fs.at(-1)!) - floorHeight(r.building, r.floor) + 3.3
-    const maxRun = Math.max(...fs.map((f) => flight(program(r.building, f).ceiling + 0.3).run))
+    const here = floorHeight(r.building, r.floor)
+    const min = heights.get(fs[0])! - here
+    const max = heights.get(fs.at(-1)!)! - here + 3.3
+    const maxRun = Math.max(...flights.map((f) => f.run))
     const depth = maxRun + landing + 1.67
     for (const s of [-1, 1]) {
       stair.box(stone, 0xdad5c9, s * 1.49, (min + max) / 2, -depth / 2, 0.15, max - min, depth)
@@ -179,9 +138,8 @@ export function core(r: Level) {
     stair.box(stone, 0xd4cdbd, 0, max, -depth / 2, 3.02, 0.18, depth)
     stair.box(stone, 0x827e72, 0, min - 0.13, -depth / 2, 3.02, 0.23, depth)
     for (let i = 0; i < fs.length; i++) {
-      const y = floorHeight(r.building, fs[i]) - floorHeight(r.building, r.floor)
-      const h = program(r.building, fs[i]).ceiling + 0.3
-      const { run, count, rise } = flight(h)
+      const y = heights.get(fs[i])! - here
+      const { h, run, count, rise } = flights[i]
       const back = landing + run
       stair.box(stone, 0xb6ad9b, 0, y - 0.111, -landing / 2, 2.89, 0.222, landing)
       if (i !== idx) {
@@ -194,31 +152,12 @@ export function core(r: Level) {
         shell.add(closure)
       }
       stair.box(stone, 0xdfd9cb, 0, y + (h + 2.35) / 2, -0.05, 2.88, h - 2.35, 0.11)
-      for (const sign of [-1, 1]) {
+      for (const sign of [-1, 1])
         stair.box(stone, finish, sign * 1.407, y + 0.42, -landing / 2, 0.025, 0.84, landing)
-        if (sign === 1)
-          placard(
-            shell,
-            'Floor ' + fs[i],
-            sign * 1.391,
-            y + 1.43,
-            -0.7,
-            (-sign * Math.PI) / 2,
-            0.42,
-          )
-      }
+      placard(shell, 'Floor ' + fs[i], 1.391, y + 1.43, -0.7, -Math.PI / 2, 0.42)
       stair.box(luminous, 0xfff4d9, 0, y + h - 0.295, -0.76, 1.2, 0.048, 0.39)
       if (i === fs.length - 1) continue
-      stair.box(
-        stone,
-        0xc7bfaa,
-        0,
-        y + h / 2 - 0.103,
-        -(back + depth) / 2,
-        2.91,
-        0.206,
-        depth - back,
-      )
+      stair.box(stone, 0xc7bfaa, 0, y + h / 2 - 0.103, -(back + depth) / 2, 2.91, 0.206, depth - back)
       stair.box(stone, finish, 0, y + h / 2 + 0.11, -depth + 0.08, 2.85, 0.22, 0.041)
       stair.box(steel, 0x9e9f98, 0, y + h / 2 + 2.27, -depth + 0.138, 1.31, 0.124, 0.143)
       stair.box(luminous, 0xfff4dc, 0, y + h / 2 + 2.25, -depth + 0.218, 1.23, 0.086, 0.032)
@@ -241,9 +180,11 @@ export function core(r: Level) {
           9,
         )
       }
-      const bulb = new T.PointLight(0xffefd6, 5.2, 4.9)
-      bulb.position.set(0, y + h / 2 + 2.12, -depth + 0.48)
-      if (i === idx || i === idx - 1) shell.add(bulb)
+      if (i === idx || i === idx - 1) {
+        const bulb = new T.PointLight(0xffefd6, 5.2, 4.9)
+        bulb.position.set(0, y + h / 2 + 2.12, -depth + 0.48)
+        shell.add(bulb)
+      }
 
       for (const s of [-1, 1]) {
         const top = s > 0 ? y : y + h
@@ -256,13 +197,7 @@ export function core(r: Level) {
             stair.rod(steel, rail, [s * 0.068, step, z], [s * 0.068, step + 0.94, z], 0.022, 7)
         }
         for (const x of [0.071, 1.336])
-          stair.rod(
-            steel,
-            rail,
-            [s * x, top + 0.94, -landing],
-            [s * x, y + h / 2 + 0.94, -back],
-            0.038,
-          )
+          stair.rod(steel, rail, [s * x, top + 0.94, -landing], [s * x, y + h / 2 + 0.94, -back], 0.038)
       }
       stair.box(steel, rail, 0, y + h / 2 + 0.91, -back, 0.213, 0.061, 0.074)
     }
@@ -286,16 +221,14 @@ export function core(r: Level) {
   cab.box(steel, 0xc9c2b3, 0, 0.006, -0.094, 2.4, 0.012, 0.19)
   cab.box(steel, 0x928d84, 0, 1.234, -2.304, 2.5, 2.5, 0.1)
   cab.box(panels, finish, 0, 1.23, -2.241, 2.29, 2.13, 0.022)
-  for (let i = -3; i <= 3; i++)
-    cab.box(steel, 0x9d9d94, i * 0.303, 1.23, -2.226, 0.009, 2.13, 0.009)
+  for (let i = -3; i <= 3; i++) cab.box(steel, 0x9d9d94, i * 0.303, 1.23, -2.226, 0.009, 2.13, 0.009)
   cab.rod(steel, 0xe4dfd5, [-1.09, 0.97, -2.15], [1.09, 0.97, -2.15], 0.035)
   cab.box(steel, 0xb4aea8, 0, 2.515, -1.14, 2.41, 0.12, 2.39)
   for (const s of [-1, 1]) {
     for (const z of [-0.44, -1.81])
       cab.rod(steel, 0xbab9b3, [s * 1.15, 0.97, z], [s * 1.087, 0.97, z], 0.023, 9)
     cab.rod(steel, 0xbab9b3, [s * 0.85, 0.97, -2.24], [s * 0.85, 0.97, -2.15], 0.023, 9)
-    for (const z of [-0.755, -1.53])
-      cab.box(steel, 0x8e8e87, s * 1.143, 1.23, z, 0.012, 2.155, 0.016)
+    for (const z of [-0.755, -1.53]) cab.box(steel, 0x8e8e87, s * 1.143, 1.23, z, 0.012, 2.155, 0.016)
     for (let k = 0; k < 18; k++)
       cab.box(steel, 0x323431, s * 1.13, 0.107, -1.71 + 0.06 * k, 0.002, 0.067, 0.02)
     cab.box(steel, 0x655d58, s * 1.13, 0.037, -1.18, 0.011, 0.071, 2.13)
@@ -335,15 +268,22 @@ export function core(r: Level) {
   shell.rotation.y = Math.PI / 2
   car.position.set(liftEdge(r), 0, r.zCore)
   car.rotation.y = -Math.PI / 2
+  let openHatch: T.Mesh | undefined
   return {
     shell,
     lift,
     openFloor(f?: string) {
-      for (const [id, wall] of hatches) wall.visible = f !== id
+      const next = f ? hatches.get(f) : undefined
+      if (next === openHatch) return
+      if (openHatch) openHatch.visible = true
+      openHatch = next
+      if (next) next.visible = false
     },
     update(amount: number, y: number) {
       car.position.y = y
-      leaves.forEach((p, i) => (p.position.x = (i ? 1 : -1) * (0.414 + amount * 0.77)))
+      const gap = 0.414 + amount * 0.77
+      leaves[0].position.x = -gap
+      leaves[1].position.x = gap
     },
     dispose() {
       for (const s of [shell, lift]) {
@@ -355,7 +295,6 @@ export function core(r: Level) {
           }
         })
       }
-      textures.forEach((t) => t.dispose())
     },
   }
 }

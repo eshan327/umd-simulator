@@ -37,7 +37,7 @@ export type LibraryRoom = {
   // The room exists in Facilities, but it is missing from the general reservations list.
   limited?: boolean
 }
-export type LibraryRun = {
+type LibraryRun = {
   id: string
   level: string
   wing: Wing
@@ -55,7 +55,7 @@ const booking = 'https://umd.libcal.com/space/'
 const hub = 'https://thrivecenter.umd.edu/get-support/financial-security'
 // Same net areas used by the room planner. A study-zone ID alone does not
 // identify a door, and an unnamed booth has no individual area in Facilities.
-export const libraryAreas: Readonly<Record<string, number>> = Object.fromEntries(
+const libraryAreas: Readonly<Record<string, number>> = Object.fromEntries(
   Object.entries(areas)
     .filter(([key]) => key.startsWith('MCK-'))
     .flatMap(([, spaces]) => spaces.map(([number, ft]) => [number, ft])),
@@ -565,6 +565,3 @@ carrels('7', 'north', 'west', 235, [86424, 86426, 86428, 86430, 86432, 86434])
 carrels('7', 'north', 'north', 247, [86435, 86437, 86439, 86440, 86441, 86443, 86445, 86446])
 
 export const libraryRooms: LibraryRoom[] = runs.flatMap((r) => r.rooms)
-export function libraryRuns(level: string): LibraryRun[] {
-  return runs.filter((r) => r.level === level)
-}

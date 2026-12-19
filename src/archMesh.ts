@@ -42,12 +42,158 @@ function grain(ctx: CanvasRenderingContext2D, random: () => number, intensity: n
   ctx.putImageData(data, 0, 0)
 }
 
+function field(n: number, size: number, rand: () => number) {
+  const f = Float32Array.from({ length: n * n }, () => rand() - 0.5)
+  return (x: number, y: number) => {
+    const u = (x * n) / size,
+      v = (y * n) / size,
+      i = Math.floor(u),
+      j = Math.floor(v)
+    const k = (i + 1) % n,
+      a = j * n,
+      b = ((j + 1) % n) * n
+    return (
+      ((1 - (u - i)) * f[a + i] + (u - i) * f[a + k]) * (1 - (v - j)) +
+      ((1 - (u - i)) * f[b + i] + (u - i) * f[b + k]) * (v - j)
+    )
+  }
+}
+function tile(source: Uint8ClampedArray, size: number) {
+  const map = new THREE.DataTexture(new Uint8Array(source.buffer), size, size)
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.anisotropy = 4
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.magFilter = THREE.LinearFilter
+  map.generateMipmaps = true
+  map.needsUpdate = true
+  return map
+}
+// One packed tile for sawn limestone, painted joinery and brushed metal.
+// RG holds the slopes of a continuous height field. B carries inclusions
+// and A carries the slower colour variation of the stone bedding.
+function mineral() {
+  const size = 512
+  let seed = 14203
+  const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  const sediment = field(11, size, rand),
+    aggregate = field(68, size, rand),
+    grit = field(187, size, rand)
+  const h = new Float32Array(size * size)
+  const packed = new Uint8ClampedArray(h.length * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x
+      const wave = sediment(x, y),
+        sand = aggregate(x, y),
+        fine = grit(x, y)
+      const fleck = rand() - 0.5
+      const pore = Math.max(0, (fine + 0.66 * sand + 0.27 * fleck - 0.34) * 3)
+      const vein = Math.max(0, sand + wave * 0.54 - 0.22)
+      h[i] = 0.27 * fleck + 0.52 * fine + 0.39 * sand - 0.92 * pore
+      packed[4 * i + 2] = 130 + 106 * fleck + 98 * fine - 187 * pore + 41 * sand
+      packed[4 * i + 3] = 132 + 169 * wave + 60 * sand - 205 * vein
+    }
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x
+      packed[i * 4] = 128 + 107 * (h[y * size + ((x + size - 1) % size)] - h[y * size + ((x + 1) % size)])
+      packed[i * 4 + 1] = 128 + 107 * (h[(i + h.length - size) % h.length] - h[(i + size) % h.length])
+    }
+  return tile(packed, size)
+}
+
+// A 2 m repeat on boxes gives 0.91 by 1.22 m flagstones. Filter the
+// 7 mm mortar and the rounded bevel separately as their projected size falls.
+const flagstones = `
+  if (inverseTransformDirection(normal,viewMatrix).y>.93) {
+    vec2 cell=vNormalMapUv*vec2(2.2,1.64)+vec2(.19,.5);
+    vec2 uv=fract(cell);
+    vec2 joint=(.5-abs(uv-.5))*vec2(.90909,1.21951);
+    float edge=min(joint.x,joint.y);
+    float aa=clamp(max(fwidth(cell).x,fwidth(cell).y)*.51,.0008,.05);
+    float resolve=1.-smoothstep(.012,.049,aa);
+    float seam=(1.-smoothstep(.0035-aa,.0035+aa,edge))*resolve;
+    float bevel=(1.-smoothstep(.005-aa,.012+aa,edge))*resolve-seam;
+    vec2 side=sign(uv-.5)*vec2(step(joint.x,joint.y),step(joint.y,joint.x));
+    slope+=side*bevel*.36;
+    float slab=fract(dot(floor(cell),vec2(.1781,.3953)));
+    diffuseColor.rgb*=.94+.12*slab-.48*seam+.091*bevel;
+    roughnessFactor+=seam*.16;
+  }
+`
+function finish(map: THREE.DataTexture, kind: 'stone' | 'paving' | 'paint' | 'metal') {
+  const stone = kind === 'stone' || kind === 'paving'
+  const metal = kind === 'metal'
+  const m = new THREE.MeshStandardMaterial({
+    normalMap: map,
+    roughness: stone ? 0.82 : metal ? 0.4 : 0.88,
+    metalness: metal ? 0.35 : 0,
+    vertexColors: true,
+  })
+  const amount = stone ? 0.67 : metal ? 0.19 : 0.22
+  m.normalScale.setScalar(amount)
+  m.customProgramCacheKey = () => 'exterior-' + kind
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `
+      vec4 mineral=texture2D(normalMap,vNormalMapUv*${metal ? 'vec2(.56,6.25)' : '2.31'});
+      vec2 slope=(mineral.rg*2.-1.)*normalScale;
+      float speck=mineral.b-.5;
+      ${
+        stone
+          ? `
+        vec4 bed=texture2D(normalMap,vNormalMapUv*vec2(.57,1.17));
+        float stain=bed.a-.5;
+        diffuseColor.rgb*=1.+.5*speck+.15*(mineral.a-.5)+stain*vec3(.32,.34,.38);
+        roughnessFactor+=.17*(mineral.a-.5)-.12*speck;
+      `
+          : `
+        diffuseColor.rgb*=1.+speck*.175+(mineral.a-.5)*.096;
+        roughnessFactor+=.19*speck;
+      `
+      }
+      ${kind === 'paving' ? flagstones : ''}
+      normal=normalize(tbn*vec3(slope,1.));
+    `,
+    )
+  }
+  return m
+}
+
+// Retain a continuous circumferential texture at the back seam. Three's
+// default lathe V spans one ring per profile point and stretches a long
+// shaft into the same texture height as one narrow moulding.
+export function columnFinish(column: THREE.LatheGeometry, radius: number, offset: number) {
+  const { position, uv, normal } = column.attributes
+  const turns = Math.max(1, Math.round(Math.PI * radius * 2.31))
+  const points = column.parameters.points
+  const bottom = points[0].y,
+    top = points.at(-1)!.y
+  const light = new Float32Array(position.count)
+  for (let i = 0; i < position.count; i++) {
+    const h = position.getY(i)
+    uv.setXY(i, offset + (uv.getX(i) * turns) / 2.31, h * 0.5)
+    // Occlusion at the square foot, under the capital and just below
+    // overhanging rings. Leave the sun and cast shadow to the renderer.
+    const j = i % points.length
+    const ledge = points[j + 1]
+    const cover =
+      ledge && ledge.y - h < 0.26 ? THREE.MathUtils.clamp((ledge.x - points[j].x) / radius, 0, 0.23) : 0
+    const contact = 1 - THREE.MathUtils.smoothstep(Math.min(h - bottom, top - h), 0, 0.345)
+    const shelter = 1 - Math.max(0, normal.getX(i))
+    light[i] = 1 - 0.217 * contact - 0.65 * cover - 0.119 * shelter
+  }
+  return light
+}
+
 // One normal sample per fragment, including the recessed bed joints. Bake
 // the running bond, fired-clay mottling and overlapping slate only once.
 function coursing(roof: boolean) {
   const count = 16,
     rows = roof ? 24 : 48
-  const size = roof ? 512 : 768
+  const size = roof ? 512 : 960
+  const scalePx = roof ? 1 : size / 768
   const albedo = new Uint8ClampedArray(size * size * 4)
   const ridge = new Float32Array(size * size)
   const normals = new Uint8ClampedArray(albedo.length)
@@ -60,24 +206,8 @@ function coursing(roof: boolean) {
       : [135 + heat, 72 + heat * 0.71 + rand() * 17, 55 + heat * 0.55 + rand() * 15]
   })
   // Wrap all fields, including the relief derivatives, across the tile seams.
-  const field = (n: number) => {
-    const f = Float32Array.from({ length: n * n }, () => rand() - 0.5)
-    return (x: number, y: number) => {
-      const u = (x * n) / size,
-        v = (y * n) / size,
-        i = Math.floor(u),
-        j = Math.floor(v)
-      const k = (i + 1) % n,
-        a = j * n,
-        b = ((j + 1) % n) * n
-      return (
-        ((1 - (u - i)) * f[a + i] + (u - i) * f[a + k]) * (1 - (v - j)) +
-        ((1 - (u - i)) * f[b + i] + (u - i) * f[b + k]) * (v - j)
-      )
-    }
-  }
-  const bloom = field(21),
-    wear = field(112)
+  const bloom = field(21, size, rand),
+    wear = field(112, size, rand)
   for (let y = 0; y < size; y++) {
     const v = ((y + 0.5) * rows) / size,
       row = Math.floor(v)
@@ -90,17 +220,25 @@ function coursing(roof: boolean) {
       const [r, g, b] = tones[row * count + (Math.floor(u) % count)]
       const dx = ((0.5 - Math.abs((u % 1) - 0.5)) * size) / count,
         dy = ((0.5 - Math.abs((v % 1) - 0.5)) * size) / rows
-      const seam = Math.min(dx, dy) + (chip + 0.52 * grain) * (roof ? 0.53 : 1.25)
-      const face = THREE.MathUtils.smoothstep(seam, roof ? 0.12 : 0.48, roof ? 1 : 1.67)
-      const noise = grain * (roof ? 11 : 23) + chip * 22 + wash * (roof ? 17 : 20)
-      const grout = roof ? 38 : 156
-      const light = roof ? 1 - 0.29 * Math.pow(v % 1, 7) : 1 - 0.14 * Math.max(0, 1 - Math.abs(seam - 1.31))
+      const seam = Math.min(dx, dy) / scalePx + (chip + 0.52 * grain) * (roof ? 0.53 : 1.25)
+      const face = THREE.MathUtils.smoothstep(seam, roof ? 0.12 : 0.56, roof ? 1 : 1.72)
+      const pore = roof ? 0 : Math.max(0, chip * 0.8 - grain * 0.63 - 0.32)
+      const noise = grain * (roof ? 11 : 26) + chip * 22 + wash * (roof ? 17 : 25) - 53 * pore
+      const grout = roof ? 38 : 166 + wash * 22
+      const light = roof
+        ? 1 - 0.29 * Math.pow(v % 1, 7)
+        : 1 - 0.214 * Math.max(0, 1 - Math.abs(seam - 1.12)) + 0.063 * Math.max(0, 1 - Math.abs(seam - 1.99))
       albedo[k * 4] = (grout * (1 - face) + r * face + noise) * light
       albedo[k * 4 + 1] = ((grout + (roof ? 5 : -14)) * (1 - face) + g * face + noise) * light
       albedo[k * 4 + 2] = ((grout + (roof ? 7 : -28)) * (1 - face) + b * face + noise) * light
       albedo[k * 4 + 3] = 128 + wash * 255
       ridge[k] =
-        face * (roof ? 0.82 : 1.21) + grain * 0.15 + chip * 0.25 + wash * 0.18 - (roof ? 1.18 * (v % 1) : 0)
+        face * (roof ? 0.82 : 1.42 * scalePx) +
+        grain * 0.15 +
+        chip * 0.25 +
+        wash * 0.18 -
+        pore -
+        (roof ? 1.18 * (v % 1) : 0)
     }
   }
   for (let y = 0; y < size; y++)
@@ -112,23 +250,13 @@ function coursing(roof: boolean) {
       normals[4 * i] = 128 + dx * scale
       normals[4 * i + 1] = 128 + dy * scale
       normals[4 * i + 2] = 128 + 2 * scale
-      normals[4 * i + 3] = 255
+      normals[4 * i + 3] = Math.max(0, 255 - ridge[i] * 104)
     }
-  function tile(source: Uint8ClampedArray) {
-    const map = new THREE.DataTexture(new Uint8Array(source.buffer), size, size)
-    map.wrapS = map.wrapT = THREE.RepeatWrapping
-    map.anisotropy = 4
-    map.minFilter = THREE.LinearMipmapLinearFilter
-    map.magFilter = THREE.LinearFilter
-    map.generateMipmaps = true
-    map.needsUpdate = true
-    return map
-  }
-  const map = tile(albedo)
+  const map = tile(albedo, size)
   map.colorSpace = THREE.SRGBColorSpace
   return new THREE.MeshStandardMaterial({
     map,
-    normalMap: tile(normals),
+    normalMap: tile(normals, size),
     roughness: roof ? 0.78 : 0.9,
     vertexColors: true,
   })
@@ -137,7 +265,7 @@ function coursing(roof: boolean) {
 // A linear mask for the painted sash and its shadow. The green channel
 // carries the glass area so the panes filter correctly at walking distance.
 function sash() {
-  const tex = pattern(256, 384, (ctx) => {
+  const tex = pattern(256, 384, (ctx, random) => {
     ctx.fillStyle = '#00ff00'
     ctx.fillRect(0, 0, 256, 384)
     function strip(x: number, y: number, w: number, h: number) {
@@ -159,6 +287,13 @@ function sash() {
     ctx.strokeStyle = '#400000'
     ctx.lineWidth = 8
     ctx.strokeRect(0, 0, 256, 384)
+    // Keep small paint variation and grime at the putty in the free blue channel.
+    const pixels = ctx.getImageData(0, 0, 256, 384)
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const pane = pixels.data[i + 1]
+      pixels.data[i + 2] = 126 + 104 * (random() - 0.5) - (pane > 0 && pane < 220 ? 51 : 0)
+    }
+    ctx.putImageData(pixels, 0, 0)
   })
   tex.colorSpace = THREE.NoColorSpace
   return tex
@@ -212,15 +347,12 @@ function creeper() {
 }
 
 export function materials() {
-  const solid = new THREE.MeshStandardMaterial({
-    roughness: 0.88,
-    vertexColors: true,
-  })
-  const metal = new THREE.MeshStandardMaterial({
-    roughness: 0.4,
-    metalness: 0.35,
-    vertexColors: true,
-  })
+  const pores = mineral()
+  const solid = finish(pores, 'paint')
+  const metal = finish(pores, 'metal')
+  const stone = finish(pores, 'stone')
+  const paving = finish(pores, 'paving')
+  const limestone = new THREE.Color(0xeeeae1)
   const textured = (map: THREE.CanvasTexture, bump = 0, roughness = 0.86) =>
     new THREE.MeshStandardMaterial({
       map,
@@ -228,47 +360,37 @@ export function materials() {
       roughness,
       ...(bump ? { bumpMap: map, bumpScale: bump } : {}),
     })
-  const stone = textured(
-    pattern(256, 256, (ctx, random) => {
-      ctx.fillStyle = '#eeeae1'
-      ctx.fillRect(0, 0, 256, 256)
-      for (let i = 0; i < 520; i++) {
-        ctx.fillStyle = '#513c2b0d'
-        ctx.fillRect(random() * 256, random() * 256, random() * 6, random() * 4)
-      }
-      grain(ctx, random, 34)
-    }),
-    0.009,
-  )
-  const brick = coursing(false)
-  // Shift sixteen-course strips by whole brick widths. Using the original
-  // texture gradients across each joint avoids horizontal mip seams. A
-  // second scale of the stored mottling breaks up large repetitive walls.
-  brick.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
-      vec2 bond=vMapUv+vec2(floor(vMapUv.y*3.)*.4375,0.);
-      vec3 clay=textureGrad(map,bond,dFdx(vMapUv),dFdy(vMapUv)).rgb;
-      float stain=texture2D(map,vMapUv*vec2(.163,.042)).a;
-      diffuseColor.rgb*=clay*(.78+.34*stain);
-    `,
-    )
+  // Whole-width offsets on separate rows, with the same offset and
+  // derivatives in both textures so the mortar relief tracks its colour.
+  const masonry = (roof: boolean) => {
+    const m = coursing(roof)
+    m.customProgramCacheKey = () => (roof ? 'coursed-slate' : 'coursed-brick')
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+        vec2 coursedUv=vMapUv+vec2(floor(vMapUv.y*3.)*${roof ? '.3125' : '.4375'},0.);
+        vec3 fired=textureGrad(map,coursedUv,dFdx(vMapUv),dFdy(vMapUv)).rgb;
+        float wash=texture2D(map,vMapUv*${roof ? 'vec2(.093,.032)' : 'vec2(.163,.042)'}).a;
+        diffuseColor.rgb*=fired*(${roof ? '.884+.224*wash' : '.795+.359*wash'});
+      `,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+        vec4 relief=textureGrad(normalMap,coursedUv,dFdx(vNormalMapUv),dFdy(vNormalMapUv));
+        vec3 mapN=relief.xyz*2.-1.;
+        mapN.xy*=normalScale;
+        normal=normalize(tbn*mapN);
+        ${roof ? '' : 'roughnessFactor+=.13*relief.a-.054*wash;'}
+      `,
+        )
+    }
+    return m
   }
-  const slate = coursing(true)
-  // Keep slate relief under the correct joints, shifting the colour by
-  // whole tiles every eight courses. The slower wash follows the pitch.
-  slate.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
-      vec2 run=vMapUv+vec2(floor(vMapUv.y*3.)*.3125,0.);
-      vec3 tile=textureGrad(map,run,dFdx(vMapUv),dFdy(vMapUv)).rgb;
-      float wash=texture2D(map,vMapUv*vec2(.093,.032)).a;
-      diffuseColor.rgb*=tile*(.884+.224*wash);
-    `,
-    )
-  }
+  const brick = masonry(false),
+    slate = masonry(true)
   const ivy = creeper()
   // A single reflected panorama across all panes. Sample it with the reflected
   // view direction to keep the horizon level as the visitor walks past.
@@ -436,7 +558,7 @@ export function materials() {
       vec3 lighting=mix(vec3(.09,.13,.19),vec3(.87,.95,1.)*(.49+.43*room),ambient);
       vec3 interior=roomTone*(lighting+warm*litRoom*(.23+2.49*dusk));
       interior+=panel*resolved*litRoom*warm*(.48+.88*dusk)*(1.-shade);
-      vec2 mask=mix(vec2(0.,1.),texture2D(wood,vMapUv).rg,step(1.5,vMapUv.y));
+      vec3 mask=mix(vec3(0.,1.,.5),texture2D(wood,vMapUv).rgb,step(1.5,vMapUv.y));
       vec3 reflected=sky*ambient*(.065+.104*room+.62*pow(1.-facing,3.));
       // Blue-green insulating glass at the newer St John curtain wall.
       // Suppress the classroom blind pattern behind the atrium glazing.
@@ -446,8 +568,8 @@ export function materials() {
         reflected*=mix(vec3(1.),vec3(.57,1.22,1.33),atrium);
       #endif
       reflected+=vec3(1.,.76,.4)*ambient*(1.-overcast)*pow(max(0.,dot(ray,sunlight)),215.)*1.6;
-      diffuseColor.rgb*=vec3(.74,.71,.64)*mask.r+mask.g*vec3(.009,.016,.022);
-      totalEmissiveRadiance+=mask.g*(.72+.28*edge)*(reflected+interior);
+      diffuseColor.rgb*=vec3(.74,.71,.64)*mask.r*(.855+.29*mask.b)+mask.g*vec3(.009,.016,.022);
+      totalEmissiveRadiance+=mask.g*(.70+.28*edge+.04*mask.b)*(reflected+interior);
     `,
         )
         .replace(
@@ -471,7 +593,10 @@ export function materials() {
     slate.color.setScalar(1 - 0.37 * weather.wet).lerp(snowTint, weather.snow)
     slate.roughness = 0.78 - 0.54 * weather.wet
     brick.color.setScalar(1 - 0.15 * weather.wet)
-    stone.color.setScalar(1 - 0.18 * weather.wet)
+    brick.roughness = 0.9 - 0.25 * weather.wet
+    stone.color.copy(limestone).multiplyScalar(1 - 0.18 * weather.wet)
+    paving.color.copy(stone.color)
+    paving.roughness = 0.87 - 0.49 * weather.wet
     stone.roughness = 0.82 - 0.44 * weather.wet
   }
   const snowTint = new THREE.Color(7.35, 6.95, 6.63)
@@ -480,6 +605,7 @@ export function materials() {
     solid,
     metal,
     stone,
+    paving,
     brick,
     ivy,
     slate,
@@ -601,7 +727,7 @@ export class Masonry {
       ],
     )
   }
-  geometry(style: Style, tint: number, g: THREE.BufferGeometry) {
+  geometry(style: Style, tint: number, g: THREE.BufferGeometry, light?: Float32Array) {
     const b = this.batch(style),
       color = this.tint(tint)
     const { position, normal, uv } = g.attributes
@@ -610,7 +736,8 @@ export class Masonry {
       b.positions.push(position.getX(i), position.getY(i), position.getZ(i))
       b.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
       b.uvs.push(uv?.getX(i) || 0, uv?.getY(i) || 0)
-      b.colors.push(color.r, color.g, color.b)
+      const value = light?.[i] ?? 1
+      b.colors.push(color.r * value, color.g * value, color.b * value)
     }
     if (g.index) {
       for (let k = 0; k < g.index.count; k++) b.indices.push(start + g.index.getX(k))

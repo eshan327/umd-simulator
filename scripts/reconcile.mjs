@@ -6,10 +6,11 @@ import { buildings } from '../src/campus.ts'
 import { libraryRooms } from '../src/libraryRooms.ts'
 import { program } from '../src/interiorProgram.ts'
 import { huddleRooms } from '../src/huddle.ts'
-import { teachingRooms } from '../src/teachingRooms.ts'
+import { mallBaseline } from './mall-baseline.mjs'
+import { surveyViews } from './survey-views.mjs'
+import { resolve } from 'node:path'
 
 const sources = new Map(buildings.map((b) => [b.id, b]))
-const totals = [662, 184, 218, 368, 317, 366, 112, 171, 86, 408, 394, 166, 191, 201, 215]
 const names = {
   ESJ: {
     '0124': 'Teaching & Learning Consultations',
@@ -101,13 +102,13 @@ const names = {
 const library = new Set(libraryRooms.map((r) => r.number).filter(Boolean))
 const classroom = new Set()
 for (const b of buildings)
-  for (const f of b.floors) for (const t of teachingRooms(b.code, f)) classroom.add(b.code + t.number)
-for (const id of 'TYD0130 ESJ0202 ESJ0224 ESJ1202 ESJ1224 ESJ2204 ESJ2208 HJP0226 JMZ0220 KEY0106 SYM0200 WDS1114 TLF1101 SKN0200 MMH1400'.split(
-  ' ',
-))
-  classroom.add(id)
+  for (const f of b.floors) {
+    const { halls, slots } = program(b, f)
+    for (const room of [halls?.hub, halls?.west, halls?.east, ...slots.map((s) => s?.teaching)])
+      if (room) classroom.add(b.code + room.number)
+  }
 assert.equal(classroom.size, 92)
-const huddle = new Set('1204 1206 1208 1210 1212 1230 1232'.split(' '))
+const huddle = new Set(huddleRooms.map((r) => r.number))
 const records = readFileSync(
   process.argv.slice(2).find((s) => !s.startsWith('--')) ?? 'test-results/mall-room-inventory.txt',
   'utf8',
@@ -186,8 +187,14 @@ for (const r of records) {
   }
   placed.set(key, { ...r, ft: area, name })
 }
-for (const [i, b] of buildings.entries())
-  assert.equal(records.filter((r) => r.code === b.code).length, totals[i], b.code)
+for (const [code, expected] of Object.entries(mallBaseline)) {
+  assert.equal(records.filter((r) => r.code === code).length, expected.records, code + ' inventory')
+  assert.equal(
+    [...placed.values()].filter((r) => r.code === code).length,
+    expected.modeled,
+    code + ' modeled',
+  )
+}
 for (const key of classroom) assert(placed.has(key), 'Absent classroom ' + key)
 for (const n of library) assert(placed.has('MCK' + n), n)
 // Special layouts store their own footprints. Check the individual joins,
@@ -229,7 +236,8 @@ if (process.argv.includes('--check')) assert.equal(str, readFileSync('src/visitA
 else writeFileSync('src/visitAreas.ts', str)
 // Optional links make the private review navigable directly from a row.
 // Use only actual camera captures, including the special teaching fixtures.
-const survey = 'test-results/visit-captures/links.json'
+const captureDir = process.env.SURVEY || 'test-results/visit-captures'
+const survey = resolve(captureDir, 'links.json')
 const views = existsSync(survey) ? JSON.parse(readFileSync(survey, 'utf8')) : {}
 const hosted = 'https://eshan327.github.io/umd-simulator/'
 const roomsByNumber = new Map(libraryRooms.filter((r) => r.number).map((r) => [r.number, r]))
@@ -257,8 +265,17 @@ function detail(row) {
   return [title, match.ft, source, view ? hosted + view : '']
 }
 if (process.argv.includes('--verify-views')) {
+  const expected = surveyViews()
+  const captures = new Set(
+    Object.entries(views)
+      .filter(
+        ([name, link]) => expected[name]?.link === link && existsSync(resolve(captureDir, name + '.jpg')),
+      )
+      .map(([, link]) => hosted + link),
+  )
   for (const q of placed.values()) {
     const view = detail(q)[3]
+    assert(captures.has(view), 'Missing or stale capture ' + q.code + ' ' + q.number)
     assert(view.endsWith(',' + q.code + ',' + q.floor), 'Unmatched view ' + q.code + ' ' + q.number)
   }
 }

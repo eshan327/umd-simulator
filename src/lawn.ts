@@ -1,6 +1,25 @@
 import * as T from 'three'
-import { west, south, width, depth } from './extension'
-import { seeded } from './world'
+import { west, north, south, width, depth } from './extension.ts'
+import { seeded } from './world.ts'
+
+// The renderer needs the colour channels. Vegetation only needs one bit per pixel.
+// Limit temporary pixel storage to one strip while extracting the CPU mask.
+export function pavingMask(ctx: CanvasRenderingContext2D, pixelsPerMetre: number) {
+  const { width: cols, height: rows } = ctx.canvas
+  const solid = new Uint8Array(Math.ceil((cols * rows) / 8))
+  for (let y = 0; y < rows; y += 256) {
+    const pixels = ctx.getImageData(0, y, cols, Math.min(256, rows - y)).data
+    for (let i = 0, j = y * cols; i < pixels.length; i += 4, j++) {
+      if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 110) solid[j >>> 3] |= 1 << (j & 7)
+    }
+  }
+  return (x: number, z: number) => {
+    const col = Math.floor((x - west) * pixelsPerMetre)
+    const row = Math.floor((z - north) * pixelsPerMetre)
+    const j = row * cols + col
+    return col >= 0 && col < cols && row >= 0 && row < rows && (solid[j >>> 3] & (1 << (j & 7))) !== 0
+  }
+}
 
 // One low-frequency field for the mown carpet and the small clumps. The west
 // lawn shows more worn areas than the east in the reference. Add a soft dry
@@ -60,40 +79,59 @@ export function createLawn(
   wear: T.Texture,
 ) {
   const span = 3.21,
-    side = 7,
+    radius = 4,
+    side = 2 * radius + 1,
     cells = 49
+  // Work from the long, upright shoots down to short tillers. Extra blades
+  // taper out individually before the tile drops their indices. The closest
+  // leaf has a curved, twisted shoulder that catches the low afternoon sun.
   const xyz: number[] = [],
     normal: number[] = [],
     colors: number[] = []
-  for (let b = 0; b < 3; b++) {
-    const phi = b * 2.0944,
-      x = Math.cos(phi),
-      z = Math.sin(phi)
-    // Separate narrow root sheaths, folding away from each other toward
-    // the light. Each blade has its own lean, hue and tip height.
-    const w = 0.00417 - 0.00045 * b,
-      lean = 0.196 + b * 0.12,
-      spread = 0.0127
-    xyz.push(
-      (spread + w) * x,
-      0,
-      (spread + w) * z,
-      (spread - w) * x,
-      0,
-      (spread - w) * z,
-      -lean * z + 0.414 * x,
-      1 - b * 0.14,
-      lean * x + 0.414 * z,
-    )
-    for (let i = 0; i < 3; i++) {
-      normal.push(0.24 * x, 0.97, 0.24 * z)
-      if (i === 2) colors.push(0.148 + b * 0.012, 0.228 - 0.013 * b, 0.048)
-      else colors.push(0.046, 0.097, 0.017)
+  const detail: number[] = [],
+    indices: number[] = []
+  const cuts: { rangeSq: number; count: number }[] = []
+  function blade(angle: number, spread: number, width: number, bend: number, range: number, curved = false) {
+    const b = cuts.length
+    const x = Math.cos(angle),
+      z = Math.sin(angle)
+    const start = xyz.length / 3
+    function vertex(t: number, edge: number) {
+      // Metres across the leaf, normalized height upwards. Fold the margins
+      // in opposite directions so they pick up slightly different light.
+      const across = edge * width * (1 - 0.58 * t) + t * t * (b % 2 ? -0.009 : 0.012)
+      const out = spread + bend * t * t
+      xyz.push(x * out - z * across, t, z * out + x * across)
+      const slope = 0.14 + t * 0.28,
+        fold = edge * 0.29
+      normal.push(slope * x - fold * z, 0.96, slope * z + fold * x)
+      const lit = 1 + 0.106 * edge
+      colors.push((0.041 + 0.143 * t) * lit, (0.094 + 0.179 * t) * lit, (0.019 + 0.034 * t) * lit)
+      detail.push(b === 0 ? 5.15 : range * 0.66, range, 71 + b * 23)
     }
+    vertex(0, -1)
+    vertex(0, 1)
+    if (curved) {
+      vertex(0.57, -1)
+      vertex(0.57, 1)
+      indices.push(start, start + 1, start + 2, start + 1, start + 3, start + 2)
+    }
+    const tip = xyz.length / 3
+    vertex(1, 0)
+    indices.push(tip - 2, tip - 1, tip)
+    cuts.push({ rangeSq: (range + 0.01) ** 2, count: indices.length })
   }
+  blade(0.05, 0.007, 0.0045, 0.016, 11.86)
+  blade(2.38, 0.012, 0.0043, 0.025, 7.61)
+  blade(4.94, 0.017, 0.0039, 0.013, 5.35)
+  blade(1.21, 0.021, 0.0036, 0.022, 4.22)
+  blade(3.63, 0.019, 0.0041, 0.027, 3.47)
+  blade(5.91, 0.014, 0.0037, 0.033, 2.85, true)
+  const index = new T.Uint16BufferAttribute(indices, 1)
   const position = new T.Float32BufferAttribute(xyz, 3)
   const normals = new T.Float32BufferAttribute(normal, 3)
   const color = new T.Float32BufferAttribute(colors, 3)
+  const shoot = new T.Float32BufferAttribute(detail, 3)
   const center = { value: new T.Vector3() }
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   mat.onBeforeCompile = (s) => {
@@ -108,6 +146,7 @@ export function createLawn(
       `uniform vec4 climate;uniform float phase;uniform vec3 center;
       uniform sampler2D contact,lawnWear;
       attribute vec4 grassRoot;
+      attribute vec3 grassShoot;
 ` +
       s.vertexShader
         .replace(
@@ -124,25 +163,28 @@ export function createLawn(
           `
       vec3 root=grassRoot.xyz;
       float seed=grassRoot.w;
-      float heightSeed=fract(seed*97.);
-      vec2 offset=bladeFrame*position.xz;
+      float shoot=fract(seed*grassShoot.z);
+      float vigor=fract(seed*97.);
+      float t=position.y;
+      vec2 offset=bladeFrame*(position.xz*(.83+.32*vigor));
       vec2 lawnUV=(vec2(root.x,-root.z)+vec2(${-west}.,${south}.))/vec2(${width}.,${depth}.);
       vec3 soil=textureLod(contact,lawnUV,0.).rgb;
       float reach=distance(center.xz,root.xz);
-      float vis=(1.-smoothstep(4.05,9.43,reach))*(1.-smoothstep(3.,12.,center.y-root.y));
+      float vis=(1.-smoothstep(grassShoot.x,grassShoot.y,reach))*(1.-smoothstep(3.,12.,center.y-root.y));
       vis*=1.-smoothstep(.052,.211,(soil.r-soil.b)*(.64+.88*seed));
       float patchiness=sin(root.x*1.55+.16*root.z)*sin(root.z*.95+.42*root.x);
-      // Keep the photographed turf visible between the short upright
-      // clusters. Independent roots avoid dark pinpricks at eye level.
       float swath=sin((root.z+.01447*root.x)*1.237);
       float parched=smoothstep(.408,.913,textureLod(lawnWear,lawnUV,0.).r+.085*patchiness);
       vis*=1.-.57*parched;
       vis*=1.-smoothstep(.024,.099,climate.w);
-      float size=(.036+.039*heightSeed+.011*patchiness)*vis;
+      // Vary the length and lay of each shoot, keeping gusts and mowing
+      // coherent across neighbouring clumps. The root stays planted.
+      float size=(.037+.024*vigor+.024*shoot+.011*patchiness);
       float wind=sin(phase*1.66+root.x*.9+root.z*.6)*(.9+climate.z);
-      offset=position.y>0.?size*(offset+vec2(.123*wind,.13*swath)):offset*vis;
-      vec3 transformed=root+vec3(offset.x,-.005+size*position.y,offset.y);
-      float straw=smoothstep(.83-.49*parched,.996-.33*parched,fract(seed*17.))*(1.-climate.y);
+      offset+=t*t*(vec2(.007*wind,.009*swath)+bladeFrame*vec2(.016*(shoot-.5),.018*(fract(shoot*11.)-.5)));
+      vec3 transformed=root+vec3(offset.x*vis,-.006+size*t*vis,offset.y*vis);
+      float straw=smoothstep(.85-.49*parched,.996-.33*parched,fract(shoot*17.))*(1.-climate.y);
+      vColor.rgb*=mix(vec3(.91,.96,1.07),vec3(1.07,1.08,.91),shoot);
       vColor.rgb*=mix(vec3(1.06,.972,.964),vec3(1.58,1.03,1.19),parched);
       vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(1.96,1.,1.31),straw);
       vColor.rgb*=vec3(1.+climate.x*.77,1.-climate.x*.24,1.+climate.y*.44)*(.796+seed*.371+.105*patchiness-.077*swath)*soil.r*(1.-.25*climate.z);
@@ -153,8 +195,11 @@ export function createLawn(
       '#include <normal_fragment_begin>\n normal*=faceDirection;',
     )
   }
+  const point = new T.Vector3()
   function tile() {
     const g = new T.InstancedBufferGeometry()
+    g.setIndex(index)
+    g.setAttribute('grassShoot', shoot)
     g.setAttribute('position', position)
     g.setAttribute('normal', normals)
     g.setAttribute('color', color)
@@ -171,18 +216,12 @@ export function createLawn(
     scene.add(mesh)
     let lastX = Infinity,
       lastZ = Infinity
-    return (tx: number, tz: number) => {
-      if (tx === lastX && tz === lastZ) return
+    function fill(tx: number, tz: number) {
       lastX = tx
       lastZ = tz
-      if (!Number.isFinite(tx)) {
-        mesh.visible = false
-        return
-      }
       const rng = seeded(Math.imul(tx, 74923) ^ Math.imul(tz, 7243) ^ 1232)
       let count = 0
       bounds.makeEmpty()
-      const point = new T.Vector3()
       for (let i = 0; i < cells * cells; i++) {
         const x = (tx + ((i % cells) + rng()) / cells) * span,
           z = (tz + (Math.floor(i / cells) + rng()) / cells) * span
@@ -193,7 +232,6 @@ export function createLawn(
         bounds.expandByPoint(point.set(x, y, z))
         roots.setXYZW(count++, x, y, z, seed)
       }
-      mesh.visible = count > 0
       g.instanceCount = count
       if (!count) return
       bounds.expandByScalar(0.14).getBoundingSphere(g.boundingSphere!)
@@ -201,25 +239,34 @@ export function createLawn(
       roots.addUpdateRange(0, count * 4)
       roots.needsUpdate = true
     }
+    return (tx: number, tz: number) => {
+      // Match the shader's fully tapered range with a centimetre of margin.
+      // Reuse the last roots when a tile reappears, including after snow.
+      const dx = Math.max(tx * span - center.value.x, center.value.x - (tx + 1) * span, 0)
+      const dz = Math.max(tz * span - center.value.z, center.value.z - (tz + 1) * span, 0)
+      const distanceSq = dx * dx + dz * dz
+      if (distanceSq > cuts[0].rangeSq || climate.value.w > 0.1) {
+        mesh.visible = false
+        return
+      }
+      if (tx !== lastX || tz !== lastZ) fill(tx, tz)
+      mesh.visible = g.instanceCount > 0 && center.value.y - bounds.max.y <= 12
+      if (!mesh.visible) return
+      let last = cuts.length - 1
+      while (distanceSq > cuts[last].rangeSq) last--
+      g.setDrawRange(0, cuts[last].count)
+    }
   }
   const tiles = Array.from({ length: side * side }, tile)
   const mod = (n: number) => ((n % side) + side) % side
-  let lastX = Infinity,
-    lastZ = Infinity
+  let snowCovered: boolean | undefined
   return (camera: T.Camera) => {
+    const covered = climate.value.w > 0.1
+    if (snowCovered === covered && (covered || center.value.equals(camera.position))) return
+    snowCovered = covered
     center.value.copy(camera.position)
-    if (climate.value.w > 0.1) {
-      if (Number.isFinite(lastX)) {
-        for (const fill of tiles) fill(Infinity, Infinity)
-        lastX = Infinity
-      }
-      return
-    }
-    const x0 = Math.floor(center.value.x / span) - 3,
-      z0 = Math.floor(center.value.z / span) - 3
-    if (x0 === lastX && z0 === lastZ) return
-    lastX = x0
-    lastZ = z0
+    const x0 = Math.floor(center.value.x / span) - radius,
+      z0 = Math.floor(center.value.z / span) - radius
     for (let z = z0; z < z0 + side; z++)
       for (let x = x0; x < x0 + side; x++) tiles[mod(z) * side + mod(x)](x, z)
   }

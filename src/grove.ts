@@ -234,6 +234,13 @@ function litter(
       scale: 0.091 + random() * 0.064,
     }
   })
+  function upload(attr: T.InstancedBufferAttribute, count: number) {
+    if (!count) return
+    attr.clearUpdateRanges()
+    attr.addUpdateRange(0, count * attr.itemSize)
+    attr.needsUpdate = true
+  }
+  const nearby: typeof drift = []
   let lastX = Infinity,
     lastZ = Infinity,
     limit = -1
@@ -251,40 +258,43 @@ function litter(
       let n = 0
       for (let i = 0; i < limit; i++) {
         if ((rest[16 * i + 12] - px) ** 2 + (rest[16 * i + 14] - pz) ** 2 > 42 ** 2) continue
-        pile.instanceMatrix.array.set(rest.subarray(i * 16, i * 16 + 16), n * 16)
-        pile.instanceColor!.array.set(colorsAtRest.subarray(i * 3, i * 3 + 3), n * 3)
-        n++
+        pile.setMatrixAt(n, dummy.matrix.fromArray(rest, 16 * i))
+        pile.setColorAt(n++, first.fromArray(colorsAtRest, 3 * i))
       }
       pile.count = n
-      if (n > 0)
-        for (const attr of [pile.instanceMatrix, pile.instanceColor!]) {
-          attr.clearUpdateRanges()
-          attr.addUpdateRange(0, n * attr.itemSize)
-          attr.needsUpdate = true
+      upload(pile.instanceMatrix, n)
+      upload(pile.instanceColor!, n)
+
+      // The shader fades out at 35 m. Allow another 6 m of walking
+      // and 4 m of drift before refreshing the set and its colours.
+      nearby.length = 0
+      if (season > 0.1) {
+        for (let i = 0; i < drift.length; i++) {
+          const d = drift[i]
+          if (camera && (d.x - px) ** 2 + (d.z - pz) ** 2 > 45 ** 2) continue
+          falling.setColorAt(nearby.length, colors[i % colors.length])
+          nearby.push(d)
         }
+        if (falling.instanceColor) upload(falling.instanceColor, nearby.length)
+      }
+      falling.count = nearby.length
+      falling.visible = falling.count > 0
+      pile.visible = pile.count > 0
     }
-    pile.visible = pile.count > 0
-    falling.visible = season > 0.1
-    if (!falling.visible) return
-    let n = 0
-    for (let i = 0; i < drift.length; i++) {
-      const d = drift[i]
-      if (camera && (d.x - camera.position.x) ** 2 + (d.z - camera.position.z) ** 2 > 42 ** 2) continue
+    for (let i = 0; i < nearby.length; i++) {
+      const d = nearby[i]
       const f = (time * d.speed + d.seed) % 1,
         a = time * 1.7 + d.seed
       const x = d.x + Math.sin(a) * 0.72 + f * 3,
         z = d.z + 0.42 * Math.cos(a * 1.1) + f
-      const y = elevation(x, z) + 0.025 + (1 - f) * (d.h + 0.16 * Math.sin(a * 2.4))
+      const y = ground(x, z) + 0.025 + (1 - f) * (d.h + 0.16 * Math.sin(a * 2.4))
       dummy.position.set(x, y, z)
       dummy.scale.setScalar(d.scale * Math.min(1, (1 - f) * 45, f * 21))
       dummy.rotation.set(Math.sin(a) * 0.68, a * 1.2, 0.44 * Math.cos(a * 2.9))
       dummy.updateMatrix()
-      falling.setMatrixAt(n, dummy.matrix)
-      falling.setColorAt(n++, colors[i % colors.length])
+      falling.setMatrixAt(i, dummy.matrix)
     }
-    falling.count = n
-    falling.instanceMatrix.needsUpdate = true
-    if (falling.instanceColor) falling.instanceColor.needsUpdate = true
+    upload(falling.instanceMatrix, falling.count)
   }
 }
 
@@ -384,6 +394,16 @@ export function grove(
         plant(x + dx, z * side, s, s * 0.92, rng() * 0.45)
         break
       }
+    }
+  }
+  // Miller's flags and smaller inset wings sit between taller crowns.
+  // Keep roots off the east steps and the sunken service paths.
+  for (const side of [-1, 1]) {
+    for (const x of [194, 195.5, 192.5, 197, 190, 199]) {
+      const z = -5.2 + side * 14.7
+      if (!clear(x, z, 0.96) || near(x, z, 4.5)) continue
+      plant(x, z, 0.75, 0.84, 0.19)
+      break
     }
   }
   // The survey now reaches behind the halls. Scatter smaller street trees
@@ -558,12 +578,12 @@ export function grove(
   return {
     lamps,
     blocked,
-    update(seconds: number, camera?: T.PerspectiveCamera, quality = 2) {
+    update(seconds: number, camera?: T.PerspectiveCamera) {
       glow.emissiveIntensity = 0.09 + 4.5 * weather.night
       beds.update()
       oaks(seconds, camera)
       scatter(seconds, camera)
-      drifts(camera, quality)
+      drifts(camera)
       flowers(camera)
     },
   }

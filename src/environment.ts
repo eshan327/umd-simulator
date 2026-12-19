@@ -5,8 +5,8 @@ import { texture } from './land'
 import { weather as w } from './conditions'
 import { elevation, seeded } from './world'
 
-export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
-export type Sky = 'clear' | 'mist' | 'rain' | 'snow'
+type Season = 'spring' | 'summer' | 'autumn' | 'winter'
+type Sky = 'clear' | 'mist' | 'rain' | 'snow'
 export const climate = {
   date: '2026-10-14',
   hour: 15.25,
@@ -59,7 +59,13 @@ export function environment(
       time,
     },
     vertexShader: `varying vec3 ray;
-  void main(){ray=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w;}`,
+  void main(){ray=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+      gl_Position.z=0.;
+    #else
+      gl_Position.z=gl_Position.w;
+    #endif
+  }`,
     fragmentShader: `uniform sampler2D clouds;uniform vec3 topColor,bottomColor,sun;uniform vec4 air;uniform float time;
     varying vec3 ray;
     float hash(vec2 p){vec3 v=fract(vec3(p.xyx)*vec3(.143, .217,.137));v+=dot(v,v.yzx+19.19);return fract((v.x+v.y)*v.z);}
@@ -137,8 +143,10 @@ export function environment(
         .lerp(greyHaze, grey)
         .lerp(nightHaze, w.night)
       fog.color.copy(w.horizon)
+      // Keep the brick and columns distinct across the 400 m axis. Reserve
+      // dense aerial perspective for low sun, weather and elevated views.
       density =
-        0.00153 + 0.00072 * warm + 0.00045 * w.night + w.rain * 0.0027 + w.snow * 0.0038 + w.mist * 0.007
+        0.00053 + 0.00064 * warm + 0.00056 * w.night + w.rain * 0.0037 + w.snow * 0.0048 + w.mist * 0.008
       sun.color
         .copy(noon)
         .lerp(evening, Math.min(1, warm + 0.14))
@@ -164,7 +172,7 @@ export function environment(
       Math.max(0, dt),
     )
     fog.density = density + 0.00089 * smoothstep(camera.position.y, 25, 100)
-    drops(camera)
+    drops(shelter)
   }
   return update
 }
@@ -205,7 +213,12 @@ function lanterns(scene: T.Scene, lamps: { x: number; z: number }[]) {
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace(
       '#include <project_vertex>',
-      '#include <project_vertex>\n gl_Position.z-=.18;',
+      `#include <project_vertex>
+       #ifdef USE_REVERSED_DEPTH_BUFFER
+         gl_Position.z+=.035*.2/max(.5,gl_Position.w);
+       #else
+         gl_Position.z-=.18;
+       #endif`,
     )
   }
   const lights = new T.Points(geo, mat)
@@ -274,10 +287,9 @@ function precipitation(scene: T.Scene, time: { value: number }) {
   snow.frustumCulled = false
   snow.renderOrder = 100
   scene.add(snow)
-  return (camera: T.Camera) => {
+  return (area: ReturnType<typeof nearestCover>) => {
     snow.visible = w.rain + w.snow > 0
     if (!snow.visible) return
-    const area = nearestCover(camera.position)
     const roof = mat.uniforms.roof.value
     const e = area?.e
     if (e && area.distance < 16) {

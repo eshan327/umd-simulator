@@ -1,6 +1,6 @@
 # McKeldin Mall
 
-[Open McKeldin Mall in Chrome](https://eshan327.github.io/umd-simulator/) · [District guide and sources](docs/district.md) · [Hosting and releases](docs/hosting.md)
+[Open McKeldin Mall in Chrome](https://eshan327.github.io/umd-simulator/) · [Reconstructing campus](docs/campus.md) · [District guide and sources](docs/district.md) · [Hosting and releases](docs/hosting.md)
 
 Start at the lower pool of ODK Fountain on a clear October afternoon. Walk uphill past the sundial, touch the bronze terrapin and go inside McKeldin Library. Explore the floors of 15 buildings and the streets and paths around the Mall at the University of Maryland, College Park.
 
@@ -85,14 +85,13 @@ Open [the local build](http://127.0.0.1:4181/). For offline use, run `npm run po
 
 Run `node scripts/floor-audit.mjs --check` to compare the level tables to the model. After a survey, `node scripts/photo-index.mjs test-results/survey` makes a searchable local review at `test-results/campus.html`. The review can combine multiple capture directories. When the same view appears twice the later one wins.
 
-To repeat the walkthrough photographs against a production preview on port 4181, run `OUT=test-results/survey node tests/survey.mjs`. Set `ALL_ROOMS=1 SUITES=1` for individual rooms and landings or `BOUNDS=1` for the outdoor grid. `SHOTS='^room-JMZ-'` restricts the run to Jiménez classrooms. The generated `links.json` contains the camera positions for the same views in the game.
+To repeat the walkthrough photographs against a production preview on port 4181, run `OUT=test-results/survey node tests/survey.mjs`. Set `ALL_ROOMS=1 SUITES=1` for individual rooms and landings or `BOUNDS=1` for the outdoor grid. `SHOTS='^room-JMZ-'` restricts the run to Jiménez classrooms. The generated `links.json` contains the camera positions for the same views in the game. See [rechecking the rooms](docs/room-inventory.md#rechecking) for resuming a capture and matching individual rooms.
 
 Run the automated study and simulator checks with `npm test`. The following geometry and pedestrian tests also need installed Chrome or Playwright Chromium. They build the scenes in memory without a server.
 
 ```sh
-npm run test:route
-node --test tests/interiors.mjs
-node --test tests/pedestrians.mjs
+npm run test:geometry
+node --test --test-concurrency=1 tests/studentPortals.mjs tests/studentRendering.mjs
 npm run test:audio
 npm run soundwalk
 ```
@@ -105,6 +104,7 @@ npm run test:scenes
 npm run test:district
 npm run test:windows
 npm run test:continuity
+node tests/turns.mjs
 npm run test:lecture
 npm run test:social
 npm run bench

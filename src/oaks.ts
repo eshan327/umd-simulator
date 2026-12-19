@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { skylineTrees } from './horizon'
+import { skylineTrees, skylineFog } from './horizon'
 import { texture } from './land'
 import { seeded, elevation } from './world'
 import { weather } from './conditions'
@@ -236,6 +236,7 @@ function leaves() {
   })
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)
+    s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', skylineFog)
     s.fragmentShader = s.fragmentShader.replace(
       '#include <color_fragment>',
       `
@@ -316,10 +317,12 @@ export function growOaks(
        vec3 transformed=mix(position,remote,taper);
        // Anchor the flare on the actual local crossfall, including the
        // steep banks below Willow Walk. The upright leader stays vertical.
-       if(position.y<.87){
+       // Collapsed vertices must also share their ground offset before
+       // the redundant indices are removed from a distant cell.
+       if(transformed.y<.87){
          vec3 baseOffset=mat3(instanceMatrix)*transformed;
          float reach=smoothstep(.26,.95,length(baseOffset.xz));
-         transformed.y+=dot(baseOffset.xz,rootSlope)*(.38+.62*reach)*(1.-smoothstep(.09,.87,position.y));
+         transformed.y+=dot(baseOffset.xz,rootSlope)*(.38+.62*reach)*(1.-smoothstep(.09,.87,transformed.y));
        }`,
       )
   }
@@ -421,6 +424,9 @@ export function growOaks(
       for (const [name, a] of Object.entries(source.attributes)) g.setAttribute(name, a)
       g.setIndex(source.index)
       g.userData.distant = source.userData.distant
+      // Ranges share immutable positions, so their local bounds match.
+      if (!source.boundingSphere) source.computeBoundingSphere()
+      g.boundingSphere = source.boundingSphere
       return g
     }
     const shapes = variants.map((v) => [range(v.near), range(v.winter)])
@@ -502,6 +508,10 @@ export function growOaks(
       mesh.castShadow = mesh.receiveShadow = true
       if (mesh.count) scene.add(mesh)
     })
+    // Bound every layer before the first seasonal draw trims the count.
+    // Include a little extra reach for wind at the edges of the view.
+    cards.computeBoundingSphere()
+    cards.boundingSphere!.radius += 1.2
     cards.name = 'Willow oak crowns'
     cards.castShadow = true
     scene.add(cards)

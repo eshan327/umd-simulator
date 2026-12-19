@@ -5,23 +5,8 @@ import { program } from '../src/interiorProgram.ts'
 import { huddleRooms } from '../src/huddle.ts'
 import { areas } from '../src/visitAreas.ts'
 
-const counts = {
-  ESJ: 90,
-  MMH: 52,
-  MCK: 246,
-  ADM: 15,
-  JMZ: 50,
-  HJP: 52,
-  SYM: 38,
-  CHC: 16,
-  KEY: 31,
-  WDS: 17,
-  TYD: 57,
-  LEE: 17,
-  MIT: 19,
-  TLF: 28,
-  SKN: 20,
-}
+import { mallBaseline } from '../scripts/mall-baseline.mjs'
+
 test('Individual inventory matches have one room on a playable floor', () => {
   const remaining = new Set(Object.keys(areas))
   let numbered = 0,
@@ -75,7 +60,7 @@ test('Individual inventory matches have one room on a playable floor', () => {
       }
       assert.deepEqual([...measured.keys()], [], key)
     }
-    assert.equal(ids.size, counts[b.code], b.code)
+    assert.equal(ids.size, mallBaseline[b.code].modeled, b.code)
     numbered += ids.size
   }
   assert.equal(remaining.size, 0)

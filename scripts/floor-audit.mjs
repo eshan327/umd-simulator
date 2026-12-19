@@ -5,6 +5,8 @@ import { buildings, isOpen } from '../src/campus.ts'
 import { program } from '../src/interiorProgram.ts'
 import { huddleRooms } from '../src/huddle.ts'
 
+import { mallBaseline } from './mall-baseline.mjs'
+
 const file = new URL('../docs/floor-audit.md', import.meta.url)
 const original = readFileSync(file, 'utf8')
 const inventory = readFileSync(new URL('./district.md', file), 'utf8')
@@ -29,11 +31,8 @@ const base = 'https://eshan327.github.io/umd-simulator/#view=v2,'
 // Match createInterior().spawn. The geometry test checks this point on every floor.
 function landing(building, floor, layout) {
   assert(isOpen(building, date, hour))
-  const { loft, twinWings, court, depth } = layout
-  const cross = loft ? 2.61 : building.code === 'MCK' ? 3.64 : 3.12
-  const bridge = cross + (twinWings && !court ? 6.16 : depth)
-  const pitch = twinWings || loft || cross + depth < 12.01 ? -0.01 : -0.08
-  const pose = [0, +(bridge - 3.16).toFixed(5), 0, pitch, 1.65, 63, hour, 'autumn', 'clear', 1, date]
+  const { x, z, yaw, pitch } = layout.frame.spawn
+  const pose = [x, +z.toFixed(5), yaw, pitch, 1.65, 63, hour, 'autumn', 'clear', 1, date]
   return '[' + floor + '](' + base + [...pose, building.code, floor].join(',') + ')'
 }
 
@@ -57,15 +56,7 @@ function labels(slots, key) {
 }
 
 const overview = [
-  row(
-    'Building',
-    'Facilities rooms',
-    'Stops',
-    'Omitted levels',
-    '25Live rooms',
-    'Places',
-    'Classroom ft²',
-  ),
+  row('Building', 'Facilities rooms', 'Stops', 'Omitted levels', '25Live rooms', 'Places', 'Classroom ft²'),
   row('---', '---:', '---:', '---', '---:', '---:', '---:'),
 ]
 const seen = new Set()
@@ -78,7 +69,7 @@ for (const b of buildings) {
   const { code, id } = b
   const line = inventory.split('\n').find((s) => s.includes('/bldg-' + id + ') |'))
   const count = Number(line?.split(' | ')[2])
-  assert(Number.isInteger(count) && count > 0, 'Missing inventory for ' + code)
+  assert.equal(count, mallBaseline[code].records, 'Check inventory for ' + code)
   const front = study.split('## ' + code + '\n')[1]?.match(/\[Approach\]\(([^)]+)\)/)?.[1]
   assert(front?.startsWith(base), 'Missing approach for ' + code)
   const facilities = 'https://facilities.umd.edu/info-resources/building-inventory/bldg-' + id

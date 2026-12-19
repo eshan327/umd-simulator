@@ -1,6 +1,6 @@
 import { areas } from './visitAreas.ts'
 import { libraryRooms, type LibraryRoom } from './libraryRooms.ts'
-import type { Room } from './interiorProgram.ts'
+import type { Hall, Room } from './interiorProgram.ts'
 
 // The real net areas are known. Where a dimension isn't published, solve the
 // run of frontages using that floor's available depth and an aisle between rows.
@@ -37,10 +37,10 @@ const named: Record<string, string> = {
   'MCK-6': 'HQ – PQ 5999',
   'MCK-7': 'PQ 6000 – Z',
 }
-export type Destination = { number: string; ft: number; use: string; title: string; lib?: LibraryRoom }
+type Destination = { number: string; ft: number; use: string; title: string; lib?: LibraryRoom }
 export type Suite = Destination & { x: number; z: number; w: number; d: number; s: number; rotate?: number }
 type Wing = { s: number; k: number; base: number; end: number; depth: number; list: Destination[] }
-export type Closure = { x: number; z: number; w: number; d: number; s: number }
+type Closure = { x: number; z: number; w: number; d: number; s: number }
 const sqm = 0.09290304
 const byId = new Map(libraryRooms.map((r) => [r.id, r]))
 const extras: Record<string, [string, string, number][]> = {
@@ -57,7 +57,7 @@ const extras: Record<string, [string, string, number][]> = {
     ['conversation', 'Conversation Room', 62],
   ],
 }
-export function destinations(code: string, floor: string) {
+function destinations(code: string, floor: string) {
   const key = code + '-' + floor
   const data = (areas[key] ?? []).map(([number, ft, use, name]) => {
     const lib = code === 'MCK' ? byId.get(number) : undefined
@@ -159,35 +159,32 @@ export function planSpaces(
   columns: number,
   bay: number,
   elbow: boolean,
-  west: boolean,
-  east: boolean,
+  west: Hall | undefined,
+  east: Hall | undefined,
   slots: (Room | undefined)[],
 ) {
   const suites: Suite[] = [],
     closed: Closure[] = []
   const library = code === 'MCK'
   const fronts: Wing[] = []
-  let i = 0
   for (const s of [1, -1])
     for (const k of [-1, 1]) {
       if (s < 0 && k > 0 && elbow) continue
       fronts.push({ s, k, base: 0, end: 0, depth, list: [] })
     }
+  // Shared order for windows, partitions and cameras. Keep empty bays in
+  // sequence. A full-width hall consumes one slot across all its columns.
+  const bays: { j: number; s: number; k: number; hall?: Hall; room?: Room }[] = []
   const reserved = new Set<string>()
   for (let j = 0; j < columns; j++)
     for (const f of fronts) {
-      const hall = f.s === 1 && (f.k === -1 ? west : east)
+      const hall = f.s === 1 ? (f.k === -1 ? west : east) : undefined
       if (hall && j) continue
-      const p = slots[i++]
-      if (!p) continue
-      if (
-        p.style === 'auditorium' ||
-        p.teaching ||
-        ['Huddle rooms', '2113 · Conference room', '2100'].includes(p.title)
-      ) {
-        reserved.add([j, f.s, f.k].join('/'))
-        f.base = hall ? columns * bay : (j + 1) * bay
-      }
+      const room = slots[bays.length]
+      bays.push({ j, s: f.s, k: f.k, hall, room })
+      if (!room) continue
+      reserved.add([j, f.s, f.k].join('/'))
+      f.base = hall ? columns * bay : (j + 1) * bay
     }
   const all = destinations(code, floor)
   const carrels = all.filter((v) => v.lib?.kind === 'carrel')
@@ -281,5 +278,5 @@ export function planSpaces(
       }
     }
   }
-  return { suites, extent, closed, reserved }
+  return { suites, extent, closed, reserved, bays }
 }

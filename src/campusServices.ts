@@ -5,14 +5,7 @@ import type { interiorMaterials } from './interiorMaterials'
 import { seeded, type Seat } from './world'
 type Finish = ReturnType<typeof interiorMaterials>
 type Block = (x: number, z: number, w: number, d: number) => void
-const rooms = [
-  '2113 · Conference room',
-  '1135 · Student Financial Services',
-  '0115 · Financial Aid',
-  'Equipment loan',
-  'FootNotes Café',
-  'Information desk',
-]
+type Service = 'conference' | 'billing' | 'financialAid' | 'equipment' | 'cafe'
 
 // In this local frame the glazed gallery is behind v=0. The whole room
 // rotates together, including seat directions, standing points and footprints.
@@ -21,17 +14,14 @@ export function campusServices(
   m: Finish,
   block: Block,
   seats: Seat[],
-  title: string,
+  service: Service,
   x: number,
   s: number,
   w: number,
   d: number,
   cross: number,
   h: number,
-  floor: string,
 ) {
-  const key = rooms.indexOf(title)
-  if (key < 0) return false
   const b = new Masonry(),
     turn = s < 0 ? Math.PI : 0
   const { metal, wood, plain, rug, glass, lamp } = m
@@ -211,13 +201,7 @@ export function campusServices(
     b.box(glass, 0xd9e2e4, u, y + 0.054, v - 0.027, 0.443, 0.112, 0.035)
     b.box(metal, ink, u, y + 0.011, v, 0.449, 0.021, 0.136)
   }
-  function teaLamp(u: number, y: number, v: number) {
-    cup(metal, brass, u, y + 0.019, v, 0.091, 0.112, 0.038)
-    cup(metal, brass, u, y + 0.206, v, 0.012, 0.017, 0.361)
-    cup(lamp, 0xffedc4, u, y + 0.434, v, 0.093, 0.166, 0.194)
-    cup(metal, brass, u, y + 0.339, v, 0.162, 0.166, 0.01)
-  }
-  if (key === 0) {
+  if (service === 'conference') {
     // The OACS illustration shows six chairs, a laptop and five portfolios.
     const center = d * 0.495
     cup(metal, 0x888a85, 0, 0.052, center, 0.441, 0.491, 0.082)
@@ -250,7 +234,7 @@ export function campusServices(
     b.box(metal, ink, x + 0.062, 2.33, center, 0.135, 0.103, 0.208)
     b.rod(plain, 0x41494d, [x + 0.091, 2.335, center], [x + 0.162, 2.335, center], 0.046, 10)
     b.rod(plain, 0x13232e, [x + 0.16, 2.335, center], [x + 0.169, 2.335, center], 0.032, 10)
-  } else if (key === 1) {
+  } else if (service === 'billing') {
     // Student Financial Services. Three work positions share a low writing ledge.
     const v = d * 0.641,
       width = Math.min(w - 0.8, 6.15)
@@ -271,7 +255,7 @@ export function campusServices(
       b.box(metal, nickel, u, 1.367, v - 0.511, 0.044, 0.803, 0.033)
       chair(q * (w / 2 - 1.356), 2.36, (q * Math.PI) / 2, 0x425359)
       chair(q * (w / 2 - 1.356), 3.027, (q * Math.PI) / 2, 0x546165)
-      const x = q * .958
+      const x = q * 0.958
       for (const v of [2.217, 3.782]) {
         cup(metal, ink, x, 0.042, v, 0.151, 0.177, 0.072)
         cup(metal, nickel, x, 0.469, v, 0.024, 0.029, 0.849)
@@ -281,7 +265,7 @@ export function campusServices(
       solid(x, 3, 0.321, 1.89)
     }
     pamphlets(2.846, 0.978, v - 0.296)
-  } else if (key === 2) {
+  } else if (service === 'financialAid') {
     // Financial Aid. Keep an open middle route between small consultation desks.
     for (const side of [-1, 1]) {
       const u = side * w * 0.236,
@@ -300,7 +284,7 @@ export function campusServices(
     }
     counter(-w / 2 + 0.918, 1.038, 1.199, 0.483, 1.056, walnut)
     pamphlets(-w / 2 + 0.918, 1.056, 1.038)
-  } else if (key === 3) {
+  } else if (service === 'equipment') {
     const v = d * 0.54
     counter(0, v, 5.726, 0.98, 0.965, 0x965533, 0xe8e6df)
     for (const q of [-1, 1]) {
@@ -374,7 +358,7 @@ export function campusServices(
         0.159 + 0.109 * Math.sin(j),
         0.005,
       )
-  } else if (key === 4) {
+  } else if (service === 'cafe') {
     // The espresso group and its grinders are attached in interiorLandmarks.
     const v = d * 0.5 + 1.42
     counter(0, v, 4.49, 1.05, 1.052, walnut)
@@ -472,26 +456,6 @@ export function campusServices(
       b.face(plain, color, [base, l, tip])
       b.face(plain, color, [base, tip, r])
     }
-  } else {
-    // Miller, paneled reception desk and two brass-shaded reading lamps.
-    const v = d * 0.646
-    counter(0, v, 3.66, 1, 0.968, 0x956440, 0xd6c8af)
-    for (let j = -2; j <= 2; j++) {
-      const u = j * 0.694
-      b.box(wood, 0xb88b5e, u, 0.486, v - 0.481, 0.658, 0.634, 0.056)
-      b.box(wood, 0x7e5033, u, 0.486, v - 0.513, 0.617, 0.593, 0.029)
-      b.box(wood, 0x996746, u, 0.486, v - 0.532, 0.58, 0.553, 0.02)
-    }
-    kiosk(0.69, 0.968, v + 0.054)
-    folder(-0.66, v - 0.116, 0.968, 0.171, true)
-    if (floor === '1') pamphlets(0.027, 0.968, v - 0.183)
-    for (const q of [-1, 1]) {
-      if (floor === '1') teaLamp(q * 1.493, 0.968, v - 0.085)
-      for (const z of [2.788, 3.493, 4.198]) chair(q * (w / 2 - 1.394), z, (q * Math.PI) / 2, 0x4d3c2d)
-      counter(q * (w / 2 - 1.394), 1.944, 0.617, 0.599, 0.697, walnut)
-      teaLamp(q * (w / 2 - 1.394), 0.697, 1.944)
-    }
   }
   parent.append(b, x, 0, s * cross, turn)
-  return true
 }

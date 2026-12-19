@@ -1,11 +1,61 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 
+// Three normally switches a camera on its first draw. Set the convention
+// before culling and before cropping any doorway or reflection projection.
+export class CampusCamera extends T.PerspectiveCamera {
+  private reverse: boolean
+  constructor(reverse = false) {
+    super(52, 1, 0.035, 1050)
+    this.reverse = reverse
+    this.updateProjectionMatrix()
+  }
+  override get reversedDepth() {
+    return this.reverse
+  }
+}
+
+// Reflect the eye and its local up axis across a horizontal pool. Replace
+// the near clip plane with the water surface. The opposite corner stays on
+// the far plane, which is at zero in reverse depth and one in regular GL.
+export function poolCamera(reverse: boolean) {
+  const reflected = new CampusCamera(reverse)
+  const plane = new T.Plane()
+  const clip = new T.Vector4(),
+    corner = new T.Vector4()
+  return (view: T.PerspectiveCamera, height: number, texture: T.Matrix4) => {
+    reflected.copy(view, false)
+    reflected.position.y = 2 * height - view.position.y
+    const q = view.quaternion
+    reflected.quaternion.set(-q.x, q.y, -q.z, q.w)
+    reflected.updateMatrixWorld()
+    const projection = reflected.projectionMatrix
+    plane.setComponents(0, 1, 0, -height).applyMatrix4(reflected.matrixWorldInverse)
+    clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant)
+    corner.set(Math.sign(clip.x), Math.sign(clip.y), reverse ? 0 : 1, 1)
+    corner.applyMatrix4(view.projectionMatrixInverse)
+    clip.multiplyScalar((reverse ? -1 : 2) / clip.dot(corner))
+    const p = projection.elements
+    p[2] = clip.x
+    p[6] = clip.y
+    p[10] = clip.z + (reverse ? -1 : 1)
+    p[14] = clip.w
+    reflected.projectionMatrixInverse.copy(projection).invert()
+    texture
+      .makeScale(0.5, 0.5, 1)
+      .setPosition(0.5, 0.5, 0)
+      .multiply(projection)
+      .multiply(reflected.matrixWorldInverse)
+    return reflected
+  }
+}
+
 // Reconstruct view positions directly from the current depth. Because every
 // aperture uses the same lens and metric scale, a single pass shades all rooms.
 export function optics(renderer: T.WebGLRenderer) {
   const supported = renderer.extensions.has('EXT_color_buffer_float')
-  const depth = new T.DepthTexture(1, 1, T.UnsignedInt248Type)
+  const reverse = renderer.capabilities.reversedDepthBuffer
+  const depth = new T.DepthTexture(1, 1, reverse ? T.FloatType : T.UnsignedInt248Type)
   depth.format = T.DepthStencilFormat
   const frame = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
@@ -100,7 +150,8 @@ export function optics(renderer: T.WebGLRenderer) {
     px.set(1 / size.x, 1 / size.y)
     const f = camera.far / (camera.far - camera.near),
       m = camera.projectionMatrix.elements
-    lens.set(camera.near * f, f, 1 / m[0], 1 / m[5])
+    if (reverse) lens.set(-m[14], -m[10], 1 / m[0], 1 / m[5])
+    else lens.set(camera.near * f, f, 1 / m[0], 1 / m[5])
     renderer.setRenderTarget(frame)
   }
   function finish() {

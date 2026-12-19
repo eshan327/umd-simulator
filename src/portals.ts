@@ -1,12 +1,14 @@
 import * as T from 'three'
+import { CampusCamera } from './optics'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { floorHeight, liftEdge, stairEdge, type Level, type core } from './transit'
 import { elevation } from './world'
-import { skinAt } from './facades'
+import { shellBuilding } from './facades'
 import shells from '../study/data/shells.json'
 import type { ExteriorDoor } from './exteriorDoors'
 
 type Point = { x: number; z: number }
+export const lobbyRange = 30
 export function atDoor(d: ExteriorDoor, p: Point) {
   const x = p.x - d.x,
     z = p.z - d.z,
@@ -28,9 +30,8 @@ function shellCuts(d: ExteriorDoor) {
   if (saved) return saved
   const cuts = [0.063, 0, 0, 0]
   for (const { id, xyz } of shells) {
-    if (skinAt(id, 0)?.code !== d.code && skinAt(id, 140)?.code !== d.code) continue
     for (let i = 0; i < xyz.length; i += 3) {
-      if (skinAt(id, xyz[i + 2])?.code !== d.code) continue
+      if (shellBuilding(id, xyz[i + 2]) !== d.code) continue
       const p = atDoor(d, { x: xyz[i], z: xyz[i + 2] })
       cuts[1] = Math.min(cuts[1], p.z - 0.65)
       cuts[2] = Math.min(cuts[2], -p.x - 0.65)
@@ -40,15 +41,20 @@ function shellCuts(d: ExteriorDoor) {
   extents.set(d, cuts)
   return cuts
 }
+// Three otherwise scans every vertex and seat transform on the first
+// frustum test. Do this once in the same idle slot as the predicted floor.
+export function primeLobby(room: Level, door: ExteriorDoor) {
+  shellCuts(door)
+  room.scene.traverse((mesh) => {
+    if (!(mesh instanceof T.Mesh) || !mesh.frustumCulled) return
+    const bounds = mesh instanceof T.InstancedMesh ? mesh : mesh.geometry
+    if (!bounds.boundingSphere) bounds.computeBoundingSphere()
+  })
+}
 export function floorDatum(r: Level, d: ExteriorDoor) {
   return d.y + floorHeight(r.building, r.floor) - floorHeight(r.building, d.floor)
 }
-export function toCampus(
-  out: T.PerspectiveCamera,
-  c: T.PerspectiveCamera,
-  r: Level,
-  d: ExteriorDoor,
-) {
+export function toCampus(out: T.PerspectiveCamera, c: T.PerspectiveCamera, r: Level, d: ExteriorDoor) {
   out.copy(c)
   const pos = toGround(d, c.position.x, c.position.z - r.bridge)
   // The outdoor pass must never see the underside of the triangulated
@@ -94,18 +100,10 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     )
   }
   const mask = new T.Scene()
-  // A fine ordered transition resolves a few pixels of distant door glass
-  // into the live lobby before the player can make out the interior.
-  const coverage = { value: 1 }
+  const firstPreview = new WeakMap<Level, number>()
   const mat = new T.ShaderMaterial({
-    uniforms: { coverage },
     vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform float coverage;
-      void main(){
-        float grain=fract(52.982 * fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-        if(grain>=coverage) discard;
-        gl_FragColor=vec4(0.);
-      }`,
+    fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
     colorWrite: false,
     depthWrite: false,
     side: T.DoubleSide,
@@ -118,7 +116,13 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
   // Only reset depth under the stencil. Clearing the whole image here
   // would lose the contact shading for every object outside a doorway.
   const resetDepth = new T.ShaderMaterial({
-    vertexShader: 'void main(){gl_Position=vec4(position.xy,1.,1.);}',
+    vertexShader: `void main(){
+      #ifdef USE_REVERSED_DEPTH_BUFFER
+        gl_Position=vec4(position.xy,0.,1.);
+      #else
+        gl_Position=vec4(position.xy,1.,1.);
+      #endif
+    }`,
     fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
     depthFunc: T.AlwaysDepth,
     colorWrite: false,
@@ -128,7 +132,7 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     stencilWriteMask: 0,
   })
   const reset = new FullScreenQuad(resetDepth)
-  const camera = new T.PerspectiveCamera()
+  const camera = new CampusCamera(renderer.capabilities.reversedDepthBuffer)
   const test = new T.Frustum()
   const sphere = new T.Sphere()
   const matrix = new T.Matrix4()
@@ -143,7 +147,11 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     id: number,
   ) {
     aperture.position.set(x, y + h * 0.5, z)
-    test.setFromProjectionMatrix(matrix.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse))
+    test.setFromProjectionMatrix(
+      matrix.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse),
+      c.coordinateSystem,
+      c.reversedDepth,
+    )
     sphere.center.copy(aperture.position)
     sphere.radius = 0.5 * Math.hypot(w, h)
     if (!test.intersectsSphere(sphere)) return false
@@ -185,12 +193,27 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
   }
   const stairClip = [new T.Plane(new T.Vector3(1, 0, 0), 0)]
   const point = new T.Vector3(),
-    size = new T.Vector2()
-  // A sight line can cross the entrance, the whole lobby and the rear
-  // glazing. Fill the small masked region behind that glazing with the
-  // actual street before painting the lobby over it. The clipped doorway
-  // backing would otherwise be visible through every far window.
-  function beyondLobby(outside: T.Scene, c: T.PerspectiveCamera, d: ExteriorDoor) {
+    size = new T.Vector2(),
+    viewport = new T.Vector4()
+  // Restrict both the lobby and the street behind its rear windows to the
+  // opening. A scissor alone still submits the full campus to the GPU.
+  // Blend the actual reflected glass back over the live lobby at distance.
+  // Reusing a small crop avoids an ordered dither crawling across door panes.
+  const glass = new T.FramebufferTexture(256, 256)
+  const origin = new T.Vector2()
+  const glazing = new T.MeshBasicMaterial({
+    map: glass,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: T.EqualStencilFunc,
+    stencilWriteMask: 0,
+  })
+  const overlay = new FullScreenQuad(glazing)
+  function lobbyLens(c: T.PerspectiveCamera, opacity: number) {
     renderer.getDrawingBufferSize(size)
     let minX = 1,
       minY = 1,
@@ -214,13 +237,32 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     const y = Math.max(0, Math.floor((minY + 1) * 0.5 * size.y) - 1)
     const w = Math.min(size.x, Math.ceil((maxX + 1) * 0.5 * size.x) + 1) - x
     const h = Math.min(size.y, Math.ceil((maxY + 1) * 0.5 * size.y) + 1) - y
-    if (w <= 0 || h <= 0) return
-    renderer.setScissor(x, y, w, h)
-    renderer.setScissorTest(true)
-    expose(d, -0.19)
-    layer(outside, c, 1)
-    clips[0].constant = 10000
-    renderer.setScissorTest(false)
+    if (w <= 0 || h <= 0) return false
+    if (opacity > 0) {
+      const type = renderer.getRenderTarget()?.texture.type ?? T.UnsignedByteType
+      if (w > glass.image.width || h > glass.image.height || glass.type !== type) {
+        glass.dispose()
+        glass.image.width = Math.max(glass.image.width, T.MathUtils.ceilPowerOfTwo(w))
+        glass.image.height = Math.max(glass.image.height, T.MathUtils.ceilPowerOfTwo(h))
+        glass.type = type
+        glass.needsUpdate = true
+      }
+      renderer.copyFramebufferToTexture(glass, origin.set(x, y))
+      glass.repeat.set(w / glass.image.width, h / glass.image.height)
+      glazing.opacity = opacity
+    }
+    // The inverse viewport transform only remaps clip x and y. Even at
+    // non-integer render scales, the depth, rays and stencil stay aligned.
+    camera.copy(c)
+    matrix
+      .makeScale(size.x / w, size.y / h, 1)
+      .setPosition((size.x - 2 * x - w) / w, (size.y - 2 * y - h) / h, 0)
+    camera.projectionMatrix.premultiply(matrix)
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    const scale = renderer.getRenderTarget() ? 1 : renderer.getPixelRatio()
+    renderer.getViewport(viewport)
+    renderer.setViewport(x / scale, y / scale, w / scale, h / scale)
+    return true
   }
   const none: T.Plane[] = []
   // Reuse the wall, floor and ceiling buffers for an inexpensive depth
@@ -233,11 +275,7 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     if (!walls) {
       walls = new T.Scene()
       for (const m of r.scene.children) {
-        if (
-          !(m instanceof T.Mesh) ||
-          m instanceof T.InstancedMesh ||
-          !m.material?.userData?.solidShell
-        )
+        if (!(m instanceof T.Mesh) || m instanceof T.InstancedMesh || !m.material?.userData?.solidShell)
           continue
         walls.add(new T.Mesh(m.geometry, opaque))
       }
@@ -247,6 +285,31 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     renderer.shadowMap.needsUpdate = false
     renderer.render(walls, c)
     renderer.shadowMap.needsUpdate = shadow
+  }
+  // Start shader work as soon as a connecting level is available, even
+  // behind the player. The first turn should not have to link the lobby.
+  const prepared = new WeakMap<Level, T.Mesh[]>()
+  const hidden = new T.MeshBasicMaterial({ visible: false })
+  function prepare(level: Level, eye: T.PerspectiveCamera) {
+    let queue = prepared.get(level)
+    if (!queue) {
+      void renderer.compileAsync(level.scene, eye)
+      // Static architecture is batched by finish. Leave moving groups and
+      // student instances to their own passes. Warm one batch per frame.
+      queue = level.scene.children.filter(
+        (m): m is T.Mesh => m instanceof T.Mesh && !(m instanceof T.InstancedMesh),
+      )
+      prepared.set(level, queue)
+    }
+    const batch = queue.pop()
+    if (!batch) return
+    if (batch.material instanceof T.MeshStandardMaterial && batch.material.map)
+      renderer.initTexture(batch.material.map)
+    // Three uploads projected attributes before testing material visibility.
+    // No draw or extra vertex copy, and the floor still owns its buffers.
+    const upload = new T.Mesh(batch.geometry, hidden)
+    upload.frustumCulled = false
+    return upload
   }
   const Y = new T.Vector3(0, 1, 0),
     q = new T.Quaternion()
@@ -264,16 +327,25 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     landing: Level | null,
     time: number,
   ) {
-    coverage.value = 1
     if (!r) {
       clips[0].constant = 10000
+      const upload = preview && prepare(preview, c)
+      if (upload) outside.add(upload)
       renderer.render(outside, c)
+      upload?.removeFromParent()
       if (!d || !preview) return
       const distance = Math.hypot(d.x - c.position.x, d.z - c.position.z)
-      coverage.value = 1 - T.MathUtils.smoothstep(distance, 17, 27)
-      if (coverage.value <= 0) return
+      let coverage = 1 - T.MathUtils.smoothstep(distance, 21, lobbyRange)
+      if (coverage <= 0) return
       const loc = atDoor(d, c.position)
       if (loc.z < -0.04) return
+      // A late floor can arrive after a turn. Blend it in once behind
+      // distant glass, never across a person walking through the doors.
+      const start = firstPreview.get(preview)
+      if (start === undefined) firstPreview.set(preview, time)
+      const age = time - (start ?? time)
+      if (age >= 0 && age < 0.22 && distance > 6)
+        coverage *= 1 - T.MathUtils.smoothstep(distance, 6, 12) * (1 - T.MathUtils.smoothstep(age, 0, 0.22))
       renderer.autoClear = false
       if (
         opening(
@@ -285,14 +357,21 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
           2 * d.halfWidth,
           d.height,
           1,
-        )
+        ) &&
+        lobbyLens(c, 1 - coverage)
       ) {
-        beyondLobby(outside, c, d)
-        camera.copy(c)
-        camera.position.set(loc.x, c.position.y - d.y, preview.bridge + loc.z)
-        camera.quaternion.premultiply(q.setFromAxisAngle(Y, -d.yaw))
-        preview.update(time, camera)
-        layer(preview.scene, camera, 1)
+        try {
+          expose(d, -0.19)
+          layer(outside, camera, 1)
+          clips[0].constant = 10000
+          camera.position.set(loc.x, c.position.y - d.y, preview.bridge + loc.z)
+          camera.quaternion.premultiply(q.setFromAxisAngle(Y, -d.yaw))
+          preview.update(time, camera)
+          layer(preview.scene, camera, 1)
+          if (coverage < 1) overlay.render(renderer)
+        } finally {
+          renderer.setViewport(viewport)
+        }
       }
       renderer.autoClear = true
       return
@@ -308,6 +387,9 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     // Remove the entire entry assembly on a different floor. Otherwise
     // a ground-floor pair of doors can hang in front of a lower window.
     expose(d, r.floor === d.floor ? 0.063 : -8.5)
+    const adjacent = linked ?? landing
+    const upload = adjacent && prepare(adjacent, c)
+    if (upload) outside.add(upload)
     if (!inCar && !inStairs) {
       blockWalls(r, c)
       renderer.autoClear = false
@@ -316,6 +398,7 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
       renderer.render(outside, worldCamera)
       outside.background = oldBackground
     } else renderer.render(outside, worldCamera)
+    upload?.removeFromParent()
     renderer.autoClear = false
     shaft.openFloor(landing?.floor)
     if (inStairs) {

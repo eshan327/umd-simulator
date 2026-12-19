@@ -29,7 +29,7 @@ export function inside(x: number, z: number, margin = 0) {
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 const walks = levels.map((y) => y + freeboard - 0.44)
 export const tread = 0.316
-export const flightHalf = tread * 2.5
+const flightHalf = tread * 2.5
 /** Five gently drained aprons with level treads straddling each cascade. */
 export function pavement(u: number) {
   if (u < edges[1] - flightHalf) return 5.103 + (walks[0] - 5.103) * smooth((u - 1.9) / 11.3)

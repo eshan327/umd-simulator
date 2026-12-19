@@ -25,6 +25,12 @@ test('meters, grade, orientation and arrival names', () => {
   )
   assert.ok(Number.isFinite(elevation(310, 120)))
 })
+test('plaza names stay on the Mall, away from the side walks and lawns', () => {
+  assert.equal(areaName(-151, 113), 'South walk')
+  assert.equal(areaName(-198, -68), 'North walk')
+  assert.equal(areaName(-22, -2), 'Sundial plaza')
+  assert.equal(areaName(-22, 32), 'West lawn')
+})
 test('heading, diagonal normalization and walking speed', () => {
   for (const sprint of [false, true])
     for (const side of [0, 1]) {

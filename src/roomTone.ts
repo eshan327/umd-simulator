@@ -1,4 +1,4 @@
-import type { Interior } from './interiors'
+import type { AudioRoom, Response } from './audioZones'
 import { weather } from './conditions'
 import { seeded } from './world'
 
@@ -71,34 +71,25 @@ function texture(
   return buffer
 }
 
-// Indoor levels in the district add building and floor metadata to Interior.
-// Keep a fallback for stand-alone floor previews and the offline audio rig.
-type Level = Interior & { building?: { code: string }; floor?: string }
-function profile(room: Level, zone: string) {
+function profile(room: AudioRoom, zone: string, response: Response) {
   const code = room.building?.code ?? ''
   const id = code + (room.floor ?? '') + zone
   let hash = 527
   for (let i = 0; i < id.length; i++) hash = (Math.imul(31, hash) + id.charCodeAt(i)) >>> 0
   const variation = (hash % 101) / 100 - 0.5
-  const elevator = /lift|elevator/i.test(zone)
-  const landing =
-    /stair|landing|corridor|lobby|cross hall|concourse|atrium|wing|connector|gallery/i.test(zone)
-  const lecture = /lecture|auditorium|theat[er]|^B?\d{4}\b/i.test(zone)
-  const study =
-    /quiet|reading|study|silent|stack|carrel|periodical|book|folio|archive|office/i.test(zone) ||
-    (code === 'MCK' && !/café|commons|service/i.test(zone))
   // A broad low band stays centered. Diffuse stereo air widens high rooms.
   // The elevator favors its compact fan over sound from the corridor.
   const height = unit(((room.ceiling ?? 3.5) - 2.9) / 1.6)
-  const [db, air, motion, ductRate, airRate] = elevator
-    ? [-50, 0.33, 0.09, 1.34, 0.81]
-    : landing
-      ? [-50.9, 1.31, 0.39, 0.88, 1.09]
-      : lecture
-        ? [-51.2, 0.68, 0.73, 0.78, 0.89]
-        : study
-          ? [-52.4, 0.49, 0.22, 1.04, 0.77]
-          : [-51.5, 0.84, 0.42, 1, 1]
+  const [db, air, motion, ductRate, airRate] =
+    response === 'lift'
+      ? [-50, 0.33, 0.09, 1.34, 0.81]
+      : response === 'corridor'
+        ? [-50.9, 1.31, 0.39, 0.88, 1.09]
+        : response === 'lecture'
+          ? [-51.2, 0.68, 0.73, 0.78, 0.89]
+          : response === 'study'
+            ? [-52.4, 0.49, 0.22, 1.04, 0.77]
+            : [-51.5, 0.84, 0.42, 1, 1]
   return {
     db,
     air: air * (0.92 + 0.24 * height),
@@ -131,15 +122,15 @@ export function roomTone(ctx: BaseAudioContext, output: AudioNode, samples: Audi
     return { source, volume: gain.gain }
   }
   let layers: ReturnType<typeof start>[] = []
-  let previous: Interior | null = null,
+  let previous: AudioRoom | null = null,
     previousZone = ''
   let tone: ReturnType<typeof profile>
   let lastDoor = -1,
     lastLoad = -1,
     lastTime = -1
-  return (room: Interior | null, zone: string, people: number, exposure: number) => {
+  return (room: AudioRoom | null, zone: string, people: number, exposure: number, response: Response) => {
     const now = ctx.currentTime
-    if (!room || /covered portico|outdoors|terrace/i.test(zone)) {
+    if (!room || response === 'outside') {
       if (previous) {
         for (const layer of layers) {
           layer.volume.setTargetAtTime(0, now, 0.087)
@@ -155,21 +146,14 @@ export function roomTone(ctx: BaseAudioContext, output: AudioNode, samples: Audi
     const load = Math.sqrt(unit(people / 32)),
       door = unit(exposure)
     const changed = previous !== room || zone !== previousZone
-    if (
-      !changed &&
-      Math.abs(door - lastDoor) < 0.007 &&
-      load === lastLoad &&
-      Math.abs(day - lastTime) < 0.01
-    )
+    if (!changed && Math.abs(door - lastDoor) < 0.007 && load === lastLoad && Math.abs(day - lastTime) < 0.01)
       return
     if (changed) {
-      tone = profile(room, zone)
+      tone = profile(room, zone, response)
       previous = room
       previousZone = zone
       if (!layers.length) layers = samples.map(start)
-      layers.forEach((layer, k) =>
-        layer.source.playbackRate.setTargetAtTime(tone.rates[k], now, 0.39),
-      )
+      layers.forEach((layer, k) => layer.source.playbackRate.setTargetAtTime(tone.rates[k], now, 0.39))
     }
     lastDoor = door
     lastLoad = load

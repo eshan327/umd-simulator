@@ -11,13 +11,14 @@ export function journeys() {
   let currentDate = ''
   let frozen = false
   function advance(date: string, seconds: number) {
-    if (frozen) return
+    if (frozen) return now
     if (currentDate !== date) {
       currentDate = date
       midnight = Date.parse(date + 'T00:00Z') / 1000
     }
     now = midnight + seconds
     for (const [id, d] of delays) if (now >= d.recover + d.behind) delays.delete(id)
+    return now
   }
   function lag(d: Delay) {
     return Math.max(0, d.behind - Math.max(0, d.resume - now) - Math.max(0, now - d.recover))

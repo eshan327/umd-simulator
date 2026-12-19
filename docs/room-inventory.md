@@ -48,9 +48,18 @@ Student-facing office selections use the public sources linked above. Lab, meeti
 
 ## Rechecking
 
-The checked-in [area list](../src/visitAreas.ts), teaching data and huddle data suffice to build, test and play. With the original four-column local extract in `test-results/mall-room-inventory.txt`, `node scripts/reconcile.mjs --check` verifies row counts, reconciles the choices and writes `test-results/reconciliation.tsv`. Both files stay local. After the survey, use `--verify-views` with `--check` to confirm that all 748 IDs have camera links on their own floors in `test-results/visit-captures/links.json`. Without that private input, use `npm test` and `npm run test:geometry` to check the published data, measured areas, floor markers, seat approaches and walkability.
+A fresh checkout includes the [public area list](../src/visitAreas.ts), [aggregate counts by building](../scripts/mall-baseline.mjs) and [reference camera positions](../scripts/survey-views.mjs). `npm test` checks room identities, net areas and camera coverage. `npm run test:geometry` also checks routes, seat approaches and whether any indoor camera lands in a wall or furniture. These checks establish consistency within the reconstruction. They cannot confirm that a real corridor follows the same route.
 
-For a full photographic run, use `SUITES=1 ALL_ROOMS=1 BOUNDS=1 OUT=test-results/survey node tests/survey.mjs`. Set `RESUME=1` to resume an interrupted survey of the same build. Run `node scripts/photo-index.mjs test-results/survey` to generate the searchable contact sheet.
+With the [production preview](../README.md#verification) on port 4181, a full capture and searchable local contact sheet take two commands.
+
+```sh
+SUITES=1 ALL_ROOMS=1 BOUNDS=1 OUT=test-results/survey node tests/survey.mjs
+node scripts/photo-index.mjs test-results/survey
+```
+
+`RESUME=1` reuses photographs when the production entry file, viewport, camera link and image file still match. A development server has no versioned entry, so its photographs are retaken. When reviewing changes side by side, keep each run in a separate output directory.
+
+The private check also needs the original four-column Facilities extract at `test-results/mall-room-inventory.txt`. `node scripts/reconcile.mjs --check` compares the generated public data with the repository and writes `test-results/reconciliation.tsv`. After the full capture, `SURVEY=test-results/survey node scripts/reconcile.mjs --check --verify-views` also matches each modeled ID to its floor, exact camera link and image. Keep the extract, drawings and row-level review local.
 
 ## Outdoors
 

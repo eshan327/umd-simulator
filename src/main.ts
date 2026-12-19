@@ -1,5 +1,5 @@
-import { optics } from './optics'
-import { splitDistrict } from './tiles'
+import { CampusCamera, optics } from './optics'
+import { streamDistrict } from './tiles'
 import { portals, toCampus } from './portals'
 import { district } from './district'
 import { conversation } from './conversation'
@@ -26,6 +26,7 @@ function start() {
     canvas,
     stencil: true,
     antialias: true,
+    reversedDepthBuffer: true,
     powerPreference: 'high-performance',
   })
   const finish = optics(renderer)
@@ -36,15 +37,18 @@ function start() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
-  const worldCamera = new T.PerspectiveCamera()
+  const reverse = renderer.capabilities.reversedDepthBuffer
+  const worldCamera = new CampusCamera(reverse)
   const scene = new T.Scene()
   scene.background = new T.Color(0xc7dce6)
-  scene.fog = new T.FogExp2(0xcddde5, 0.00195)
-  const camera = new T.PerspectiveCamera(52, 1, 0.035, 1050)
+  scene.fog = new T.FogExp2(0xcddde5, 0.00053)
+  const camera = new CampusCamera(reverse)
   const sun = new T.DirectionalLight(0xffedcb, 2.78)
   const hemi = new T.HemisphereLight(0xddecff, 0xf0c9a7, 1.36)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.mapSize.set(2560, 2560)
+  const right = new T.Vector3(),
+    up = new T.Vector3()
   sun.shadow.bias = -0.00024
   sun.shadow.normalBias = 0.029
   sun.shadow.radius = 1.65
@@ -59,14 +63,14 @@ function start() {
   const startOfCampus = scene.children.length
   const arch = createArchitecture(scene, elevation)
   const viewshed = portals(renderer, scene.children.slice(startOfCampus))
-  splitDistrict(scene.children.slice())
+  const stream = streamDistrict(scene.children.slice())
   const ground = (x: number, z: number) => arch.surface(x, z) ?? elevation(x, z)
   const trees = grove(scene, land, arch.blocked)
   const { lamps } = trees
   const details = fixtures(scene, land)
   land.illuminate(lamps)
   const updateEnvironment = environment(scene, sun, hemi, renderer, lamps)
-  const pool = createFountain(scene, ground)
+  const pool = createFountain(scene, ground, reverse)
   const reserved = pool.seats.find((s) => s.z < -5 && Math.abs(s.x - 52.48) < 0.5)
   const seats = [...pool.seats.filter((s) => s !== reserved), ...details.seats, ...arch.chairs]
   const students = createStudents(scene, ground, reserved, renderer)
@@ -612,14 +616,15 @@ function start() {
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     const seconds = bench ? bench.time(now) : clock
     const room = campus.room
-    // A longer near plane buys distant depth precision in the 24-bit
-    // buffer. Interpolate back to centimetres before crossing a stencil.
+    // Older GPUs need a longer near plane outdoors to preserve depth
+    // precision. At a threshold both sides need the same close focus.
     const entryDistance = campus.nearest().d
-    const near = room
-      ? 0.035
-      : 0.035 +
-        0.085 * T.MathUtils.smoothstep(entryDistance, 0.6, 3) +
-        (views.photo ? 0.23 * T.MathUtils.smoothstep(value('altitude'), 8, 50) : 0)
+    const near =
+      room || reverse
+        ? 0.035
+        : 0.035 +
+          0.085 * T.MathUtils.smoothstep(entryDistance, 0.6, 3) +
+          (views.photo ? 0.23 * T.MathUtils.smoothstep(value('altitude'), 8, 50) : 0)
     if (near !== camera.near) {
       camera.near = near
       camera.updateProjectionMatrix()
@@ -639,16 +644,28 @@ function start() {
     )
     students.update(seconds, camera, auto.auto ? auto.level : 2)
     sounds.elevator(campus.ride?.phase)
-    sounds.update(x, eye, z, yaw, clock, students.nearby(), room, entryDistance, room ? campus.portal : null)
+    sounds.update(
+      x,
+      eye,
+      z,
+      yaw,
+      clock,
+      students.nearby(),
+      room,
+      entryDistance,
+      room ? campus.portal : null,
+      outdoor.position.y,
+    )
     if (room) {
       room.update(seconds, camera)
       const closed = !isOpen(room.building, climate.date, climate.hour)
       if (closed && !closedNotice) notify(room.building.name + ' has closed. Please use the main exit.')
       closedNotice = closed
     }
-    land.update(seconds, outdoor, auto.auto ? auto.level : 2)
+    stream(outdoor.position, clock)
+    land.update(seconds, outdoor)
     arch.update(seconds)
-    trees.update(seconds, outdoor, auto.auto ? auto.level : 2)
+    trees.update(seconds, outdoor)
     pool.update(seconds, outdoor, room ? 0 : water)
     if (
       dirtyShadows ||
@@ -670,13 +687,21 @@ function start() {
         })
         sun.shadow.camera.updateProjectionMatrix()
       }
-      const cx = Math.round((outdoor.position.x * (1 - lift) + 10 * lift) / 4) * 4,
-        cz = Math.round((outdoor.position.z * (1 - lift)) / 4) * 4
-      sun.target.position.set(cx, 6, cz)
+      const focus = sun.target.position
+      focus.set(T.MathUtils.lerp(outdoor.position.x, 10, lift), 6, outdoor.position.z * (1 - lift))
       sun.position.copy(weather.sun)
       if (weather.sun.y < 0) sun.position.set(-0.9, 0.35, 0.32)
       sun.position.y = Math.max(0.15, sun.position.y)
-      sun.position.setLength(range).add(sun.target.position)
+      // Align the shadow grid to the sun's own texels. Rounding campus
+      // coordinates to four metres made every shadow jump on the same step.
+      right.crossVectors(sun.up, sun.position).normalize()
+      up.crossVectors(sun.position, right).normalize()
+      const texel = (2 * radius) / sun.shadow.mapSize.x
+      for (const axis of [right, up]) {
+        const offset = focus.dot(axis)
+        focus.addScaledVector(axis, Math.round(offset / texel) * texel - offset)
+      }
+      sun.position.setLength(range).add(focus)
       renderer.shadowMap.needsUpdate = true
       dirtyShadows = false
       lastShadow = clock

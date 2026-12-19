@@ -3,7 +3,6 @@ import { Masonry, pattern } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
 type Finish = ReturnType<typeof interiorMaterials>
 const black = 0x282b2b,
-  aluminum = 0xa3a4a0,
   milk = 0xedeee9
 
 /** Carpet appears as angular modular sections in the Provost's 6Round photograph.

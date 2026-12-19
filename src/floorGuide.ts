@@ -3,106 +3,7 @@ import type { Walker } from './world'
 import { todaysMeetings } from './studentCourses'
 import { climate } from './environment'
 import type { CampusBuilding } from './campus'
-import { program } from './interiorProgram'
-import { huddleRooms } from './huddle'
-
-// Index the small, immutable floor programs. Searching across the district
-// never has to build a 3D floor or evict the one the player is standing on.
-export type RoomChoice = {
-  floor: string
-  marker: string
-  label: string
-  number: string
-  terms: string
-  note: string
-}
-const catalog = new Map<string, RoomChoice[]>()
-const order = new Intl.Collator('en', { numeric: true })
-export function words(value: string) {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f.’']/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-}
-const aliases: Record<string, string> = {
-  'HJP 1126': 'ISSS',
-  'TYD 3104': 'GVPT',
-  'TYD 3140': 'GVPT',
-  'MIT 1113': 'registrar',
-  'MCK 1135': 'coffee',
-  'MCK 1103': 'adaptive',
-  'MCK 1100A': 'recording',
-}
-export function floorRooms(b: CampusBuilding, floor: string) {
-  const id = b.code + '-' + floor
-  const known = catalog.get(id)
-  if (known) return known
-  const plan = program(b, floor)
-  const choices: RoomChoice[] = []
-  function add(marker: string, label = marker, note = '', extra = '') {
-    const number = /^[A-Z]?\d{4}[A-Z]?\b/.exec(label)?.[0] ?? ''
-    const terms = words([label, extra, aliases[b.code + ' ' + number]].join(' '))
-    choices.push({ floor, marker, label, number, terms, note })
-  }
-  for (const r of plan.rooms) {
-    if (r.title === 'Huddle rooms') {
-      for (const h of huddleRooms) add(h.number, h.number + ' · Huddle room', h.places + ' seats')
-    } else if (r.style === 'auditorium') {
-      const hall = r.title === plan.halls?.east?.number ? plan.halls.east : plan.halls?.west
-      if (hall)
-        add(r.title, hall.number + ' · Lecture hall', hall.capacity + ' seats', 'auditorium classroom')
-    } else if (r.teaching) add(r.title, r.title + ' · Classroom', r.teaching.capacity + ' seats')
-    else {
-      const lib = plan.plan.suites.find((s) => s.title === r.title)?.lib
-      add(r.title, r.title, lib?.access, lib?.kind)
-    }
-  }
-  const hub = plan.halls?.hub
-  if (hub)
-    add(hub.number + ' · Lecture hall', undefined, hub.capacity + ' seats', 'auditorium classroom')
-  if (b.code === 'MCK') {
-    if (floor === '1') {
-      add('Library Services Desk')
-      add('Open study')
-    } else if (floor === '2') add('Covered portico')
-    else if (floor !== '4') add('Quiet study')
-  }
-  // The floor theme is a lobby marker. Never let it stand in for the actual
-  // numbered room (e.g. the second "0130" at the Tydings landing).
-  if (
-    !hub &&
-    !plan.loft &&
-    id !== 'TYD-G' &&
-    !choices.some((r) => r.label.endsWith(' · ' + plan.name))
-  ) {
-    add(plan.name, id === 'MCK-1' || /landing$/i.test(plan.name) ? plan.name : plan.name + ' · Landing')
-  }
-  choices.sort((a, b) => order.compare(a.label, b.label))
-  catalog.set(id, choices)
-  return choices
-}
-
-/** A full number picks the room itself before any lettered subdivisions. */
-export function roomMatches(b: CampusBuilding, query: string, floor?: string) {
-  const code = b.code.toLowerCase()
-  const name = words(b.name).split(' ')
-  const terms = words(query)
-    .replace(new RegExp('^' + code + '(?=b?\\d)'), code + ' ')
-    .split(' ')
-  const tokens = terms
-    .filter((t) => t && t !== code && t !== b.id && (!name.includes(t) || (floor && terms.length === 1)))
-    .map((t) => t.replace(/^(room|carrel|classroom|restroom|lab|booth|lounge)s$/, '$1'))
-    .map((t) => (['toilet', 'bathroom', 'wc'].includes(t) ? 'restroom' : t))
-  if (!tokens.length || (!floor && tokens.join('').length < 2)) return []
-  const entries = floor ? floorRooms(b, floor) : b.floors.flatMap((f) => floorRooms(b, f))
-  const results = entries.filter((r) => tokens.every((t) => (' ' + r.terms).includes(' ' + t)))
-  const number = tokens.find((t) => /^[a-z]?\d{4}[a-z]?$/.test(t))
-  if (number && results.some((r) => r.number.toLowerCase() === number))
-    return results.filter((r) => r.number.toLowerCase() === number)
-  return results
-}
+import { entryFor, floorRooms, roomMatches, words, type RoomChoice } from './roomCatalog'
 
 // Survey the walkable scene itself so chairs, counters and the gallery railing
 // appear on the schematic without shipping a source plan or a second layout.
@@ -163,7 +64,7 @@ export function guide(
     ctx.fillStyle = 'white'
     ctx.fillText(str, left + width * 0.5, top + 16, width - 10)
   }
-  const entrance = floor === b.entryFloor || floor === 'Loft' || (b.code === 'ESJ' && floor === 'G')
+  const entrance = floor === entryFor(b, floor)
   for (const t of room.transitions) {
     if (t.kind === 'exit') {
       if (entrance) text(0, room.bridge + 1.98, 'Mall', 110, '#305344')
@@ -174,8 +75,11 @@ export function guide(
   }
   if (link) text(0, -room.depth / 2 + 1, link, 115, '#2e6459')
   const choices = floorRooms(b, floor)
-  const markers = new Map(choices.map((c) => [c, room.markers.find((m) => m.label === c.marker)]))
-  for (const [c, m] of markers) {
+  // Lobby names may repeat the room title. The room marker comes first.
+  const markers = new Map<string, Interior['markers'][number]>()
+  for (const m of room.markers) if (!markers.has(m.label)) markers.set(m.label, m)
+  for (const c of choices) {
+    const m = markers.get(c.marker)
     if (!m || m.d * scale < 31) continue
     const w = m.w * scale - 4
     const caption = c.number && ctx.measureText(c.label).width + 18 > w ? c.number : c.label
@@ -202,7 +106,7 @@ export function guide(
   // the position arrow have to be redrawn. A leader locates very small rooms.
   function paint() {
     const c = matches[Number(list.value)]
-    const m = markers.get(c)
+    const m = c && markers.get(c.marker)
     pen.drawImage(base, 0, 0)
     note.textContent = c
       ? [matches.length > 1 ? matches.indexOf(c) + 1 + ' of ' + matches.length : '', c.label, c.note]
@@ -281,11 +185,10 @@ export function guide(
   search.oninput = () => filter()
   search.onkeydown = (e) => {
     if (e.isComposing) return
-    if (e.key === 'Escape' && (list.value !== '-1' || search.value)) {
+    if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
-      search.value = ''
-      filter()
+      search.closest('dialog')?.close()
       return
     }
     if (!matches.length) return

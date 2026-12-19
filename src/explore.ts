@@ -4,7 +4,7 @@ import type { District } from './district'
 import { asset } from './assets'
 import type { createStudents } from './students'
 import { climate as live } from './environment'
-import { clamp, arrivals, type Walker } from './world'
+import { clamp, campusBounds, arrivals, type Walker } from './world'
 import { el, input, notify, value, menu } from './menu'
 
 export function explore(
@@ -16,6 +16,7 @@ export function explore(
   campus: District,
   students: Pick<ReturnType<typeof createStudents>, 'timeJump' | 'setPreview'>,
 ) {
+  const { west, east, north, south } = campusBounds
   let climate = live
   const dayFormat = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -410,9 +411,10 @@ export function explore(
           !Number.isFinite(Date.parse(values[10])) ||
           addDay(values[10], 0) !== values[10])) ||
       ![x, z, yaw, pitch, h, fov, hour].every(Number.isFinite) ||
-      Math.abs(x) > 310 ||
-      z < -190 ||
-      z > 170 ||
+      x < west ||
+      x > east ||
+      z < north ||
+      z > south ||
       !['summer', 'spring', 'autumn', 'winter'].includes(values[7]) ||
       !['clear', 'rain', 'mist', 'snow'].includes(values[8])
     ) {
@@ -444,7 +446,7 @@ export function explore(
       return
     }
     Object.assign(player, {
-      x: clamp(x, -310, 310),
+      x,
       z,
       yaw: yaw % (2 * Math.PI),
       pitch: clamp(pitch, -1.46, 1.46),
@@ -465,8 +467,8 @@ export function explore(
     if (campus.room) {
       player.step(f, s, true, Math.min(dt, 0.045))
     } else {
-      player.x = clamp(player.x + speed * (s * b - f * a), -310, 310)
-      player.z = clamp(player.z + speed * (-f * b - s * a), -190, 170)
+      player.x = clamp(player.x + speed * (s * b - f * a), west, east)
+      player.z = clamp(player.z + speed * (-f * b - s * a), north, south)
     }
     const lift = pressed('Space') - pressed('KeyQ')
     if (lift) {

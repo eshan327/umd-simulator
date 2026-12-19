@@ -1,24 +1,14 @@
-import { guide, roomMatches, words, type RoomChoice } from './floorGuide'
+import { guide } from './floorGuide'
+import { connectorCode, districtRooms, entryFor, words, type RoomChoice } from './roomCatalog'
 import { createInterior } from './interiors'
 import { program } from './interiorProgram'
 import { climate } from './environment'
 import { type CampusBuilding, buildings, isOpen, openingLabel } from './campus'
 import { el, menu, notify, mapView } from './menu'
 import { type Walker, clamp } from './world'
-import { atDoor, toGround } from './portals'
-import {
-  between,
-  core,
-  floorHeight,
-  landing,
-  levels,
-  liftEdge,
-  progressAt,
-  rideEase,
-  stairEdge,
-  type Ride,
-  type Level,
-} from './transit'
+import { atDoor, toGround, lobbyRange, primeLobby } from './portals'
+import { between, floorHeight, floorLayout, landing, progressAt } from './floorLevels'
+import { core, liftEdge, rideEase, stairEdge, type Ride, type Level } from './transit'
 import type { ExteriorDoor } from './exteriorDoors'
 import { entryHardware } from './wayfinding'
 type Point = { x: number; z: number }
@@ -33,6 +23,7 @@ export function district(
 ) {
   const outsideBlocked = player.blocked,
     outsideSeats = player.seats
+  const key = (b: CampusBuilding, f: string) => b.code + '-' + f
   const doors = thresholds.map((t) => {
     const building = buildings.find((b) => b.code === t.code)!
     const label =
@@ -43,9 +34,14 @@ export function district(
           : building.name
     return Object.assign(t, { building, label, hold: 0 })
   })
-  const main = (code: string) => doors.find((d) => d.code === code && d.floor === d.building.entryFloor)!
+  const entrances = new Map(doors.map((d) => [key(d.building, d.floor), d]))
+  const main = new Map(doors.filter((d) => d.floor === d.building.entryFloor).map((d) => [d.code, d]))
+  const entrance = (building: CampusBuilding, floor: string) => {
+    const entry = entryFor(building, floor)
+    return entry ? entrances.get(key(building, entry)) : undefined
+  }
   const ordered = [
-    ...buildings.map((b) => main(b.code)),
+    ...buildings.map((b) => main.get(b.code)!),
     ...doors.filter((d) => d.floor !== d.building.entryFloor),
   ]
   let current: Level | null = null,
@@ -59,8 +55,28 @@ export function district(
   let onCore: 'lift' | 'stairs' | null = null,
     flightDir = 0,
     climb = 0
-  const cache = new Map<string, { room: Level; shaft: ReturnType<typeof core>; dispose: () => void }>()
-  const key = (b: CampusBuilding, f: string) => b.code + '-' + f
+  // Keep one working set for maps, doorway views and the occupied floor.
+  // A floor only needs its own shaft when the player actually enters it.
+  type Loaded = { room: Level; entry: Door; readonly shaft: ReturnType<typeof core>; dispose(): void }
+  const cache = new Map<string, Loaded>()
+  const get = (r: Level) => cache.get(key(r.building, r.floor))!
+  function throughView() {
+    if (!current)
+      return portal && distance(player, portal) < lobbyRange
+        ? cache.get(key(portal.building, portal.floor))?.room
+        : undefined
+    if (onCore === 'stairs') {
+      const next = between(current, flightDir)
+      return next && cache.get(key(current.building, next.floor))?.room
+    }
+    if (onCore === 'lift') return riding && cache.get(key(current.building, riding.to))?.room
+    const d = connector()
+    return d && cache.get(key(d.building, d.floor))?.room
+  }
+  function release(item: Loaded) {
+    cache.delete(key(item.room.building, item.room.floor))
+    item.dispose()
+  }
   function make(b: CampusBuilding, f: string) {
     const id = key(b, f),
       existing = cache.get(id)
@@ -69,30 +85,78 @@ export function district(
       cache.set(id, existing)
       return existing.room
     }
+    // Evict before allocating another floor, but never dispose a scene in
+    // the active view, even if the floor directory previews unrelated rooms.
+    if (cache.size >= 3) {
+      const pinned = throughView()
+      for (const item of cache.values()) {
+        if (item.room === current || item.room === pinned) continue
+        release(item)
+        break
+      }
+    }
     const room = Object.assign(createInterior(b, f), { building: b, floor: f })
-    const shaft = core(room)
-    const remove = entryHardware(
-      room,
-      doors.find((d) => d.code === b.code && d.floor === f) ?? main(b.code),
-    )
+    const entry = entrance(b, f)!
+    const remove = entryHardware(room, entry)
+    let shaft: ReturnType<typeof core> | undefined
     cache.set(id, {
       room,
-      shaft,
+      entry,
+      get shaft() {
+        return (shaft ??= core(room))
+      },
       dispose() {
         remove()
-        shaft.dispose()
+        shaft?.dispose()
         room.dispose()
       },
     })
-    while (cache.size > 3) {
-      const stale = [...cache.keys()].find((k) => cache.get(k)?.room !== current && k !== id)!
-      cache.get(stale)?.dispose()
-      cache.delete(stale)
-    }
     return room
   }
-  const get = (r: Level) => cache.get(key(r.building, r.floor))!
+
+  // One cancellable prediction. A mandatory view takes precedence if the
+  // walker reaches its threshold before the idle slot becomes available.
+  let pending: { id: string; cancel(): void } | undefined
+  function cancelLoad() {
+    pending?.cancel()
+    pending = undefined
+  }
+  function prepare(b: CampusBuilding, f: string, required = false) {
+    const id = key(b, f)
+    if (!required && pending?.id === id) return
+    cancelLoad()
+    if (cache.has(id)) return
+    if (required) {
+      make(b, f)
+      return
+    }
+    const request = { id, cancel: () => {} }
+    pending = request
+    const load = () => {
+      if (pending !== request) return
+      pending = undefined
+      if (!menu.open && !cache.has(id)) {
+        const room = make(b, f)
+        primeLobby(room, get(room).entry)
+      }
+    }
+    if (window.requestIdleCallback) {
+      const token = window.requestIdleCallback(load, { timeout: 550 })
+      request.cancel = () => window.cancelIdleCallback(token)
+    } else {
+      const token = window.setTimeout(load, 80)
+      request.cancel = () => window.clearTimeout(token)
+    }
+  }
   const section = el('directory')
+  menu.addEventListener('close', () => {
+    if (menu.open || !section.childElementCount) return
+    // Map event handlers capture the selected level, including its geometry.
+    const map = el('plan')
+    if (section.contains(map)) el('allPlaces').before(map)
+    map.onclick = null
+    section.replaceChildren()
+  })
   function exterior() {
     if (!current) return player
     return {
@@ -100,22 +164,31 @@ export function district(
       yaw: player.yaw + returnAt.yaw,
     }
   }
+  // The camera, interaction prompts and door animation all ask about the
+  // same static thresholds. Reuse the answer until the walker moves.
+  let lastX = NaN,
+    lastZ = NaN
+  let closest = { door: ordered[0], d: Infinity }
   const nearest = () => {
     if (current)
       return {
         door: returnAt,
         d: Math.hypot(player.x, current.bridge - player.z),
       }
+    if (lastX === player.x && lastZ === player.z) return closest
+    lastX = player.x
+    lastZ = player.z
     let best = ordered[0],
-      d = Infinity
+      squared = Infinity
     for (const door of doors) {
-      const m = distance(player, door)
-      if (m < d) {
-        d = m
+      const m = (player.x - door.x) ** 2 + (player.z - door.z) ** 2
+      if (m < squared) {
+        squared = m
         best = door
       }
     }
-    return { door: best, d }
+    closest = { door: best, d: Math.sqrt(squared) }
+    return closest
   }
   function resetCore() {
     riding = null
@@ -138,6 +211,7 @@ export function district(
     return false
   }
   function install(r: Level | null, d: Door) {
+    cancelLoad()
     current = r
     returnAt = d
     player.seat = null
@@ -169,6 +243,7 @@ export function district(
     portal = d
   }
   function leave() {
+    cancelLoad()
     resetCore()
     autoWalk = false
     if (!current) return
@@ -177,18 +252,17 @@ export function district(
     changed(null)
   }
   function arrive(door: Door) {
-    autoWalk = false
-    resetCore()
+    const wasInside = !!current
     menu.close()
     leave()
     if (!place(door)) notify('This approach is blocked.')
     else {
-      changed(null)
+      if (!wasInside) changed(null)
       if (!openNow(door.building)) notify('Closed · ' + openingLabel(door.building, climate.date))
       else make(door.building, door.floor)
     }
   }
-  function go(door: Door, floor = door.floor) {
+  function go(door: Door, floor: string) {
     const b = door.building
     if (!openNow(b) || !b.floors.includes(floor)) return false
     const room = make(b, floor)
@@ -200,12 +274,11 @@ export function district(
     changed(room)
     return true
   }
-  function connector() {
-    if (current?.floor !== '1') return
-    const code = current.building.code
-    return code === 'KEY' ? main('TLF') : code === 'TLF' ? main('KEY') : undefined
+  function connector(from: Level | Door | null = current) {
+    const code = from && connectorCode(from.building, from.floor)
+    return code ? main.get(code) : undefined
   }
-  const exitFor = (r: Level) => doors.find((t) => t.code === r.building.code && t.floor === r.floor)
+  const exitFor = (r: Level) => entrances.get(key(r.building, r.floor))
   const sideOfCore = (r: Level) => r.zCore - player.z
   const stairDepth = (r: Level) => stairEdge(r) - player.x
   function blocked(x: number, z: number, radius: number) {
@@ -214,10 +287,7 @@ export function district(
       const u = stairEdge(r) - x,
         v = r.zCore - z,
         a = x - liftEdge(r)
-      if (
-        onCore === 'lift' ||
-        (a > -radius - 0.12 && Math.abs(v) < 1.39 && player.x <= liftEdge(r) + 0.1)
-      ) {
+      if (onCore === 'lift' || (a > -radius - 0.12 && Math.abs(v) < 1.39 && player.x <= liftEdge(r) + 0.1)) {
         if (Math.abs(v) > 1.14 - radius || a > 2.2 - radius) return true
         if (a < 0.22 + radius && (Math.abs(v) > 0.751 - radius || doorsOpen < 0.91)) return true
         if (a > -0.5) return false
@@ -240,7 +310,7 @@ export function district(
     }
     return r.blocked(x, z, radius)
   }
-  function transfer(r: Level, d: Door, p: Point, angle: number) {
+  function transfer(r: Level | null, d: Door, p: Point, angle: number) {
     install(r, d)
     Object.assign(player, p)
     player.yaw += angle
@@ -272,15 +342,7 @@ export function district(
     if (d && player.z >= r.bridge && Math.abs(player.x) < d.halfWidth && d.amount > 0.74) {
       const p = toGround(d, player.x, player.z - r.bridge)
       resetCore()
-      install(null, d)
-      Object.assign(player, p)
-      player.yaw += d.yaw
-      const c = Math.cos(d.yaw),
-        s = Math.sin(d.yaw),
-        { vx, vz } = player
-      player.vx = c * vx + s * vz
-      player.vz = -s * vx + c * vz
-      changed(null, true)
+      transfer(null, d, p, d.yaw)
       approach = 1.05
       return
     }
@@ -325,6 +387,7 @@ export function district(
     }
     rideTime = 0
     player.stop()
+    prepare(r.building, f)
   }
   function car(dt: number) {
     const r = current,
@@ -375,26 +438,23 @@ export function district(
       }
     }
   }
-  // Build the nearest lobby ahead of the distance where its image starts
-  // to resolve. Keep only one pending request if the camera is moving fast.
-  let pending: Door | null = null
   function observe(npc: (code: string, floor: string) => boolean) {
     if (current) return
     let { door, d } = nearest()
     // Always take the closest sill at walking range. Farther back, keep a
     // visible occupied lobby live if a different door is closer behind us.
-    if (d > 3.5 && d < 27 && !autoWalk) {
+    const ax = Math.sin(player.yaw),
+      az = Math.cos(player.yaw)
+    if (d > 3.5 && d < lobbyRange && !autoWalk) {
       let best = Infinity
-      const ax = Math.sin(player.yaw),
-        az = Math.cos(player.yaw)
       for (const next of doors) {
         const range = distance(player, next)
-        if (range >= 27 || atDoor(next, player).z < -0.04) continue
+        if (range >= lobbyRange || atDoor(next, player).z < -0.04) continue
         const facing = ((player.x - next.x) * ax + (player.z - next.z) * az) / range
         const score =
           range +
-          (facing < 0.31 ? 26 : 0) -
-          (next === portal ? 1.75 : 0) -
+          clamp((0.76 - facing) * 28, 0, 36) -
+          (next === portal ? 2.25 : 0) -
           (next.amount > 0 || npc(next.code, next.floor) ? 2.25 : 0)
         if (score < best) {
           best = score
@@ -404,27 +464,72 @@ export function district(
       }
     }
     portal = door
-    if (d > 42 || cache.has(key(door.building, door.floor))) return
-    if (d <= 27 || !window.requestIdleCallback) {
-      make(door.building, door.floor)
-      return
+    const link = d < 14 ? connector(door) : undefined
+    // Keep a return trip warm beyond the preload radius. Forget remote
+    // floors even if no new building is approached (e.g. crossing the Mall).
+    for (const item of cache.values()) {
+      if (item.entry !== link && (item.entry.x - player.x) ** 2 + (item.entry.z - player.z) ** 2 > 62 ** 2)
+        release(item)
     }
-    if (pending === door) return
-    pending = door
-    window.requestIdleCallback(
-      () => {
-        if (pending !== door) return
-        pending = null
-        if (
-          !current &&
-          door === portal &&
-          distance(player, door) < 44 &&
-          !cache.has(key(door.building, door.floor))
-        )
-          make(door.building, door.floor)
-      },
-      { timeout: 600 },
+    const forward = (player.x - door.x) * ax + (player.z - door.z) * az
+    const id = key(door.building, door.floor)
+    // Preload before the glass resolves. Keep the request alive through
+    // a turn and reserve synchronous loading for a close, cold threshold.
+    if (
+      d > 48 ||
+      (d > lobbyRange && forward < 0.2 * d && pending?.id !== id) ||
+      (d > 6 && atDoor(door, player).z < -0.04)
     )
+      return cancelLoad()
+    if (!cache.has(id)) return prepare(door.building, door.floor, d < 6)
+    if (link && d < 7 && (autoWalk || forward > 0.5 * d)) return prepare(link.building, link.floor)
+    // ESJ has three separate street thresholds. The next lobby can be a
+    // short turn away. Fill the remaining slots one idle request at a time.
+    if (d < 20 && door.code === 'ESJ') {
+      let sibling: Door | undefined,
+        best = 24
+      for (const other of doors) {
+        if (other.building !== door.building || other === door || cache.has(key(other.building, other.floor)))
+          continue
+        const range = distance(player, other)
+        if (range < best && atDoor(other, player).z >= -0.04) {
+          sibling = other
+          best = range
+        }
+      }
+      if (sibling) return prepare(sibling.building, sibling.floor)
+    }
+    cancelLoad()
+  }
+
+  function anticipate(r: Level) {
+    if (r.floor === 'Loft') return cancelLoad()
+    if (onCore === 'lift') {
+      if (riding && riding.to !== r.floor) return prepare(r.building, riding.to)
+      return cancelLoad()
+    }
+    if (onCore === 'stairs' && flightDir) {
+      const next = between(r, flightDir)
+      if (next) return prepare(r.building, next.floor, true)
+    }
+    const link = connector()
+    if (link && !onCore && !cache.has(key(link.building, link.floor))) {
+      const rear = -r.depth / 2
+      return prepare(link.building, link.floor, player.z - rear < 6 || looking(0, rear))
+    }
+    const side = sideOfCore(r)
+    const d = Math.hypot(side, stairDepth(r))
+    if (!onCore && (d > 6 || (d > 1.9 && !looking(stairEdge(r), r.zCore)))) return cancelLoad()
+    // The two halves of the switchback have opposite directions. Prefer
+    // the chosen room's floor while approaching, then follow the actual lane.
+    const goal = destination?.building === r.building ? destination.room.floor : undefined
+    const dir =
+      goal && goal !== 'Loft' && goal !== r.floor && !onCore
+        ? Math.sign(floorHeight(r.building, goal) - floorHeight(r.building, r.floor))
+        : Math.sign(side) || 1
+    const next = between(r, dir) ?? between(r, -dir)
+    if (next) return prepare(r.building, next.floor)
+    cancelLoad()
   }
   function updateDoors(dt: number, npc: (code: string, floor: string) => boolean) {
     observe(npc)
@@ -477,13 +582,7 @@ export function district(
     cross()
     if (current) {
       get(current).shaft.update(doorsOpen, riding?.offset ?? 0)
-      if (onCore === 'stairs' && flightDir) {
-        const target = between(current, flightDir)
-        if (target && !cache.has(key(current.building, target.floor)))
-          make(current.building, target.floor)
-      }
-      const link = connector()
-      if (link && !cache.has(key(link.building, link.floor))) make(link.building, link.floor)
+      anticipate(current)
     }
   }
   function surface(x: number, z: number) {
@@ -493,6 +592,7 @@ export function district(
     return current.surface(x, z)
   }
   function special(title: string) {
+    cancelLoad()
     document.exitPointerLock?.()
     el('places').hidden = el('settings').hidden = true
     section.hidden = false
@@ -516,8 +616,6 @@ export function district(
   let destination: { building: CampusBuilding; room: RoomChoice } | undefined
   const targetRoom = (b: CampusBuilding, f: string) =>
     destination?.building === b && destination.room.floor === f ? destination.room : undefined
-  const linkFor = (b: CampusBuilding, floor: string) =>
-    floor === '1' ? (b.code === 'KEY' ? 'TLF' : b.code === 'TLF' ? 'KEY' : undefined) : undefined
   function floorMap(level: Level) {
     const { building: b, floor } = level
     return guide(
@@ -525,7 +623,7 @@ export function district(
       player,
       b,
       floor,
-      linkFor(b, floor),
+      connectorCode(b, floor),
       level !== current,
       targetRoom(b, floor),
       (room) => {
@@ -617,7 +715,7 @@ export function district(
               player,
               b,
               floor,
-              linkFor(b, floor),
+              connectorCode(b, floor),
               level !== current,
               room,
               (next) => {
@@ -658,21 +756,14 @@ export function district(
         const b = door.building
         if (words([door.label, b.name, b.code, b.id].join(' ')).includes(query)) result(door)
       }
-      if (query.length > 1)
-        for (const b of buildings) {
-          for (const room of roomMatches(b, query)) {
-            const f = room.floor
-            const entrance =
-              f === 'Loft' ? 'Loft' : b.code === 'ESJ' && ['B', 'G'].includes(f) ? 'G' : b.entryFloor
-            const door = doors.find((d) => d.code === b.code && d.floor === entrance)
-            if (door) result(door, room)
-          }
-        }
+      for (const { building, room } of districtRooms(query)) {
+        const door = entrance(building, room.floor)
+        if (door) result(door, room)
+      }
       count.textContent = query
         ? list.childElementCount + (list.childElementCount === 1 ? ' result' : ' results')
         : ''
-      if (!list.childElementCount)
-        list.textContent = 'Try a name, service or room number, such as MCK 4211.'
+      if (!list.childElementCount) list.textContent = 'Try a name, service or room number, such as MCK 4211.'
     }
     search.oninput = searchRooms
     search.onkeydown = (e) => {
@@ -721,7 +812,7 @@ export function district(
       const list = document.createElement('div')
       list.id = 'floors'
       const target = document.createElement('div')
-      for (const f of levels(b).reverse()) {
+      for (const f of [...floorLayout(b).floors].reverse()) {
         const p = program(b, f)
         const label = f + '    ' + (p.name === 'Floor ' + f ? (p.rooms[0]?.title ?? p.name) : p.name)
         const btn = button(
@@ -730,29 +821,20 @@ export function district(
           () => {
             if (car) {
               menu.close()
-              make(b, f)
               startCar(f)
               return
             }
-            if (f === floor) {
-              columns.firstElementChild?.replaceWith(floorMap(r))
-              for (const t of list.querySelectorAll('button'))
-                t.setAttribute('aria-pressed', String(t === btn))
-              target.replaceChildren()
-              return
-            }
-            const dest = make(b, f)
-            const preview = floorMap(dest)
-            columns.firstElementChild?.replaceWith(preview)
-            for (const t of list.querySelectorAll('button'))
-              t.setAttribute('aria-pressed', String(t === btn))
+            const dest = f === floor ? r : make(b, f)
+            columns.firstElementChild?.replaceWith(floorMap(dest))
+            for (const t of list.querySelectorAll('button')) t.setAttribute('aria-pressed', String(t === btn))
             target.replaceChildren()
+            if (f === floor) return
             button(
               target,
               'Travel to floor ' + f,
               () => {
                 menu.close()
-                if (!go(exitFor(dest) ?? returnAt, f)) notify('This floor is unavailable.')
+                if (!go(entrance(b, f)!, f)) notify('This floor is unavailable.')
               },
               'primary',
             ).id = 'confirmFloor'
@@ -799,9 +881,7 @@ export function district(
     if (current) {
       const r = current
       if (onCore === 'lift')
-        return player.x > liftEdge(r) + 0.52 && riding?.phase === 'waiting'
-          ? 'Choose a floor'
-          : undefined
+        return player.x > liftEdge(r) + 0.52 && riding?.phase === 'waiting' ? 'Choose a floor' : undefined
       if (onCore === 'stairs') return
       if (
         r.floor !== 'Loft' &&
@@ -823,12 +903,13 @@ export function district(
     return openNow(door.building) ? 'Enter ' + door.label : door.label + ' · Closed'
   }
   function interact() {
-    if (!prompt()) return false
+    const action = prompt()
+    if (!action) return false
     if (current && onCore === 'lift') {
       floors('lift')
       return true
     }
-    if (current && prompt() === 'Call elevator') {
+    if (current && action === 'Call elevator') {
       const { floor, building } = current
       riding = {
         code: building.code,
@@ -843,43 +924,43 @@ export function district(
       rideTime = 0
       return true
     }
-    const { door } = nearest()
-    if (!current && !openNow(door.building)) {
-      notify('Closed · ' + openingLabel(door.building, climate.date))
-      return true
+    if (!current) {
+      const { door } = nearest()
+      if (!openNow(door.building)) {
+        notify('Closed · ' + openingLabel(door.building, climate.date))
+        return true
+      }
     }
     approach = 0
     autoWalk = true
     return true
   }
+  function busy() {
+    return !!riding && ['moving', 'closing', 'arrived'].includes(riding.phase)
+  }
   function jump(date: string, hour: number) {
-    if (riding && ['moving', 'closing', 'arrived'].includes(riding.phase)) {
+    if (busy()) {
       notify('Wait for the elevator to stop.')
       return false
     }
     if (current && !isOpen(current.building, date, hour)) {
-      if (!confirm(current.building.name + ' will be closed. Step outside and change the time?'))
-        return false
+      if (!confirm(current.building.name + ' will be closed. Step outside and change the time?')) return false
       leave()
     }
     return true
   }
   function restore(code?: string, floor?: string) {
-    const door = doors.find(
-      (d) => d.building.code === code && (floor === 'Loft' ? d.floor === 'Loft' : d.floor !== 'Loft'),
-    )
-    if (code && (!door || !floor || !door.building.floors.includes(floor) || !openNow(door.building)))
-      return false
-    if (door) {
-      go(doors.find((d) => d.code === code && d.floor === floor) ?? door, floor)
-      return current?.floor === floor && current?.building === door.building
+    if (code) {
+      const b = buildings.find((b) => b.code === code)
+      if (!b || !floor) return false
+      const door = entrance(b, floor)
+      return !!door && go(door, floor)
     }
     leave()
     return true
   }
   return {
     floors,
-    directory,
     exterior,
     interact,
     prompt,
@@ -898,22 +979,16 @@ export function district(
       return current ? returnAt : portal
     },
     get preview() {
-      return !current && portal && distance(player, portal) < 27
-        ? (cache.get(key(portal.building, portal.floor))?.room ?? null)
-        : null
+      return !current ? (throughView() ?? null) : null
     },
     get landing() {
-      if (!current || onCore !== 'stairs' || !flightDir) return null
-      const f = between(current, flightDir)
-      if (!f) return null
-      return cache.get(key(current.building, f.floor))?.room ?? null
+      return onCore === 'stairs' ? (throughView() ?? null) : null
     },
     get shaft() {
       return current ? get(current).shaft : null
     },
     get linked() {
-      const d = connector()
-      return d ? (cache.get(key(d.building, d.floor))?.room ?? null) : null
+      return current && !onCore ? (throughView() ?? null) : null
     },
     get ride() {
       return riding
@@ -922,7 +997,7 @@ export function district(
       return onCore
     },
     get busy() {
-      return !!riding && ['moving', 'closing', 'arrived'].includes(riding.phase)
+      return busy()
     },
   }
 }

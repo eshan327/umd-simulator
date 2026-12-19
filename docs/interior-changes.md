@@ -36,6 +36,8 @@ The corridor fixtures use different panel lengths and alignments, paired fluores
 
 Where available, the high graphics setting adds contact shading from the visible depth buffer. It helps ground chair arms, books, shoes and rails. Thin silhouettes can still shimmer while the camera turns. The automatic setting can drop that pass. Use **Esc → Settings & controls → Graphics → Manual** to make a direct comparison.
 
+The [finish textures](../src/interiorTextures.ts) include different carpet weaves for the study spaces, teaching rooms and older seminar rooms. Oak veneer, terrazzo, ceiling panels and wall paint have details at different scales. These are interpretations of the [room photographs](room-photos.md). The [floor program](../src/interiorProgram.ts) sets the room and corridor dimensions used by both the rendered floor and its reference cameras.
+
 ## Three walks to compare
 
 - **McKeldin Library.** The [library guide](https://www.lib.umd.edu/visit/libraries/mckeldin/navigate) informs the entrance arrangement. Look straight ahead for popular books and eight lounge chairs. The desk sits off the centerline. The left side leads toward computers and stairs, the right toward FootNotes and the living wall. Check the second-floor portico, fourth-floor reading tables and the book ranges on 3, 5, 6 and 7. The fifth level uses the same floor plate as its neighbors. In the model, 3.24 m clear on the main level, six levels at 2.97 m and seven 0.30 m slab allowances total 23.16 m. That fits the existing roof peak with very little clearance. The real slab depths, roof section and window alignment remain unresolved.

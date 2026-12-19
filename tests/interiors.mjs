@@ -1,5 +1,6 @@
 // node --test tests/interiors.mjs. Build scenes in memory without opening the game or rendering frames.
 import test from 'node:test'
+import { surveyViews } from '../scripts/survey-views.mjs'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
@@ -37,7 +38,7 @@ async function fixture() {
   return result.output.find((c) => c.isEntry).code
 }
 
-function verify(code) {
+function verify({ code, views }) {
   const { createInterior, program, buildings: roster, Raycaster, Vector3 } = window.School
   const buildings = roster.filter((b) => b.code === code)
   let floors = 0,
@@ -59,6 +60,8 @@ function verify(code) {
       function check(ok, reason) {
         if (!ok) failures.push(id + ' ' + reason)
       }
+      for (const [name, { x, z }] of views[floor] ?? [])
+        check(!blocked(x, z, 0.26), 'camera obstructed ' + name)
       check(!blocked(spawn.x, spawn.z, 0.26), 'spawn obstructed')
       // Verify actual transparent geometry, not only front-end portal coordinates.
       // Cast between the glazing bars. Check the adjacent wall on either side of
@@ -409,6 +412,7 @@ test('All indoor destinations and transitions are reachable', async (t) => {
     let page = await newPage()
     const summary = {},
       failures = []
+    const shots = Object.entries(surveyViews({ bounds: false }))
     for (const code of await page.evaluate(() => window.School.buildings.map((b) => b.code))) {
       // The large collections floors retain GPU and canvas allocations in
       // Chromium for several GC cycles. Bound each batch on smaller machines.
@@ -417,7 +421,11 @@ test('All indoor destinations and transitions are reachable', async (t) => {
         browser = await launch()
       }
       if (summary.floors) page = await newPage()
-      const { failures: errors, ...stats } = await page.evaluate(verify, code)
+      const views = Object.groupBy(
+        shots.filter(([, v]) => v.code === code),
+        ([, v]) => v.floor,
+      )
+      const { failures: errors, ...stats } = await page.evaluate(verify, { code, views })
       await page.close()
       failures.push(...errors)
       for (const [k, v] of Object.entries(stats)) summary[k] = (summary[k] ?? 0) + v

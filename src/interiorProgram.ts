@@ -2,21 +2,7 @@ import { planSpaces } from './roomPlan.ts'
 import { teachingRooms, type TeachingRoom } from './teachingRooms.ts'
 import type { CampusBuilding } from './campus'
 
-export type RoomType =
-  | 'lounge'
-  | 'stack'
-  | 'reading'
-  | 'seminar'
-  | 'cafe'
-  | 'computer'
-  | 'gallery'
-  | 'maps'
-  | 'portico'
-  | 'studio'
-  | 'auditorium'
-  | 'lecture'
-  | 'lab'
-  | 'service'
+type RoomType = 'seminar' | 'auditorium' | 'lecture' | 'service'
 export type Room = { title: string; style: RoomType; teaching?: TeachingRoom }
 export type Wing = { name: string; color: number; wood: number; modern: boolean; subjects: string[] }
 const faculties: Record<string, Wing> = {
@@ -302,7 +288,7 @@ function createPlan(b: CampusBuilding, floor: string) {
     if (halls.hub) name = halls.hub.number + '  ·  Lecture hall'
   }
   if (code === 'CHC' && floor === '2') slots[0] = room('seminar', '2113 · Conference room')
-  if (code === 'TLF' && floor === '2') slots[0] = room('lecture', '2100')
+  if (code === 'TLF' && floor === '2') slots[0] = room('seminar', '2100')
   const classes = teachingRooms(code, floor)
   if (classes.length) {
     const fixed = Number(!!halls?.west) + Number(!!halls?.east)
@@ -336,10 +322,33 @@ function createPlan(b: CampusBuilding, floor: string) {
     for (const teaching of classes) slots.push({ title: teaching.number, style: 'lecture', teaching })
     if (code === 'ESJ' && floor === '1') slots.push(room('seminar', 'Huddle rooms'))
   }
-  const plan = planSpaces(code, floor, depth, columns, roomWidth, elbow, !!halls?.west, !!halls?.east, slots)
+  const plan = planSpaces(code, floor, depth, columns, roomWidth, elbow, halls?.west, halls?.east, slots)
   const rooms = slots.filter((r): r is Room => !!r)
   for (const suite of plan.suites) rooms.push(room('service', suite.title))
+  // The wall line includes the fitted suites beyond the regular teaching bays.
+  // Keep the playable landing and reference cameras in the same coordinate frame.
+  const aisle = halls?.hub
+    ? roomSpan(halls.hub, depth) / 2
+    : loft
+      ? 4.56
+      : code === 'MCK'
+        ? 6.26
+        : theme.modern
+          ? 5.91
+          : 5.44
+  const cross = loft ? 2.61 : code === 'MCK' ? 3.64 : 3.12
+  const flank = twinWings ? 3.22 : 0
+  const halfWidth = aisle + plan.extent + flank
+  const halfDepth = cross + depth
+  const bridge = twinWings && !court ? cross + 6.16 : halfDepth
+  const spawn = {
+    x: 0,
+    z: bridge - 3.16,
+    yaw: 0,
+    pitch: twinWings || loft || halfDepth < 12.01 ? -0.01 : -0.08,
+  }
   return {
+    frame: { aisle, cross, flank, halfWidth, halfDepth, bridge, spawn },
     halls,
     theme,
     entry,

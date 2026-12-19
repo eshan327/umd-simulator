@@ -30,7 +30,20 @@ The independent geometry checks cover 202 transition markers, 309 circulation la
 
 The geometry test checks sightlines through 3,761 interior window openings. A separate visual review covers 90 camera positions on the lowest and highest modeled floors. From outside, most fixed windows show perspective projections of furnished rooms. The [door and window notes](exterior.md) explain how these differ from the live doorway views.
 
-### Chrome 159 on Apple M4
+### Streaming and material update on Apple M4
+
+These are individual Chrome 159 runs of the production build on a 1440 × 900 viewport at device pixel ratio 2. The same MacBook Air ran the same route before and after the update. Auto can change resolution within a run, and other work on the machine affects the result.
+
+| Auto scene | Average FPS before | Average FPS after | Slowest second after | Longest frame after |
+| --- | ---: | ---: | ---: | ---: |
+| 60-second outdoor walk | 44.2 | 44.6 | 26 | 83.9 ms |
+| 30 seconds by the fountain | 45.3 | 49.6 | 42 | 67.6 ms |
+
+The 95th percentile frame interval was 34.0 ms walking and 33.4 ms seated. Auto raised the pixel budget at 31.4 seconds and stepped back at 52.7 seconds. The walk included nine frames longer than 50 ms. The slowest sliding second dipped under 30 FPS. Door transitions and initial loading are separate from this timing. To repeat the pair, use `RUNS=auto,autoseat npm run bench` against a [production preview](../README.md#verification).
+
+The [turn test](../tests/turns.mjs) rotates the camera about 180°, holds for 11.5 seconds and turns back. From the library plaza, lower pool and Miller approach, each return recorded zero bytes of new static buffer uploads and a longest frame of 34 ms. The first turns took up to 83, 34 and 67 ms respectively. An earlier five-second release policy had re-uploaded about 26 MB on the library return. Moving to another part of campus still [retires distant buffers](exterior.md#moving-between-sections). These figures cover WebGL static buffers, excluding textures and animated data.
+
+### Earlier inventory build on Chrome 159 and Apple M4
 
 These two local production runs used automatic graphics, a 1440 × 900 viewport and a device pixel ratio of 2. The walk lowered detail after 19.23 seconds. Both runs ended at 2059 × 1286. The frame times include animation and rendering. The outdoor benchmark now checks that walkers experience a full minute of campus time.
 
