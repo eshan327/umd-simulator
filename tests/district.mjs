@@ -1,0 +1,192 @@
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { buildings } from '../src/campus.ts'
+const url = process.env.URL || 'http://127.0.0.1:4181/'
+const out = process.env.OUT || 'test-results/district'
+mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ channel: 'chrome', headless: false })
+const errors = []
+try {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+  p.setDefaultTimeout(12000)
+  p.on('pageerror', (e) => {
+    console.error(e.message)
+    errors.push(e.message)
+  })
+  p.on('console', (m) => {
+    if (m.type() === 'error' || m.text().includes('Unable to load the local student models')) {
+      console.log(m.text().slice(0, 200))
+      errors.push(m.text())
+    }
+  })
+  p.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.url())
+  })
+  const snap = async (name) => {
+    await p.waitForTimeout(200)
+    await p.screenshot({ path: out + '/' + name + '.jpg', quality: 92 })
+  }
+  const key = (k) => p.keyboard.press(k)
+  const click = (s) => p.locator(s).click()
+  const check = async (s) => p.locator(s).waitFor({ state: 'visible' })
+  const directory = async () => {
+    await key('b')
+    await check('#menu[open] #directory')
+  }
+  const entranceTimes = []
+  const nextFrame = () =>
+    p.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now()))),
+        ),
+    )
+  const enter = async (code, floor = '1') => {
+    await directory()
+    await click('[data-door="' + code + '-' + floor + '"]')
+    await check('#action')
+    if (['MCK', 'ESJ', 'MIT', 'SKN', 'TYD', 'ADM', 'HJP'].includes(code))
+      await snap('door-' + code + '-' + floor)
+    assert.match(await p.innerText('#action'), /Enter/)
+    const began = await p.evaluate(() => performance.now())
+    await key('e')
+    await p.waitForFunction(
+      (code) =>
+        document.body.classList.contains('inside') &&
+        document.getElementById('where').textContent.startsWith(code + ' ·'),
+      code,
+    )
+    entranceTimes.push(Math.round((await nextFrame()) - began))
+  }
+  const change = async (f) => {
+    await directory()
+    if (f === '2' && (await p.innerText('#directory h2')).includes('McKeldin'))
+      await snap('library-guide')
+    await click('[data-floor="' + f + '"]')
+    await p.waitForFunction(
+      (f) => document.getElementById('where').textContent.includes(' · ' + f + ' · '),
+      f,
+    )
+  }
+  const leave = async () => {
+    await directory()
+    await click('#exitHall')
+    await p.locator('body.inside').waitFor({ state: 'detached' })
+  }
+  await p.goto(url)
+  await p.locator('#loading').waitFor({ state: 'hidden' })
+  await snap('start')
+  await directory()
+  await snap('directory')
+  await key('Escape')
+  let count = 0
+  for (const b of buildings) {
+    await enter(b.code)
+    if (['MCK', 'ESJ', 'ADM', 'TYD', 'LEE', 'JMZ'].includes(b.code)) await snap('lobby-' + b.code)
+    count++
+    for (const floor of b.floors) {
+      if (floor === b.entryFloor || floor === 'Loft') continue
+      if (process.env.QUICK && floor !== b.floors.at(-1)) continue
+      await change(floor)
+      if (['MCK-2', 'MCK-5', 'ESJ-G', 'TYD-G'].includes(b.code + '-' + floor))
+        await snap(b.code + '-' + floor)
+      count++
+    }
+    await leave()
+    console.log(b.code, 'ok', count)
+  }
+  console.log(
+    'Door to second frame, milliseconds',
+    entranceTimes,
+    'Median',
+    [...entranceTimes].sort((a, b) => a - b)[Math.floor(entranceTimes.length / 2)],
+  )
+  await enter('ESJ', 'Loft')
+  await directory()
+  assert.equal(await p.locator('#floors').count(), 0)
+  await click('#exitHall')
+  await enter('TYD')
+  await change('G')
+  await key('t')
+  const setHour = async (hour) =>
+    p.locator('#hour').evaluate((e, h) => {
+      e.value = h
+      e.dispatchEvent(new Event('input'))
+    }, hour)
+  await setHour(800)
+  await key('t')
+  await snap('lecture')
+  await directory()
+  await snap('tyd-guide')
+  await key('Escape')
+  await key('t')
+  await click('#nextClass')
+  assert.equal(await p.inputValue('#hour'), '830')
+  await key('t')
+  await snap('class-change')
+  await leave()
+  await enter('MCK')
+  await key('t')
+  await click('[data-sky=rain]')
+  await key('t')
+  await key('c')
+  assert.equal(await p.locator('#altitude').getAttribute('max'), '2.35')
+  if (url.startsWith('http')) {
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await click('#share')
+    const link = await p.evaluate(() => navigator.clipboard.readText())
+    assert.match(link, /,MCK,1$/)
+    await p.goto(link)
+    await check('body.inside #cameraControls')
+  }
+  await key('Escape')
+  await key('r')
+  await key('t')
+  await click('[data-hour="21.75"]')
+  await key('t')
+  await directory()
+  await click('[data-door="ADM-1"]')
+  await key('e')
+  assert.equal(await p.locator('body.inside').count(), 0)
+  await key('r')
+  await snap('rainy-night')
+  const views = [
+    ['auditorium', '-21.25,4.3,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G'],
+    ['aerial', '185,22,1.45,-.43,64,48,15.25,autumn,clear,1'],
+    ['front-door', '-147,0,1.579,.115,1.65,48,15.25,autumn,clear,1'],
+    ['quad', '-152,81,3.14,.15,1.65,55,15.25,autumn,clear,1'],
+    ['esj-entrance', '31,-48,0,.12,1.65,57,15.25,autumn,clear,1'],
+  ]
+  for (const [name, pose] of views) {
+    await p.goto(url + '#view=' + pose)
+    await check('#cameraControls')
+    await key('h')
+    await snap(name)
+    assert.equal(await p.locator('#notice').isVisible(), false)
+    if (name === 'auditorium') {
+      assert.equal(await p.locator('body.inside').count(), 1)
+      const fps = await p.evaluate(
+        () =>
+          new Promise((resolve) => {
+            let start,
+              frames = 0
+            function sample(now) {
+              if (start == null) start = now
+              else frames++
+              if (now - start >= 5000) resolve((1000 * frames) / (now - start))
+              else requestAnimationFrame(sample)
+            }
+            requestAnimationFrame(sample)
+          }),
+      )
+      console.log('Auditorium, 5s', fps.toFixed(2), 'fps')
+    }
+    await key('h')
+    await key('Escape')
+  }
+  assert.deepEqual(errors, [])
+  console.log(count + 1, 'levels visited, class change, clock, closed door and indoor camera OK')
+} finally {
+  await browser.close()
+}

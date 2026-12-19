@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page not found · McKeldin Mall</title>
+    <style>
+      body {
+        background: #15252a;
+        color: white;
+        margin: 15vw;
+        font: 20px Georgia, serif;
+      }
+      a {
+        color: #ffdb8a;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Page not found</h1>
+    <a id="home" href="/umd-simulator/">Return to McKeldin Mall</a>
+    <script>
+      // The local and Wrangler previews serve the same build at the domain root.
+      if (!location.pathname.startsWith('/umd-simulator/')) document.getElementById('home').href = '/'
+    </script>
+  </body>
+</html>

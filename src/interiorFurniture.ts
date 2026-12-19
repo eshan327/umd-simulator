@@ -1,0 +1,391 @@
+import * as T from 'three'
+import { Masonry } from './archMesh'
+import type { interiorMaterials } from './interiorMaterials'
+import { seeded, type Seat } from './world'
+import type { Room, Wing } from './interiorProgram'
+type Block = (x: number, z: number, w: number, d: number) => void
+export function furnishings(
+  b: Masonry,
+  m: ReturnType<typeof interiorMaterials>,
+  theme: Wing,
+  block: Block,
+  seats: Seat[],
+  seed: number,
+  h: number,
+) {
+  const { plain, wood, metal, lamp, rug, sign, shadow } = m
+  const rng = seeded(seed + 17)
+  const dark = 0x262e34,
+    timber = theme.wood,
+    brass = 0xc4914c
+  function cylinder(
+    x: number,
+    y: number,
+    z: number,
+    rt: number,
+    rb: number,
+    height: number,
+    tint: number,
+    material: T.Material = plain,
+  ) {
+    b.geometry(material, tint, new T.CylinderGeometry(rt, rb, height, 16).translate(x, y, z))
+  }
+  function plant(x: number, z: number, k = 1) {
+    cylinder(x, 0.26 * k, z, 0.288 * k, 0.214 * k, 0.524 * k, 0xcbc3a8)
+    cylinder(x, 0.53 * k, z, 0.269 * k, 0.269 * k, 0.04, 0x342b20)
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.39996
+      const r = (0.11 + rng() * 0.23) * k,
+        top = (0.78 + rng() * 0.56) * k
+      const u = x + r * Math.cos(a),
+        v = z + r * Math.sin(a)
+      b.rod(plain, 0x405521, [x, 0.52 * k, z], [u, top, v], 0.012, 4)
+      const g = new T.SphereGeometry(1, 6, 4).scale(0.118 * k, 0.268 * k, 0.042 * k)
+      g.rotateZ(0.47 + rng() * 0.64).rotateY(-a + Math.PI)
+      b.geometry(plain, [0x657b2e, 0x2f4e26, 0x819c47][i % 3], g.translate(u, top, v))
+    }
+    shadow(x, z, 0.69 * k, 0.69 * k)
+    block(x, z, 0.51 * k, 0.51 * k)
+  }
+  const tiers: { x: number; z: number; w: number; d: number; h: number }[] = []
+  function surface(x: number, z: number) {
+    for (const t of tiers) if (Math.abs(t.x - x) < t.w / 2 && Math.abs(t.z - z) <= t.d / 2) return t.h
+    return 0
+  }
+  function chair(x: number, z: number, s: number, wide = false, lift = 0) {
+    // Local +Z is behind the seat. Keep a clear point for getting up.
+    const w = wide ? 0.87 : 0.52,
+      back = wide ? 0.63 : 0.48
+    const color = wide ? theme.color : rng() < 0.47 ? dark : theme.color
+    b.box(rug, color, x, lift + 0.43, z, w, 0.122, back, 1)
+    b.box(rug, color, x, lift + 0.71, z + s * (back * 0.5 - 0.028), w - 0.03, 0.51, 0.085, 1)
+    for (const i of [-1, 1]) {
+      b.box(metal, dark, x + i * (w / 2 - 0.053), lift + 0.213, z + s * 0.18, 0.04, 0.38, 0.04)
+      b.box(metal, dark, x + i * (w / 2 - 0.053), lift + 0.213, z - s * 0.18, 0.04, 0.38, 0.04)
+      if (wide) b.box(rug, color, x + i * w * 0.5, 0.49, z, 0.12, 0.39, 0.63)
+    }
+    shadow(x, z, w, back)
+    block(x, z, w + 0.025, back + 0.03)
+    seats.push({
+      x,
+      y: lift + 0.5,
+      z,
+      standX: x,
+      standZ: z + s * (back / 2 + 0.44),
+      yaw: s === 1 ? 0 : Math.PI,
+    })
+  }
+  function monitor(x: number, z: number, s: number) {
+    b.box(metal, dark, x, 0.777, z, 0.33, 0.046, 0.215)
+    b.box(metal, dark, x, 0.92, z, 0.078, 0.324, 0.071)
+    b.box(plain, dark, x, 1.105, z, 0.63, 0.386, 0.048)
+    b.box(plain, 0x345169, x, 1.105, z + 0.026 * s, 0.594, 0.35, 0.006)
+    b.box(plain, 0xa5bcc3, x + 0.07, 1.122, z + 0.031 * s, 0.37, 0.226, 0.006)
+    for (let i = 0; i < 3; i++)
+      b.box(plain, 0x335372, x + 0.044, 1.156 - 0.054 * i, z + 0.035 * s, 0.248, 0.009, 0.004)
+    b.box(metal, 0x41474c, x, 0.774, z + s * 0.226, 0.392, 0.024, 0.115)
+  }
+  function readingLight(x: number, z: number) {
+    cylinder(x, 0.789, z, 0.111, 0.123, 0.042, brass, metal)
+    b.rod(metal, brass, [x, 0.79, z], [x, 1.215, z], 0.021, 7)
+    b.box(lamp, 0xffffff, x, 1.17, z, 0.376, 0.052, 0.204)
+    b.geometry(
+      plain,
+      0x134739,
+      new T.CylinderGeometry(0.133, 0.133, 0.41, 12, 1, false, 0, Math.PI)
+        .rotateZ(Math.PI / 2)
+        .rotateX(-Math.PI / 2)
+        .translate(x, 1.2, z),
+    )
+  }
+  function table(
+    x: number,
+    z: number,
+    kind: 'round' | 'class' | 'light' | 'computer' | 'desk' = 'desk',
+    s = 1,
+  ) {
+    const circle = kind === 'round',
+      w = circle ? 1.28 : 1.78,
+      d = circle ? 1.28 : kind === 'class' ? 0.639 : 0.91
+    shadow(x, z, w, d)
+    block(x, z, w, d)
+    if (circle) {
+      cylinder(x, 0.724, z, 0.64, 0.64, 0.07, timber, wood)
+      cylinder(x, 0.35, z, 0.059, 0.091, 0.68, dark, metal)
+      cylinder(x, 0.055, z, 0.347, 0.37, 0.09, dark, metal)
+    } else {
+      b.box(wood, timber, x, 0.718, z, w, 0.083, d)
+      for (const i of [-1, 1]) {
+        const u = x + i * (w / 2 - 0.153)
+        b.box(metal, dark, u, 0.372, z, 0.069, 0.633, 0.11)
+        b.box(metal, dark, u, 0.037, z, 0.081, 0.071, d - 0.066)
+      }
+    }
+    if (kind === 'computer') monitor(x, z - s * 0.146, s)
+    if (kind === 'light') readingLight(x, z)
+    if (kind !== 'computer') {
+      const u = x + 0.16 + rng() * 0.21
+      b.box(plain, rng() > 0.5 ? theme.color : 0x414d36, u, 0.784, z, 0.213, 0.041, 0.278)
+      b.box(plain, 0xfaf5e2, u, 0.811, z, 0.2, 0.013, 0.257)
+      if (kind !== 'class') {
+        cylinder(x - 0.317, 0.833, z, 0.043, 0.032, 0.145, 0xf2e4cf)
+        cylinder(x - 0.317, 0.91, z, 0.044, 0.045, 0.015, 0x362921)
+      }
+    }
+    const distance = d * 0.5 + 0.305
+    chair(x, z + s * distance, s)
+    if (kind !== 'class' && kind !== 'computer') chair(x, z - s * distance, -s)
+    if (circle) {
+      // Side chairs complete each four-person group.
+      for (const side of [-1, 1]) {
+        const u = x + side * 0.93
+        b.box(rug, theme.color, u, 0.427, z, 0.49, 0.108, 0.49)
+        b.box(rug, theme.color, u + side * 0.23, 0.712, z, 0.073, 0.51, 0.49)
+        for (const j of [-1, 1]) b.box(metal, dark, u, 0.206, z + j * 0.182, 0.44, 0.4, 0.03)
+        shadow(u, z, 0.55, 0.55)
+        block(u, z, 0.51, 0.5)
+        seats.push({ x: u, y: 0.488, z, standX: u + 0.68 * side, standZ: z, yaw: (side * Math.PI) / 2 })
+      }
+    }
+  }
+  function books(x: number, z: number, w: number, low = false) {
+    const top = low ? 1.23 : 2.07
+    b.box(wood, timber, x, top / 2, z, w, top, 0.54)
+    for (const s of [-1, 1]) {
+      const p = z + s * 0.284,
+        a = x - w / 2 + 0.05,
+        c = x + w / 2 - 0.05
+      const t = top - 0.084
+      b.face(
+        m.shelf,
+        0xffffff,
+        s === 1
+          ? [
+              [a, 0.114, p],
+              [c, 0.114, p],
+              [c, t, p],
+              [a, t, p],
+            ]
+          : [
+              [c, 0.114, p],
+              [a, 0.114, p],
+              [a, t, p],
+              [c, t, p],
+            ],
+        [
+          [0, 0],
+          [w / 2.08, 0],
+          [w / 2.08, low ? 1 : 1.5],
+          [0, low ? 1 : 1.5],
+        ],
+      )
+    }
+    for (let a = x - w / 2 + 0.02; a <= x + w / 2; a += 1.18)
+      b.box(wood, timber, a, top / 2, z, 0.045, top, 0.617)
+    b.box(wood, timber, x, top, z, w + 0.073, 0.065, 0.65)
+    block(x, z, w, 0.647)
+    shadow(x, z, w, 0.73)
+  }
+  function welcome(x: number, z: number, w: number, title: string, direction = 1) {
+    b.box(wood, timber, x, 0.493, z, w, 0.97, 0.96)
+    b.box(plain, 0xdcd0ba, x, 1, z, w + 0.08, 0.104, 1.03)
+    for (let k = -w * 0.5 + 0.05; k < w * 0.5; k += 0.118)
+      b.box(wood, 0x966344, x + k, 0.495, z + 0.499 * direction, 0.047, 0.88, 0.054)
+    b.box(lamp, 0xffdbab, x, 0.899, z + 0.54 * direction, w, 0.021, 0.021)
+    sign(title, x, 0.561, z + 0.54 * direction, Math.min(w - 0.21, 3.4), 0.438, direction === 1 ? 0 : Math.PI)
+    for (const k of [-1, 1]) {
+      const u = x + k * w * 0.27
+      b.box(metal, dark, u, 1.17, z, 0.051, 0.24, 0.061)
+      b.box(metal, 0x343838, u, 1.392, z, 0.565, 0.33, 0.047)
+      b.box(metal, 0x58626a, u, 1.338, z + 0.04 * direction, 0.166, 0.09, 0.045)
+    }
+    block(x, z, w + 0.08, 1.033)
+    shadow(x, z, w + 0.52, 1.53)
+  }
+  function livingWall(x: number, z: number, s: number, w: number) {
+    b.box(wood, timber, x, 1.79, z, w, 2.65, 0.17)
+    b.box(plain, 0x294230, x, 1.8, z - s * 0.09, w - 0.14, 2.5, 0.1)
+    for (let j = 0; j < 225; j++) {
+      const u = x + (rng() - 0.5) * (w - 0.29),
+        y = 0.68 + rng() * 2.23
+      const a = new T.IcosahedronGeometry(0.143 + rng() * 0.114, 0).scale(0.92, 1.25, 0.84).rotateZ(rng() * 3)
+      b.geometry(
+        plain,
+        [0x4f7822, 0x556c2b, 0x375820, 0x9fa94d, 0x254323][j % 5],
+        a.translate(u, y, z - s * 0.17),
+      )
+    }
+    for (let k = 0; k < 4; k++) {
+      const u = x - w * 0.37 + k * w * 0.246
+      b.rod(plain, 0x244716, [u, 0.58, z - s * 0.31], [u + 0.08, 0.21 - rng() * 0.1, z - s * 0.31], 0.048, 4)
+    }
+    block(x, z, w, 0.65)
+  }
+  function pendant(x: number, z: number, base: number, k = 1) {
+    b.rod(metal, dark, [x, base, z], [x, h, z], 0.016, 6)
+    cylinder(x, base, z, 0.09 * k, 0.278 * k, 0.207 * k, theme.color)
+    cylinder(x, base - 0.11 * k, z, 0.237 * k, 0.233 * k, 0.041, lamp.color.getHex(), lamp)
+  }
+  function decorate(r: Room, x: number, signZ: number, w: number, d: number, cross: number) {
+    const s = signZ,
+      center = s * (cross + d * 0.5),
+      far = s * (cross + d - 0.56)
+    const spacing = w * 0.254
+    const study = r.style === 'reading',
+      cafe = r.style === 'cafe'
+    if (r.style === 'stack') {
+      let n = 0
+      for (let depth = 2.15; depth < d - 1.04; depth += 2.19) {
+        for (const side of [-1, 1]) {
+          const u = x + side * w * 0.267,
+            z = s * (cross + depth)
+          books(u, z, w * 0.355)
+          sign(String(++n).padStart(2, '0'), u, 1.851, z - s * 0.319, 0.412, 0.191, s === 1 ? Math.PI : 0)
+        }
+      }
+    } else if (cafe || r.style === 'service') {
+      if (cafe) livingWall(x, far, s, Math.min(5.5, w - 0.7))
+      const v = center + s * 1.42
+      welcome(x, v, Math.min(w - 0.8, 4.41), r.title, -s)
+      if (cafe) {
+        const shelfWidth = 4.72
+        b.box(wood, timber, x, 1.22, far - s * 0.51, shelfWidth, 0.125, 0.51)
+        for (let j = 0; j < 10; j++) {
+          const u = x - 1.88 + j * 0.322
+          cylinder(u, 1.354, far - s * 0.56, 0.058, 0.041, 0.135, 0xf5eee3)
+          cylinder(u, 1.43, far - s * 0.56, 0.061, 0.062, 0.019, 0x392319)
+        }
+        sign('Coffee   •   Tea   •   Pastries', x, 2.13, far - s * 0.49, 3.71, 0.453, s === 1 ? Math.PI : 0)
+        block(x, far - s * 0.52, shelfWidth, 0.49)
+        for (const i of [-1, 1]) cylinder(x + i * 0.73, 1.143, v, 0.058, 0.046, 0.18, 0xece2d2)
+      }
+      for (const side of [-1, 1]) table(x + side * spacing, center - s * 1.53, 'round')
+      for (const side of [-1, 1]) pendant(x + side, v, 2.6)
+    } else if (r.style === 'fan') {
+      const rowSpacing = (d - 6.09) / 5
+      {
+        const slab = (from: number, to: number, lift: number) => {
+          const z = s * (cross + (from + to) / 2),
+            sw = w - 0.149
+          tiers.push({ x, z, w: sw, d: to - from, h: lift })
+          b.box(rug, 0x7b766d, x, lift / 2, z, sw, lift, to - from, 2.21)
+          b.box(metal, brass, x, lift - 0.017, s * (cross + to), sw, 0.034, 0.044)
+        }
+        for (let i = 0; i < 4; i++) slab(0.18 + i * 0.234, 0.414 + i * 0.234, (i + 1) * 0.124)
+        for (let i = 0; i < 5; i++)
+          slab(i === 0 ? 1.116 : 2.667 + (i - 1) * rowSpacing, 2.667 + i * rowSpacing, (5 - i) * 0.124)
+      }
+      const board = far - s * 0.45
+      b.box(metal, dark, x, 1.851, board, 6.047, 2.473, 0.179)
+      b.box(plain, 0xe6e2d6, x, 1.851, board - s * 0.105, 5.921, 2.368, 0.043)
+      b.box(plain, 0xe7efe9, x, 1.978, board - s * 0.152, 4.337, 1.994, 0.032)
+      sign(r.title, x, 2.604, board - s * 0.178, 4.2, 0.389, s === 1 ? Math.PI : 0)
+      for (let i = 0; i < 5; i++) {
+        const d = 0.83 + rng() * 0.876
+        b.box(plain, 0x5e7174, x + s * (1.815 - d / 2), 2.195 - i * 0.218, board - s * 0.179, d, 0.058, 0.012)
+        const v = 0.37 + rng() * 0.858
+        b.box(
+          plain,
+          i % 2 === 0 ? theme.color : 0x967438,
+          x - s * (0.416 + i * 0.333),
+          1.141 + 0.5 * v,
+          board - s * 0.182,
+          0.266,
+          v,
+          0.013,
+        )
+      }
+      for (const a of [-1, 1]) b.box(metal, dark, x + a * 2.74, 0.35, board, 0.126, 0.69, 0.126)
+      block(x, board, 6.12, 0.35)
+      const lectern = x + w * 0.317,
+        front = board - s * 1.25
+      b.box(wood, timber, lectern, 0.567, front, 0.825, 1.136, 0.54)
+      b.box(wood, timber, lectern, 1.145, front, 1.037, 0.062, 0.667)
+      b.box(plain, theme.color, lectern, 0.778, front - s * 0.275, 0.697, 0.562, 0.029)
+      block(lectern, front, 1.055, 0.665)
+      for (let k = 0; k < 6; k++)
+        for (const side of [-1, 1]) {
+          const z = s * (cross + 2.154 + (k * (d - 6.09)) / 5)
+          const lift = (5 - k) * 0.124
+          {
+            // Shallow fans maintain clear radial aisles towards the lectern.
+            const n = k > 3 ? 2 : 3,
+              step = Math.min(w * 0.113, 1.398)
+            for (let q = 0; q < n; q++) {
+              const u = x + side * (1.432 + q * step) * (1.025 - 0.034 * k),
+                shift = q * q * 0.095
+              const v = z + s * shift,
+                angle = -s * side * (0.044 + 0.115 * q)
+              b.geometry(
+                wood,
+                timber,
+                new T.BoxGeometry(step * 0.88, 0.078, 0.574).rotateY(angle).translate(u, lift + 0.731, v),
+              )
+              b.box(metal, dark, u, lift + 0.357, v, 0.118, 0.712, 0.373)
+              chair(u, v - s * 0.593, -s, false, lift)
+              block(u, v, step * 0.884, 0.593)
+            }
+          }
+        }
+    } else if (r.style === 'lecture' || r.style === 'computer' || r.style === 'studio') {
+      const board = far - s * 0.45
+      b.box(metal, dark, x, 1.749, board, 3.92, 2.06, 0.133)
+      b.box(plain, 0xf4f2df, x, 1.749, board - s * 0.081, 3.78, 1.936, 0.032)
+      for (let k = 0; k < 5; k++)
+        b.box(plain, 0x5c7376, x - 0.59, 2.33 - k * 0.253, board - s * 0.11, 0.53 + rng() * 1.77, 0.019, 0.01)
+      for (const side of [-1, 1]) b.box(metal, dark, x + side * 1.64, 0.593, board, 0.072, 1.16, 0.068)
+      block(x, board, 3.92, 0.26)
+      const n = Math.min(5, Math.max(2, Math.floor((d - 2.62) / 2.25)))
+      for (let j = 0; j < n; j++)
+        for (const a of [-1, 1]) {
+          const z = s * (cross + 2.1 + (j * (d - 4.9)) / Math.max(n - 1, 1))
+          table(
+            x + a * spacing,
+            z,
+            r.style === 'computer' ? 'computer' : r.style === 'studio' ? 'desk' : 'class',
+            -s,
+          )
+        }
+    } else if (r.style === 'gallery' || r.style === 'maps') {
+      for (const a of [-1, 1]) {
+        const u = x + a * spacing
+        for (const side of [-1, 1]) {
+          const z = center + side * d * 0.236
+          b.box(wood, timber, u, 0.413, z, 2.36, 0.81, 1.21)
+          b.box(m.glass, 0xffffff, u, 1.133, z, 2.31, 0.649, 1.17)
+          b.box(metal, brass, u, 1.466, z, 2.34, 0.035, 1.196)
+          b.box(plain, 0xeee3c7, u, 1.475, z, 2.28, 0.023, 1.14)
+          for (let k = 0; k < 5; k++) {
+            const color = [0xb6986a, 0x8ea591, 0x966244, 0x7a5f52][k % 4]
+            if (r.style === 'gallery')
+              cylinder(u - 0.79 + k * 0.4, 1.616, z, 0.077 + rng() * 0.116, 0.098, 0.29, color)
+            else b.box(plain, color, u - 0.83 + k * 0.41, 1.493, z, 0.317, 0.013, 0.25 + rng() * 0.43)
+          }
+          block(u, z, 2.36, 1.21)
+          shadow(u, z, 2.42, 1.31)
+        }
+      }
+    } else if (study || r.style === 'portico' || r.style === 'seminar') {
+      const round = r.style === 'portico'
+      const rows = round ? 4 : d > 11 ? 3 : 2
+      for (let j = 0; j < rows; j++)
+        for (const a of [-1, 1]) {
+          const v = center + (j - (rows - 1) / 2) * ((d - (round ? 1.31 : 0.56)) / rows)
+          table(x + a * spacing, v, study ? 'light' : round ? 'round' : 'desk')
+          if (!study) pendant(x + a * spacing, v, 2.49)
+        }
+    } else {
+      for (const a of [-1, 1]) {
+        const u = x + a * spacing
+        for (const j of [-1, 1]) chair(u, center + 1.24 * j, j, true)
+        cylinder(u, 0.36, center, 0.52, 0.517, 0.103, timber, wood)
+        cylinder(u, 0.18, center, 0.091, 0.26, 0.31, dark, metal)
+        shadow(u, center, 1.19, 1.19)
+        block(u, center, 1.08, 1.08)
+        books(u, far, w * 0.33, true)
+      }
+    }
+    plant(x + w * 0.5 - 0.62, s * (cross + 0.72), 0.88)
+  }
+  return { solid: block, surface, decorate, plant, books, chair, welcome, pendant, table, livingWall }
+}

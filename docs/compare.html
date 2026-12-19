@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>McKeldin Mall · Field comparisons</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #142226;
+      color: #faf7ee;
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
+    }
+    main {
+      margin: auto;
+      width: min(94vw, 1240px, calc(147vh - 335px));
+      min-width: min(94vw, 540px);
+      padding: clamp(16px, 3.2vh, 42px) 0;
+    }
+    header,
+    footer,
+    nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header {
+      justify-content: space-between;
+      gap: 10px 30px;
+    }
+    h1 {
+      margin: 0;
+      font:
+        normal clamp(30px, 4vw, 50px)/1.13 Georgia,
+        serif;
+      letter-spacing: -0.035em;
+    }
+    header img {
+      width: 34px;
+      margin: 0 10px 0 0;
+      vertical-align: -1px;
+    }
+    nav {
+      gap: 3px;
+    }
+    button,
+    a {
+      color: #f6d883;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button {
+      background: none;
+      border: 0;
+      padding: 10px 12px;
+      font: 500 15px/1.2 system-ui;
+      border-radius: 8px;
+      color: #c9d3d4;
+    }
+    button[aria-pressed='true'] {
+      background: #ffe29b;
+      color: #122125;
+    }
+    a {
+      border-bottom: 1px solid #ffe29b80;
+      white-space: nowrap;
+    }
+    button:hover {
+      background: #f6d88320;
+      color: #fff;
+    }
+    button[aria-pressed='true']:hover {
+      background: #ffe29b;
+      color: #122125;
+    }
+    :focus-visible {
+      outline: 3px solid white;
+      outline-offset: 4px;
+    }
+    figure {
+      position: relative;
+      aspect-ratio: 1672/941;
+      isolation: isolate;
+      border-radius: 14px;
+      overflow: hidden;
+      margin: 18px 0;
+      background: #223a41;
+      --pos: 33%;
+    }
+    figure img,
+    input {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      user-select: none;
+      pointer-events: none;
+    }
+    #earlier {
+      clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+    }
+    input {
+      opacity: 0;
+      cursor: ew-resize;
+      pointer-events: auto;
+      margin: 0;
+      touch-action: pan-y;
+    }
+    figure:focus-within {
+      outline: 3px solid #ffe29b;
+      outline-offset: 3px;
+    }
+    i {
+      height: 100%;
+      position: absolute;
+      left: var(--pos);
+      top: 0;
+      border-left: 2px solid white;
+      filter: drop-shadow(0 1px 3px #0005);
+      pointer-events: none;
+    }
+    i:after {
+      content: '↔';
+      position: absolute;
+      background: white;
+      color: #132126;
+      top: 50%;
+      left: -1px;
+      font: 23px/44px system-ui;
+      text-align: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+    b {
+      position: absolute;
+      bottom: 3%;
+      font-size: 13px;
+      font-weight: 550;
+      letter-spacing: 0.02em;
+      border-radius: 6px;
+      background: #152125df;
+      padding: 6px 11px;
+      pointer-events: none;
+    }
+    #before {
+      left: 2%;
+    }
+    #after {
+      right: 2%;
+      color: #ffe29b;
+    }
+    footer {
+      justify-content: space-between;
+      align-items: flex-start;
+      color: #cdd6d6;
+    }
+    p {
+      margin: 0;
+      max-width: 73ch;
+    }
+    small {
+      color: #a2b6b8;
+      display: block;
+      margin-top: 12px;
+    }
+    @media (max-width: 720px) {
+      main {
+        width: 94vw;
+      }
+      nav {
+        gap: 0;
+      }
+      button {
+        padding: 8px;
+        font-size: 13px;
+      }
+      header img {
+        width: 26px;
+      }
+      b {
+        font-size: 11px;
+        padding: 4px 7px;
+      }
+      i:after {
+        line-height: 33px;
+        width: 33px;
+        height: 33px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1><img src="../public/compass.svg" alt="" />McKeldin Mall</h1>
+      <nav aria-label="Compare a viewpoint"></nav>
+    </header>
+    <figure>
+      <img id="latest" alt="Current reconstruction" />
+      <img id="earlier" alt="First playable build" />
+      <i aria-hidden="true"></i>
+      <b id="before">Earlier</b><b id="after">Current</b>
+      <input type="range" aria-label="Amount of earlier view" min="0" max="100" value="33" />
+    </figure>
+    <footer>
+      <p aria-live="polite"></p>
+      <a rel="noreferrer" target="_blank">Open UMD photo ↗</a>
+    </footer>
+    <small
+      >Drag the divider or use the arrow keys. Both frames are from Chrome. The campus photographs open
+      on UMD sites.</small
+    >
+  </main>
+  <script>
+    const frames = [
+      [
+        'Fountain',
+        'fountain',
+        'Follow the steps up the five pools. The narrower cascades, dark tiled spillways, granite joints and black benches bring the water closer to the university’s photos.',
+        'https://mdi.umd.edu/sites/default/files/styles/optimized/public/2020-11/CommencementVirtualBackgrounds_UMD_0012-3.jpg?itok=Ure9fKC5',
+      ],
+      [
+        'Seated',
+        'seated',
+        'Look across the lower pool. Reflections now pick up the varied crowns, nearby bench and a darker, thinner sheet of falling water.',
+        'https://odk.umd.edu/sites/default/files/styles/optimized/public/2026-05/ODK-Fountain-McKeldin-Mall.JPG?itok=3jEu6NMm',
+      ],
+      [
+        'East lawn',
+        'east-lawn',
+        'Look uphill from the east lawn. The library is framed by two broad green trees. The lamps follow the outer walks and leave the center of the lawn open.',
+        'https://umd-main.transforms.svdcdn.com/production/umd/images/default/Mall_07132021_JC_1488-1.jpg?dm=1729188663&fit=max&fm=webp&h=1024&q=80&s=3d32bbf4370b3e73ad582259ca6ea23e&w=1024',
+      ],
+      [
+        'Library',
+        'library',
+        'Look for the recessed arches, paired columns and projecting trim. The views are from two separate walks, so the camera positions vary slightly.',
+        'https://umd-main.transforms.svdcdn.com/production/umd/images/default/FirstDayClasses_08292022_SC_32861.jpg?auto=compress&dm=1729799877&fit=crop&h=1012&s=b1f1c692b00f3fb4a1857ae796c604d8&w=1800',
+      ],
+      [
+        'Plaza',
+        'plaza',
+        'Look downhill past the railings. Trees now cast long shadows across the paths, with the rooflines behind the administration building fading into the haze.',
+        'https://cvs.umd.edu/sites/default/files/styles/optimized/public/2022-01/odk.jpg?itok=Dcc8ftgt',
+      ],
+    ]
+    const q = (s) => document.querySelector(s)
+    function split() {
+      const amount = q('input').valueAsNumber
+      q('figure').style.setProperty('--pos', amount + '%')
+      q('input').setAttribute('aria-valuetext', amount + '% earlier view')
+      q('#before').hidden = amount < 17
+      q('#after').hidden = amount > 83
+    }
+    frames.forEach(([name, key, note, url], i) => {
+      const button = document.createElement('button')
+      button.textContent = name
+      q('nav').append(button)
+      button.onclick = () => {
+        document
+          .querySelectorAll('button')
+          .forEach((other) => other.setAttribute('aria-pressed', String(other === button)))
+        q('#latest').src = 'realism/' + key + '.jpg'
+        q('#earlier').src = key + '.jpg'
+        q('p').textContent = note
+        q('a').href = url
+      }
+    })
+    q('button').click()
+    q('input').oninput = split
+    split()
+  </script>
+</html>

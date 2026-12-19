@@ -1,0 +1,659 @@
+import { district } from './district'
+import { conversation } from './conversation'
+import { isOpen } from './campus'
+import { nearBronze } from './terrapin'
+import * as T from 'three'
+import { explore } from './explore'
+import { fixtures } from './fixtures'
+import { weather } from './conditions'
+import { environment, climate } from './environment'
+import { createLand } from './land'
+import { createArchitecture } from './architecture'
+import { createFountain } from './fountain'
+import { createStudents } from './students'
+import { grove } from './grove'
+import { areaName, arrivals, elevation, Walker, clamp, Adaptive } from './world'
+import { el, initMenu, reflectSettings, input, preference, menu, notify, value } from './menu'
+import { Soundscape } from './audio'
+import { Trace, testPose } from './trace'
+
+function start() {
+  const canvas = el<HTMLCanvasElement>('world')
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.info.autoReset = false
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  const scene = new T.Scene()
+  scene.background = new T.Color(0xc7dce6)
+  scene.fog = new T.FogExp2(0xcddde5, 0.00195)
+  const camera = new T.PerspectiveCamera(52, 1, 0.13, 1050)
+  const sun = new T.DirectionalLight(0xffedcb, 2.78)
+  const hemi = new T.HemisphereLight(0xddecff, 0xf0c9a7, 1.36)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00024
+  sun.shadow.normalBias = 0.029
+  sun.shadow.radius = 1.65
+  scene.add(hemi, sun, sun.target)
+  const land = createLand(scene)
+  const arch = createArchitecture(scene, elevation)
+  const ground = (x: number, z: number) => arch.surface(x, z) ?? elevation(x, z)
+  const trees = grove(scene, land, arch.blocked)
+  const { lamps } = trees
+  const details = fixtures(scene, land)
+  land.illuminate(lamps)
+  const updateEnvironment = environment(scene, sun, hemi, renderer, lamps)
+  const pool = createFountain(scene, ground)
+  const reserved = pool.seats.find((s) => s.z < -5 && Math.abs(s.x - 52.48) < 0.5)
+  const seats = [...pool.seats.filter((s) => s !== reserved), ...details.seats]
+  const students = createStudents(scene, ground, reserved, renderer)
+  let figuresReady = false
+  students.ready.then(() => (figuresReady = true))
+  const sounds = new Soundscape(pool.falls)
+  const player = new Walker(
+    (x, z, r) =>
+      pool.inside(x, z, r) ||
+      details.blocked(x, z, r) ||
+      arch.blocked(x, z, r) ||
+      trees.blocked(x, z, r),
+    seats,
+  )
+  students.setNavigation(player.blocked, land.paved)
+  const testSeat = seats.find((s) => s.x > 62 && s.z > -3) ?? seats[0]
+  const auto = new Adaptive()
+  const keys = new Set<string>()
+  let water = 2,
+    shadows = 2,
+    pixels = 2
+  let dirtyShadows = true,
+    clock = 0,
+    stepDistance = 0,
+    accum = 0,
+    eye = 0,
+    snap = true
+  let bench: Trace | null = null
+  let previous = 0,
+    prevHUD = 0,
+    frames = 0,
+    rate = 0,
+    oldTime = 0,
+    ready = false,
+    lastShadow = -10
+  type Report = ReturnType<Trace['finish']>
+  let lastReport: Report | Report[] | undefined
+  const runs = ['Walk 1', 'Walk 2', 'Walk 3', 'Auto', 'Seated', 'Sky only']
+  let suite: null | { settings: string[]; level: number; reports: Report[] } = null
+  const options = ['quality', 'water', 'shadows', 'pixels', 'fov']
+  let readyMs = 0
+  const gl = renderer.getContext()
+  const gpu = gl.getExtension('WEBGL_debug_renderer_info')
+  const device = gpu ? gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
+  const clear = () => {
+    keys.clear()
+    player.stop()
+    accum = stepDistance = 0
+  }
+  const campus = district(player, (room) => {
+    clear()
+    students.setInterior(room)
+    chat.end()
+    sounds.door(!!room)
+    views.cancel()
+    snap = dirtyShadows = true
+    prevHUD = 0
+    camera.near = room ? 0.06 : 0.13
+    camera.updateProjectionMatrix()
+    document.body.classList.toggle('inside', !!room)
+  })
+  const chat = conversation(player, students, campus)
+  const surface = (x: number, z: number) => campus.room?.surface(x, z) ?? ground(x, z)
+  function travel(index: number) {
+    notify('')
+    chat.end()
+    campus.leave()
+    views.cancel()
+    if (views.openPanel) views.close()
+    const target = arrivals[index]
+    if (!player.place(target)) {
+      notify('That spot is blocked. Try another destination.')
+      return
+    }
+    clear()
+    snap = dirtyShadows = true
+  }
+  function size() {
+    const w = suite ? 1440 : innerWidth,
+      h = suite ? 900 : innerHeight
+    canvas.style.objectFit = suite ? 'contain' : 'fill'
+    const maxPixels = [1e6, 1.5e6, 2.1e6, Infinity][pixels]
+    const scale = Math.min(suite ? 2 : devicePixelRatio, Math.sqrt(maxPixels / (w * h)))
+    const W = Math.max(1, Math.floor(w * scale)),
+      H = Math.max(1, Math.floor(h * scale))
+    if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false)
+    camera.aspect = w / h
+    camera.fov = views.photo ? value('lens') : value('fov')
+    camera.updateProjectionMatrix()
+  }
+  function apply() {
+    const next = input('quality').value === 'auto'
+    if (next !== auto.auto) auto.reset()
+    if (!next && auto.auto) {
+      for (const id of ['water', 'shadows', 'pixels']) input(id).value = preference(id) ?? '2'
+    }
+    auto.auto = next
+    if (auto.auto) {
+      water = shadows = auto.level
+      pixels = auto.level === 0 ? 1 : 2
+      input('water').value = String(water)
+      input('shadows').value = String(shadows)
+      input('pixels').value = String(pixels)
+    } else {
+      water = value('water')
+      shadows = value('shadows')
+      pixels = value('pixels')
+    }
+    dirtyShadows = true
+    size()
+    sounds.volume(value('volume') / 100)
+    reflectSettings()
+  }
+  function compare() {
+    if (!suite) return
+    const index = suite.reports.length
+    auto.level = 2
+    auto.auto = index === 3
+    const preset = [auto.auto ? 'auto' : 'manual', index === 5 ? '0' : '2', '2', '2', '52']
+    options.forEach((id, i) => (input(id).value = preset[i]))
+    apply()
+    run(index < 4 ? 'walk' : 'seat')
+  }
+  function run(mode: string) {
+    if (bench) return
+    chat.end()
+    if (campus.room) travel(1)
+    views.cancel()
+    if (mode === 'suite') {
+      suite = { settings: options.map((id) => input(id).value), level: auto.level, reports: [] }
+      compare()
+      return
+    }
+    clear()
+    document.exitPointerLock?.()
+    const { x, z, yaw, pitch, seat } = player
+    bench = new Trace(
+      mode === 'walk' ? 'walk' : 'seat',
+      performance.now(),
+      { x, z, yaw, pitch },
+      seat,
+      el('hud').hidden,
+      {
+        device,
+        climate: { ...climate },
+        readyMs,
+        width: canvas.width,
+        height: canvas.height,
+        dpr: devicePixelRatio,
+        fov: camera.fov,
+        auto: auto.auto,
+        water,
+        shadows,
+        pixels,
+        volume: value('volume'),
+      },
+    )
+    auto.reset()
+    player.seat = mode === 'seat' ? testSeat : null
+    el('stats').hidden = el('hud').hidden = el('reveal').hidden = true
+    dirtyShadows = snap = true
+  }
+  function stopRun(success: boolean) {
+    if (!bench) return
+    const test = bench
+    bench = null
+    Object.assign(player, test.saved, { seat: test.seat })
+    snap = dirtyShadows = true
+    auto.reset()
+    clear()
+    el('hud').hidden = test.hidden
+    el('reveal').hidden = !test.hidden
+    el('stats').hidden = test.hidden || !input('meter').checked
+    notify('')
+    const r = success ? test.finish() : null
+    const summary = el('summary')
+    if (suite) {
+      if (r) suite.reports.push(r)
+      if (r && suite.reports.length < runs.length) {
+        compare()
+        return
+      }
+      const { settings, level, reports } = suite
+      suite = null
+      auto.level = level
+      options.forEach((id, i) => (input(id).value = settings[i]))
+      apply()
+      if (!r) {
+        notify('Test canceled')
+        return
+      }
+      lastReport = reports
+      const table = document.createElement('table')
+      const header = table.createTHead().insertRow()
+      for (const col of ['View', 'FPS', 'p95', 'p99', 'Peak', 'At (s)', '>50']) {
+        const cell = document.createElement('th')
+        cell.textContent = col
+        header.append(cell)
+      }
+      const rows = table.createTBody()
+      reports.forEach((v, i) => {
+        const row = rows.insertRow()
+        for (const n of [runs[i], v.fps, v.p95Ms, v.p99Ms, v.worstMs, v.worstAtMs / 1000, v.over50]) {
+          row.insertCell().textContent = typeof n === 'number' ? String(+n.toFixed(2)) : n
+        }
+      })
+      summary.replaceChildren(table)
+      const changes = reports[3].phases.map(
+        (p) => ['Low', 'Balanced', 'High'][p.level] + ' ' + Math.floor(p.time) + 's',
+      )
+      el('results').querySelector('p')!.textContent =
+        'Frame times in ms · 1833 × 1145 · Loaded in ' + readyMs + ' ms · Auto ' + changes.join(' → ')
+    } else {
+      if (!r) {
+        notify('Test canceled')
+        return
+      }
+      lastReport = r
+      summary.replaceChildren()
+      el('results').querySelector('p')!.textContent =
+        (test.mode === 'seat' ? 'Seated' : 'Walk') +
+        ' · ' +
+        r.fps +
+        ' FPS · 95th percentile ' +
+        r.p95Ms +
+        ' ms · ' +
+        r.over50 +
+        ' pauses over 50 ms'
+    }
+    el('results').hidden = false
+    ui.open(false, 'metrics')
+    el('results').scrollIntoView({ block: 'nearest' })
+  }
+  el('download').onclick = () => {
+    if (!lastReport) return
+    const a = document.createElement('a')
+    a.download =
+      'mckeldin-' +
+      (Array.isArray(lastReport) ? 'comparison' : lastReport.mode) +
+      '-' +
+      Date.now() +
+      '.json'
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' }),
+    )
+    a.href = url
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  }
+  const views = explore(
+    player,
+    keys,
+    (lens) => {
+      camera.fov = lens
+      camera.updateProjectionMatrix()
+    },
+    () => {
+      clear()
+      dirtyShadows = snap = true
+    },
+    travel,
+    campus,
+  )
+  const ui = initMenu(player, apply, travel, run, campus.exterior)
+  const directory = () => {
+    clear()
+    chat.end()
+    if (views.openPanel) views.close()
+    campus.floors()
+  }
+  el('buildings').onclick = directory
+  el('allPlaces').onclick = directory
+  menu.addEventListener('close', () => {
+    previous = 0
+  })
+  new MutationObserver(() => {
+    if (menu.open) chat.end()
+  }).observe(menu, { attributes: true, attributeFilter: ['open'] })
+  for (const id of ['travel', 'options'])
+    el(id).addEventListener(
+      'click',
+      () => {
+        if (views.openPanel) views.close()
+      },
+      { capture: true },
+    )
+  apply()
+  travel(1)
+  views.restore()
+  window.addEventListener('hashchange', () => {
+    if (!menu.open && !bench) views.restore()
+  })
+  const activity = () => sounds.start()
+  window.addEventListener('pointerdown', activity, { capture: true })
+  window.addEventListener('keydown', activity, { capture: true })
+  const hideLocked = () => {
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.()
+  }
+  function interact() {
+    if (views.openPanel) return
+    if (!player.seat && campus.interact()) return
+    if (!player.seat && !campus.room && nearBronze(player.x, player.z)) {
+      notify('A little luck for the walk back.')
+      return
+    }
+    const seat = player.nearby()
+    if (
+      !player.seat &&
+      seat &&
+      students.nearby().some((p) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.5)
+    ) {
+      notify('Someone is sitting here.')
+      return
+    }
+    if (player.toggleSeat()) {
+      clear()
+      dirtyShadows = true
+      prevHUD = 0
+    }
+  }
+  el('action').onclick = interact
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (bench) {
+      if (e.code === 'Escape') stopRun(false)
+      return
+    }
+    if (menu.open) {
+      if (['KeyM', 'KeyB'].includes(e.code) && !e.repeat) {
+        e.preventDefault()
+        menu.close()
+      }
+      return
+    }
+    if (
+      (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) &&
+      (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Enter')
+    )
+      return
+    if (e.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(e.code)) return
+    if (!e.repeat && chat.key(e.code)) return
+    keys.add(e.code)
+    if (e.code.startsWith('Arrow') || (e.code === 'Space' && views.photo)) e.preventDefault()
+    if (e.repeat) return
+    switch (e.code) {
+      case 'KeyB':
+        directory()
+        break
+      case 'KeyF':
+        if (!views.openPanel) chat.start()
+        break
+      case 'KeyC':
+        clear()
+        views.open(true)
+        break
+      case 'KeyT':
+        clear()
+        views.open(false)
+        break
+      case 'KeyE':
+        if (views.photo) el('capture').click()
+        else interact()
+        break
+      case 'KeyM':
+        clear()
+        if (views.openPanel) views.close()
+        ui.open(true)
+        break
+      case 'KeyH':
+        ui.toggle()
+        break
+      case 'KeyR':
+        travel(1)
+        break
+      case 'Escape':
+        if (document.pointerLockElement) hideLocked()
+        else if (views.openPanel) views.dismiss()
+        break
+    }
+  })
+  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  window.addEventListener('blur', () => {
+    clear()
+    stopRun(false)
+  })
+  document.addEventListener('visibilitychange', () => {
+    previous = 0
+    clear()
+    sounds.volume(document.hidden ? 0 : value('volume') / 100)
+    stopRun(false)
+  })
+  window.addEventListener('resize', () => {
+    stopRun(false)
+    size()
+  })
+  document.addEventListener('pointerlockchange', clear)
+  document.addEventListener('pointerlockerror', () => notify('Drag to look around'))
+  let drag: null | { x: number; y: number; distance: number } = null
+  const look = (dx: number, dy: number) => {
+    if (menu.open || bench) return
+    const sensitivity = (0.00235 * value('sensitivity')) / 75
+    player.yaw -= dx * sensitivity
+    player.pitch = clamp(player.pitch - dy * sensitivity, -1.46, 1.46)
+  }
+  canvas.onpointerdown = (e) => {
+    if (bench || document.pointerLockElement || e.button !== 0) return
+    canvas.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, y: e.clientY, distance: 0 }
+  }
+  canvas.onpointermove = (e) => {
+    if (!drag || document.pointerLockElement) return
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    drag.distance += Math.abs(dx) + Math.abs(dy)
+    drag.x = e.clientX
+    drag.y = e.clientY
+    look(dx, dy)
+  }
+  document.onmousemove = (e) => {
+    if (document.pointerLockElement === canvas) look(e.movementX, e.movementY)
+  }
+  canvas.onpointerup = (e) => {
+    if (!drag) return
+    if (drag.distance < 5 && e.pointerType === 'mouse' && canvas.requestPointerLock) {
+      const p = canvas.requestPointerLock()
+      p?.catch(() => notify('Drag to look around'))
+    }
+    drag = null
+  }
+  canvas.onlostpointercapture = () => (drag = null)
+  const getKey = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
+  const step = 1 / 60
+  function tick(dt: number, now: number, elapsed: number) {
+    if (bench) {
+      const t = bench.time(now)
+      Object.assign(player, testPose(bench.mode, t, testSeat))
+      if (bench.mode === 'walk' && (stepDistance += 1.45 * dt) > 0.74) {
+        stepDistance = 0
+        sounds.step(land.paved(player.x, player.z), false)
+      }
+      if (auto.auto && bench.phases.at(-1)?.level !== auto.level)
+        bench.phases.push({ time: t, level: auto.level })
+      const text =
+        (suite ? suite.reports.length + 1 + ' / 6 · ' : '') +
+        (bench.mode === 'walk' ? 'Walking' : 'Seated') +
+        ' · ' +
+        Math.ceil(bench.duration - t) +
+        ' s · Esc to cancel'
+      if (el('notice').textContent !== text) notify(text, 0)
+    } else if (views.photo && !menu.open) {
+      views.move(dt)
+    } else if (!menu.open) {
+      accum += dt
+      const forward = getKey('KeyW', 'ArrowUp') - getKey('KeyS', 'ArrowDown')
+      const side = getKey('KeyD', 'ArrowRight') - getKey('KeyA', 'ArrowLeft')
+      const sprint = !!getKey('ShiftLeft', 'ShiftRight')
+      while (accum >= step) {
+        stepDistance += player.step(forward, side, sprint, step)
+        if (stepDistance > (sprint ? 1.25 : 0.74)) {
+          stepDistance = 0
+          sounds.step(!!campus.room || land.paved(player.x, player.z), sprint)
+        }
+        accum -= step
+      }
+    } else {
+      clear()
+    }
+    const { x, z, yaw, pitch, seat } = player
+    const goal = views.photo
+      ? surface(x, z) + value('altitude')
+      : seat
+        ? seat.y + 0.78
+        : surface(x, z) + 1.65
+    eye = snap ? goal : T.MathUtils.damp(eye, goal, 14, dt)
+    snap = false
+    camera.position.set(x, eye, z)
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    const seconds = bench ? bench.time(now) : clock
+    updateEnvironment(elapsed, seconds, camera, !bench && !menu.open)
+    const room = campus.room
+    students.setPlayerSeat(seat)
+    students.update(seconds, camera, auto.auto ? auto.level : 2)
+    sounds.update(x, eye, z, yaw, clock, students.nearby(), room, campus.nearest().d)
+    if (room) {
+      room.update(seconds, camera)
+      if (!isOpen(room.building, climate.date, climate.hour)) {
+        if (views.openPanel) views.close()
+        campus.leave()
+        notify(room.building.name + ' has closed.')
+        return
+      }
+      renderer.shadowMap.needsUpdate = dirtyShadows
+      dirtyShadows = false
+      return
+    }
+    land.update(seconds, camera, auto.auto ? auto.level : 2)
+    arch.update(seconds)
+    trees.update(seconds, camera, auto.auto ? auto.level : 2)
+    pool.update(seconds, camera, water)
+    if (dirtyShadows || clock - lastShadow >= [0.12, 0.07, 0.033][shadows]) {
+      // Expand the shadow camera in aerial photo mode, with a smooth
+      // handoff to the broad ground shadows outside the close-up view.
+      const lift = views.photo ? T.MathUtils.smoothstep(value('altitude'), 5, 57) : 0
+      const radius = [32, 52, 76][shadows] + Math.round(239 * lift)
+      const range = 140 + 320 * lift
+      if (sun.shadow.camera.right !== radius) {
+        Object.assign(sun.shadow.camera, {
+          left: -radius,
+          right: radius,
+          top: radius,
+          bottom: -radius,
+          near: 2,
+          far: range * 2 + 20,
+        })
+        sun.shadow.camera.updateProjectionMatrix()
+      }
+      const cx = Math.round((x * (1 - lift) + 10 * lift) / 4) * 4,
+        cz = Math.round((z * (1 - lift)) / 4) * 4
+      sun.target.position.set(cx, 6, cz)
+      sun.position.copy(weather.sun)
+      if (weather.sun.y < 0) sun.position.set(-0.9, 0.35, 0.32)
+      sun.position.y = Math.max(0.15, sun.position.y)
+      sun.position.setLength(range).add(sun.target.position)
+      renderer.shadowMap.needsUpdate = true
+      dirtyShadows = false
+      lastShadow = clock
+    }
+  }
+  function hud(now: number) {
+    const { x, z, yaw, seat } = player
+    if (now - prevHUD < 100 && !menu.open) return
+    prevHUD = now
+    views.tick()
+    chat.update(!!bench || views.openPanel || menu.open || el('hud').hidden)
+    const room = campus.room
+    const nearDoor = campus.nearest()
+    const area = room
+      ? room.building.code + ' · ' + room.floor + ' · ' + room.zone(x, z)
+      : nearDoor.d < 10
+        ? nearDoor.door.label
+        : areaName(x, z)
+    if (el('where').textContent !== area) el('where').textContent = area
+    el('compass').style.transform = 'rotate(' + yaw + 'rad)'
+    const near = player.nearby()
+    const bronze = !room && nearBronze(x, z)
+    const prompt = campus.prompt()
+    el('action').hidden = !(seat || near || bronze || prompt)
+    el('action').querySelector('span')!.textContent = seat
+      ? 'Stand up'
+      : prompt
+        ? prompt
+        : room
+          ? 'Sit down'
+          : bronze
+            ? 'Touch the bronze for luck'
+            : near && details.seats.includes(near)
+              ? 'Sit on the bench'
+              : 'Sit on the edge'
+    if (!el('stats').hidden)
+      el('stats').textContent = rate + ' FPS · ' + canvas.width + ' × ' + canvas.height
+  }
+  function frame(now: number) {
+    if (menu.open && !bench && !dirtyShadows) {
+      previous = now
+      clear()
+      return
+    }
+    const before = performance.now(),
+      ms = previous ? now - previous : 0
+    previous = now
+    const dt = Math.min(0.1, ms / 1000)
+    clock += dt
+    if (now - oldTime > 650) {
+      rate = Math.round((frames * 1000) / (now - oldTime))
+      frames = 0
+      oldTime = now
+    }
+    frames++
+    if (clock > 2 && !menu.open && auto.sample(ms)) apply()
+    views.advance(ms)
+    tick(dt, now, ms / 1000)
+    hud(now)
+    renderer.info.reset()
+    renderer.render(campus.room?.scene ?? scene, camera)
+    views.afterRender(canvas)
+    if (bench) {
+      bench.timer.frame(now, { ...renderer.info.render, cpuMs: performance.now() - before })
+      if (bench.time(now) >= bench.duration) stopRun(true)
+    }
+    if (!ready && clock > 0.22 && (figuresReady || clock > 3)) {
+      ready = true
+      el('loading').style.opacity = '0'
+      setTimeout(() => {
+        el('loading').hidden = true
+        readyMs = Math.round(performance.now())
+      }, 380)
+    }
+  }
+  document.addEventListener('visibilitychange', () =>
+    renderer.setAnimationLoop(document.hidden ? null : frame),
+  )
+  renderer.setAnimationLoop(frame)
+}
+try {
+  start()
+} catch (error) {
+  const label = el('loading').querySelector('span')!
+  label.textContent = 'Unable to start 3D. Check WebGL 2 support and reload.'
+  console.error(error)
+}

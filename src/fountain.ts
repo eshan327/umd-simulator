@@ -1,0 +1,819 @@
+import * as THREE from 'three'
+import { weather } from './conditions'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { Reflector } from 'three/addons/objects/Reflector.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+// A local metre frame along county pad 49005. The grade grid resolves the terraces,
+// but the precise rim section and the fall between each pair are approximations.
+const west = { x: -0.247, z: -2.606 }
+const angle = Math.atan2(1.073, 74.127)
+const c = Math.cos(angle),
+  s = Math.sin(angle)
+const edges = [0, 14.78, 29.43, 44.15, 58.6, 74.135]
+const levels = [5.31, 4.76, 4.15, 3.53, 2.93]
+const half = 2.605,
+  stone = 0.48,
+  wet = half - stone
+const freeboard = 0.155,
+  throwX = 0.184,
+  endCap = 0.739,
+  throat = 1.465
+
+function world(x: number, z: number) {
+  return { x: west.x + x * c + z * s, z: west.z - x * s + z * c }
+}
+
+function inside(x: number, z: number, margin = 0) {
+  const dx = x - west.x,
+    dz = z - west.z
+  const u = dx * c - dz * s,
+    v = dx * s + dz * c
+  return u > -margin && u < edges[5] + margin && Math.abs(v) < half + margin
+}
+
+function randomStream() {
+  let seed = 64327
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+
+// One tileable field supplies normal slopes (RG), smooth turbulence (B) and
+// high-frequency grain (A). Use mipmaps to keep the ripples stable while moving.
+function rippleField() {
+  const n = 256,
+    random = randomStream()
+  const field = new Float32Array(n * n)
+  for (const cells of [8, 16, 32, 64]) {
+    const values = Float32Array.from({ length: cells * cells }, random)
+    const at = (x: number, y: number) => values[(y % cells) * cells + (x % cells)]
+    const t = (v: number) => v * v * (3 - 2 * v)
+    const lerp = THREE.MathUtils.lerp
+    for (let j = 0; j < n; j++) {
+      const v = (j * cells) / n,
+        y = Math.floor(v),
+        fy = t(v - y)
+      for (let i = 0; i < n; i++) {
+        const u = (i * cells) / n,
+          x = Math.floor(u),
+          fx = t(u - x)
+        field[j * n + i] +=
+          lerp(lerp(at(x, y), at(x + 1, y), fx), lerp(at(x, y + 1), at(x + 1, y + 1), fx), fy) *
+          Math.sqrt(8 / cells)
+      }
+    }
+  }
+  const data = new Uint8ClampedArray(n * n * 4)
+  const at = (i: number, j: number) => field[((j + n) % n) * n + ((i + n) % n)]
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const p = (j * n + i) * 4
+      data[p] = 128 + (at(i + 1, j) - at(i - 1, j)) * 460
+      data[p + 1] = 128 + (at(i, j + 1) - at(i, j - 1)) * 460
+      data[p + 2] = 128 + (at(i, j) - 1.28) * 245
+      data[p + 3] = random() * 255
+    }
+  const texture = new THREE.DataTexture(new Uint8Array(data.buffer), n, n)
+  texture.generateMipmaps = true
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.needsUpdate = true
+  return texture
+}
+
+let stoneTexture: THREE.DataTexture | undefined
+export function granite() {
+  if (stoneTexture) return stoneTexture
+  const size = 512,
+    data = new Uint8ClampedArray(size * size * 4),
+    random = randomStream()
+  // Warm granite with dark mineral grains on three scales.
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const p = (y * size + x) * 4
+      const grain = random()
+      const m =
+        x > 0 && random() < 0.35
+          ? data[p - 4]
+          : y > 0 && random() < 0.29
+            ? data[p - size * 4]
+            : 177 + random() * 60 - (grain < 0.09 ? 120 : grain < 0.32 ? 56 : 0)
+      data[p] = m
+      data[p + 1] = m - 3
+      data[p + 2] = m - 7
+      data[p + 3] = 255
+    }
+  const texture = new THREE.DataTexture(new Uint8Array(data.buffer), size, size)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.generateMipmaps = true
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  texture.needsUpdate = true
+  stoneTexture = texture
+  return texture
+}
+
+const waterVertex = /* glsl */ `
+  varying vec3 localPos;
+  varying vec3 worldPos;
+  varying vec2 bounds;
+  void main() {
+    localPos=position;
+    bounds=uv;
+    worldPos=(modelMatrix*vec4(position,1.)).xyz;
+    gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
+  }
+`
+
+const weatherUniforms = /* glsl */ `
+  uniform float time;
+  uniform float day;
+  uniform float rain;
+  uniform float autumn;
+  uniform float sunStrength;
+  uniform float haze;
+  uniform vec3 sunDir;
+  uniform vec3 zenith;
+  uniform vec3 horizon;
+  uniform sampler2D normalField;
+  const float throat = ${throat};
+  const float impact = ${throwX};
+  float hash(vec2 p) {
+    vec3 n=fract(vec3(p.xyx)*vec3(.103,.119,.097));
+    n+=dot(n,n.yzx+33.33);
+    return fract((n.x+n.y)*n.z);
+  }
+`
+
+const waterFragment = /* glsl */ `
+  ${weatherUniforms}
+  uniform float mirrorY;
+  uniform float reflectWeight;
+  uniform mat4 mirrorMatrix;
+  uniform sampler2D mirror;
+  varying vec3 localPos;
+  varying vec3 worldPos;
+  varying vec2 bounds;
+  const float halfWidth = ${wet};
+
+  // Two staggered grids of concentric waves fade before they touch cell edges.
+  vec2 raindrop(vec2 uv) {
+    vec2 cell=floor(uv);
+    float seed=hash(cell);
+    vec2 delta=fract(uv)-(.29+.42*vec2(hash(cell+5.),hash(cell+31.)));
+    float radius=length(delta);
+    float age=fract(time*(1.07+seed*.85)+seed*31.);
+    float pulse=radius-age*.267;
+    float amplitude=smoothstep(0.,.055,age)*(1.-age)*(1.-smoothstep(.018,.077,abs(pulse)));
+    return amplitude*delta/(.001+radius)*sin(164.*pulse);
+  }
+
+  // For off-screen rays and lower graphics tiers, approximate the line of
+  // canopy, red brick and pale columns around the open Mall.
+  vec3 skyline(vec3 r){
+    vec3 sky=mix(horizon,zenith,smoothstep(-.018,.56,r.y));
+    vec2 arc=vec2(atan(r.z,r.x)*1.48,r.y*2.);
+    vec4 crown=texture2D(normalField,arc);
+    float gap=abs(r.z);
+    float canopy=smoothstep(.09,.41,gap);
+    float treeLine=(.055+canopy*.24)*(.62+.56*crown.b+.22*crown.g);
+    float shape=smoothstep(treeLine-.017,treeLine+.017,r.y);
+    float ochre=smoothstep(.34,.85,crown.b)*autumn;
+    vec3 trees=mix(vec3(.034,.061,.047),vec3(.123,.076,.043),ochre)
+             *(.35+1.17*crown.b+.35*crown.a);
+    float library=(1.-smoothstep(.11,.135,gap))*step(.0,-r.x);
+    float facade=1.-smoothstep(.08,.088,r.y-.023*library*(1.-gap*8.));
+    float trim=(1.-smoothstep(.068,.086,gap))*step(.48,fract(r.z*39.));
+    vec3 brick=mix(vec3(.195,.082,.044),vec3(.49,.455,.407),trim);
+    vec3 ground=mix(trees,brick,library*facade)*(.075+.82*day)+.058*horizon;
+    return mix(ground,sky,shape*(1.-library*facade));
+  }
+
+  void main(){
+    vec2 p=localPos.xz;
+    vec3 look=cameraPosition-worldPos;
+    float dist=length(look);
+    vec3 v=look/dist;
+    float side=halfWidth-abs(p.y);
+    float xMin=min(bounds.x,p.x-${endCap});
+    float bank=min(side,min(bounds.y,xMin));
+    float channel=1.-smoothstep(throat-.035,throat+.014,abs(p.y));
+    float plume=exp(-1.49*abs(bounds.x-impact))*channel;
+    float taper=1.-smoothstep(8.,39.,dist);
+    vec4 a=texture2D(normalField,p*vec2(.45,.164)+vec2(-.056,.016)*time);
+    vec4 b=texture2D(normalField,p.yx*vec2(.32,.252)+vec2(.017,-.033)*time);
+    vec4 fine=texture2D(normalField,p*.94-vec2(.188,.059)*time);
+    vec2 slopes=(a.rg+b.gr-1.)*.082+(fine.gr-.5)*(.043*taper+.245*plume);
+    slopes.x+=.028*sin(bounds.x*34.+a.b*2.-time*8.3)*plume;
+    if (rain>.01 && taper>.01) {
+      slopes+=.107*rain*taper*(raindrop(p*2.47)+raindrop(p.yx*3.2+.17).yx);
+    }
+    vec3 n=normalize(vec3(slopes.x,1.,slopes.y));
+    vec3 r=reflect(-v,n);
+    float facing=clamp(dot(n,v),0.,1.);
+    float fresnel=.072+.889*pow(1.-facing,3.16);
+
+    // Refract to a dark ceramic bed. At the perimeter the view meets a
+    // vertical submerged tile wall before it reaches the floor.
+    vec3 ray=refract(-v,n,.751);
+    vec2 wallDist=vec2(ray.x<0.?xMin:bounds.y,halfWidth-sign(ray.z)*p.y);
+    vec2 hit=max(wallDist,vec2(.0))/max(abs(ray.xz),vec2(.001));
+    float depth=.32/abs(ray.y);
+    float travel=min(depth,min(hit.x,hit.y));
+    vec2 bedUV=p+ray.xz*travel;
+    if(travel<depth){
+      if(hit.x<hit.y)bedUV.x=travel*ray.y;
+      else bedUV.y=travel*ray.y;
+    }
+    vec2 tile=bedUV*12.5;
+    vec2 width=max(fwidth(tile),vec2(.001));
+    vec2 seam=smoothstep(.466-width*.5,.488+width*.5,abs(fract(tile)-.5));
+    float clarity=1.-smoothstep(.1,.78,max(width.x,width.y));
+    float grout=max(seam.x,seam.y);
+    float variation=hash(floor(tile));
+    vec3 bed=vec3(.018,.045,.055)*(1.+((variation-.5)*.35-.23*grout)*clarity);
+    float caustics=1.-smoothstep(.005,.095,abs(a.b-b.b-.04));
+    bed+=vec3(.010,.031,.035)*caustics*clarity*sunStrength;
+    float shadowShift=.52/max(.21,sunDir.y);
+    float bankSun=min(halfWidth-abs(p.y+sunDir.z*shadowShift),min(xMin+sunDir.x*shadowShift,bounds.y-sunDir.x*shadowShift));
+    bed*=1.-.50*sunStrength*(1.-smoothstep(-.055,.094,bankSun));
+    bed*=mix(.37,1.,step(depth,travel))*(.065+day*(.58+.37*sunStrength));
+
+    // Reproject the closest mirror to the reflected eye of every tier.
+    // Higher and lower pools share the distant reflected directions while
+    // retaining the near contact shadows and local rim reflections below.
+    vec3 env=skyline(r);
+    if(reflectWeight>.001){
+      vec3 delta=r-vec3(-v.x,v.y,-v.z);
+      vec3 projected=vec3(worldPos.x,-worldPos.z,mirrorY-worldPos.y);
+      projected+=vec3(delta.x,-delta.z,delta.y)*dist*.76;
+      vec4 q=mirrorMatrix*vec4(projected,1.);
+      vec2 uv=q.xy/max(.001,q.w);
+      vec2 border=min(uv,1.-uv);
+      float visible=smoothstep(.0,.055,min(border.x,border.y))*step(.05,q.w);
+      float parallax=smoothstep(.1,1.5,abs(mirrorY-worldPos.y));
+      vec3 rgb=texture2D(mirror,clamp(uv,.001,.999)).rgb;
+      env=mix(env,rgb,reflectWeight*visible*(.942-.25*parallax));
+    }
+    float reach=(halfWidth-sign(r.z)*p.y)/max(abs(r.z),.0001);
+    float darkEdge=1.-smoothstep(.084,.175,r.y*reach);
+    env=mix(env,vec3(.037,.043,.047)*(.1+day),darkEdge*.78);
+    vec3 color=mix(bed,env*.82,fresnel);
+    float glint=max(0.,dot(r,sunDir));
+    color+=vec3(1.,.83,.52)*sunStrength*(pow(glint,155.)*.48+pow(glint,1520.)*7.);
+    color*=.48+.52*smoothstep(.0,.18,bank);
+    color*=1.-channel*.79*(1.-smoothstep(impact-.073,impact,bounds.x));
+
+    // Small windrows of foam break up as they drift off the impact line.
+    vec4 eddy=texture2D(normalField,p*.86+slopes*.06-vec2(.19,.049)*time);
+    float wake=abs(bounds.x-impact+.106*(a.b-.5)+.077*(fine.b-.5));
+    float foam=exp(-11.1*wake)*(.10+eddy.b*.91+fine.b*.59+fine.a*.75);
+    foam+=plume*max(0.,eddy.b+.43*fine.a-.89);
+    float whites=channel*smoothstep(.26,.78,foam);
+    vec3 froth=vec3(.71,.79,.81)*(.47+.54*eddy.b+.53*fine.a)*(.053+.81*day);
+    color=mix(color,froth,whites);
+    float sparkle=smoothstep(.77,.96,eddy.b+.24*a.b)*pow(fine.a,7.);
+    color+=vec3(1.4,1.31,1.08)*sparkle*(.07+1.29*plume)*taper*sunStrength;
+    // Paired recessed wall lamps, plus a warmer row under each falling
+    // sheet. Distort their soft pools of light with the surface normal.
+    float night=1.-day;
+    if(night>.01){
+      vec2 at=p+slopes*.94;
+      float toLamp=mod(at.x,4.92)-2.46;
+      vec2 loc=vec2(toLamp,abs(at.y)-halfWidth+.079);
+      float d2=dot(loc,loc);
+      float lamp=.056*exp(-d2*2.16)+.206*exp(-d2*31.);
+      color+=night*lamp*vec3(1.,.66,.31)*(.48+a.b+.64*fine.g);
+      float focus=mod(at.y+.493,.986)-.493;
+      vec2 lightPos=vec2(bounds.x-impact+slopes.x*.69,focus);
+      float shine=exp(-abs(lightPos.x)*2.67)*(1.+2.7*exp(-focus*focus*31.));
+      float spill=.15+fine.r*.51+eddy.b*.41;
+      color+=night*channel*vec3(.15,.14,.091)*shine*spill*(.39+.65*whites);
+    }
+    float fog=dist*haze;
+    color+=vec3(.002,.005,.008)*(1.-day);
+    gl_FragColor=vec4(mix(horizon,color,exp(-fog*fog)),1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`
+
+// A thin free sheet travels over the stone lip, accelerates under gravity
+// and gathers into individual streams as it approaches the next pool.
+const fallVertex = /* glsl */ `
+  uniform float time;
+  varying vec2 flow;
+  varying vec3 worldPos;
+  void main(){
+    flow=uv;
+    vec3 pos=position;
+    pos.x+=.007*uv.y*(sin(29.*pos.z+time*3.4)+.67*sin(57.*pos.z-4.*time));
+    worldPos=(modelMatrix*vec4(pos,1.)).xyz;
+    gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
+  }
+`
+const fallFragment = /* glsl */ `
+  ${weatherUniforms}
+  varying vec2 flow;
+  varying vec3 worldPos;
+  void main(){
+    float offset=flow.x+floor(worldPos.x*.1)*.193;
+    float t=flow.y;
+    vec4 pour=texture2D(normalField,vec2(offset*.24+.005*sin(time*2.6),t*.114-time*.081));
+    vec4 grain=texture2D(normalField,vec2(offset*.84,t*.33-time*.92));
+    vec4 threads=texture2D(normalField,vec2(offset*3.47+grain.r*.046,t*.53-time*1.49));
+    vec4 mist=texture2D(normalField,vec2(offset*2.52,t*1.76-time*2.12));
+    float base=smoothstep(.918,1.,t+.056*(mist.b-.5));
+    float lip=1.-smoothstep(.0,.175,t);
+    vec3 view=normalize(cameraPosition-worldPos);
+    vec3 normal=normalize(vec3(1.15*t+.045,impact*.67+.148*(grain.g-.5),
+                          .56*(pour.r-.5)+.27*(threads.r-.5)));
+    vec3 r=reflect(-view,normal);
+    float facing=abs(dot(normal,view));
+    float ribbons=smoothstep(.2,.92,grain.b*.36+pour.b*.55+threads.b*.34);
+    vec3 sky=mix(horizon,zenith,smoothstep(.01,.51,r.y));
+    vec3 c=mix(vec3(.009,.017,.027)*(.081+day),sky*.43,
+              (.08+.28*ribbons+.27*pow(1.-facing,2.))*
+              (.175+.825*smoothstep(-.07,.28,r.y)));
+    float spark=pow(threads.b,6.)*pow(grain.b,2.)+.38*pow(mist.a,7.)*t;
+    c+=vec3(.76,.88,1.)*(.011+.045*ribbons+.47*spark+.27*base*mist.a)*(.07+.93*day);
+    c+=vec3(1.,.92,.79)*sunStrength*pow(max(0.,dot(r,sunDir)),122.)*3.8;
+    c=mix(c,horizon*.91,lip*(.61+grain.b*.39));
+    c*=.62+.38*smoothstep(.0,.072,throat-abs(flow.x));
+    float alpha=clamp(.42+.23*ribbons+.27*base+.53*lip+.42*spark,.38,.99);
+    float fog=length(cameraPosition-worldPos)*haze;
+    float wallLight=mod(flow.x+.493,.986)-.493;
+    float uplight=(.23+.77*t*t)*(.32+1.37*exp(-wallLight*wallLight*15.));
+    c+=(vec3(.014,.022,.036)+vec3(.27,.224,.136)*uplight*(.21+ribbons+.34*threads.b+.6*base))*(1.-day);
+    gl_FragColor=vec4(mix(horizon,c,exp(-fog*fog)),alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`
+
+// Draw the four bands of mist in one call. Each droplet follows a short parabola.
+function makeSpray(time: { value: number }, day: { value: number }) {
+  const geometry = new THREE.BufferGeometry()
+  const points: number[] = [],
+    phases: number[] = []
+  const random = randomStream()
+  for (let i = 1; i < 5; i++)
+    for (let j = 0; j < 360; j++) {
+      points.push(edges[i] + throwX, levels[i], (random() - 0.5) * (2 * throat - 0.08))
+      phases.push(random(), random(), random())
+    }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+  geometry.setAttribute('phase', new THREE.Float32BufferAttribute(phases, 3))
+  const spray = new THREE.Points(
+    geometry,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { time, day },
+      vertexShader: /* glsl */ `
+      attribute vec3 phase;
+      uniform float time;
+      varying float opacity;
+      void main() {
+        float t=fract(phase.x+time*(1.65+phase.z*2.9));
+        vec3 p=position+vec3(t*(phase.y-.24)*.52,t*(1.-t)*(.046+.47*phase.z),0.);
+        vec4 view=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*view;
+        gl_PointSize=clamp((2.+7.*phase.z)/max(1.,-view.z),1.,4.);
+        opacity=(1.-t*t)*.67*(1.-smoothstep(8.,25.,-view.z));
+      }
+    `,
+      fragmentShader: /* glsl */ `
+      uniform float day;
+      varying float opacity;
+      void main(){
+        gl_FragColor=vec4(vec3(.75,.84,.93)*(.06+.91*day),opacity*(1.-smoothstep(.12,.5,length(gl_PointCoord-.5))));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    }),
+  )
+  return spray
+}
+
+// The west inscription reads downhill, set into the middle of three capstones.
+// No individual names are inferred from the photographs.
+function addInscriptions(parent: THREE.Group) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1536
+  canvas.height = 640
+  const ctx = canvas.getContext('2d')!
+  ctx.font = '156px Georgia, serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ;['O M I C R O N', 'D E L T A', 'K A P P A'].forEach((word, i) => {
+    const x = 523 + 238 * i,
+      y = 148 + 172 * i
+    ctx.fillStyle = 'rgba(255,255,245,.82)'
+    ctx.fillText(word, x + 5, y + 5)
+    ctx.fillStyle = 'rgba(40,33,30,.89)'
+    ctx.fillText(word, x, y)
+  })
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 8
+  const ink = new THREE.MeshStandardMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+  for (const east of [false, true]) {
+    const text = new THREE.Mesh(new THREE.PlaneGeometry(1.68, 0.7), ink)
+    text.rotation.order = 'YXZ'
+    text.rotation.x = -Math.PI / 2
+    text.rotation.y = east ? Math.PI / 2 : -Math.PI / 2
+    text.position.set(
+      east ? edges[5] - endCap / 2 : endCap / 2,
+      levels[east ? 4 : 0] + freeboard + 0.001,
+      0,
+    )
+    text.receiveShadow = true
+    parent.add(text)
+  }
+}
+
+function addStone(
+  parent: THREE.Group,
+  height: (x: number, z: number) => number,
+  snow: { value: number },
+) {
+  const map = granite()
+  const random = randomStream()
+  const slabs: THREE.BufferGeometry[] = []
+  const masonry = (
+    x: number,
+    top: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    shade: number,
+    bevel = 0,
+    followGrade = false,
+  ) => {
+    const g = bevel
+      ? new RoundedBoxGeometry(w, h, d, 1, bevel)
+      : new THREE.BoxGeometry(w, h, d).toNonIndexed()
+    const { normal, position, uv } = g.attributes
+    const t = random() * 10,
+      tint = shade * (0.935 + random() * 0.107)
+    const colors: number[] = [],
+      nosing: number[] = []
+    for (let i = 0; i < position.count; i++) {
+      const px = position.getX(i),
+        py = position.getY(i),
+        pz = position.getZ(i)
+      const ny = Math.abs(normal.getY(i)),
+        nx = Math.abs(normal.getX(i))
+      uv.setXY(i, (nx > 0.65 ? pz : px) + t, (ny > 0.65 ? pz : py) + t)
+      const base = tint * (0.54 + 0.46 * (py / h + 0.5))
+      nosing.push(followGrade ? w * 0.5 - px + Math.max(-py + h * 0.5, 0) * 12 : 1)
+      const wetEdge = 1 - 0.27 * THREE.MathUtils.smoothstep(wet + 0.035 - Math.abs(pz + z), 0, 0.034)
+      colors.push(base * wetEdge, base * wetEdge, base * wetEdge)
+      if (followGrade) {
+        // Read the upstream edge for each tread, retaining the cross-slope.
+        const p = world(x - w * 0.5, pz + z)
+        position.setY(i, py + height(p.x, p.z))
+      }
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    g.setAttribute('nosing', new THREE.Float32BufferAttribute(nosing, 1))
+    g.translate(x, top - h / 2, z)
+    slabs.push(g)
+  }
+  for (let i = 0; i < 5; i++) {
+    const start = edges[i],
+      y = levels[i] + freeboard
+    const x0 = start + (i === 0 ? endCap : 0.225),
+      x1 = edges[i + 1] - (i === 4 ? endCap : 0.775)
+    const length = x1 - x0
+    for (const side of [-1, 1]) {
+      const z = side * (half - stone / 2)
+      masonry(x0 + length / 2, y - 0.087, z, length, 0.95, stone - 0.097, 0.46)
+      // Glazed charcoal tile base and recessed shadow joint below the coping.
+      masonry(x0 + length / 2, y - 0.101, z - side * 0.02, length, 0.34, stone - 0.067, 0.169)
+      masonry(x0 + length / 2, y - 0.098, z, length, 0.027, stone - 0.058, 0.128)
+      masonry(x0 + length / 2, y - 0.022, z, length, 0.072, stone - 0.041, 0.19)
+      const count = Math.round(length / 1.44),
+        step = length / count
+      for (let j = 0; j < count; j++)
+        masonry(x0 + step * (j + 0.5), y, z, step - 0.007, 0.098, stone, 0.99, 0.006)
+      if (i === 0) continue
+
+      // High piers flank the narrower spillway, with an overhanging stone cap.
+      const width = half - throat,
+        center = (side * (half + throat)) / 2,
+        upper = levels[i - 1] + freeboard
+      masonry(start - 0.275, upper - 0.075, center, 0.913, 1.2, width - 0.085, 0.7, 0.007)
+      masonry(start - 0.257, y + 0.015, center, 0.912, 0.46, width - 0.051, 0.185)
+      masonry(start - 0.275, upper, center, 0.992, 0.088, width, 0.98, 0.007)
+      // Five shallow treads intersect the existing grade, leaving the smooth
+      // walk surface underneath. Each block extends below the lower approach.
+      for (let j = 0; j < 5; j++) {
+        const x = start + (j - 2) * 0.316
+        for (let k = 0; k < 4; k++)
+          masonry(
+            x,
+            0.045,
+            side * (half - 0.036 + 0.473 * (k + 0.5)),
+            0.316,
+            0.275,
+            0.471,
+            0.78 + 0.11 * random(),
+            0.006,
+            true,
+          )
+        masonry(x, 0.054, side * (half + 1.905), 0.316, 0.3, 0.158, 0.65, 0.004, true)
+      }
+    }
+    if (i > 0) {
+      masonry(start - 0.091, levels[i - 1] - 0.027, 0, 0.182, 1, 2 * throat + 0.105, 0.185)
+      masonry(start - 0.126, levels[i - 1] - 0.009, 0, 0.286, 0.047, 2 * throat + 0.07, 0.53, 0.006)
+    }
+  }
+  for (const east of [false, true]) {
+    const x = east ? edges[5] - endCap / 2 : endCap / 2,
+      y = levels[east ? 4 : 0] + freeboard
+    masonry(x, y - 0.076, 0, endCap - 0.055, 0.95, half * 2 - 0.086, 0.36)
+    for (let j = -1; j <= 1; j++)
+      masonry(x, y, (j * half * 2) / 3, endCap, 0.1, (2 * half) / 3 - 0.009, 1, 0.006)
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    bumpMap: map,
+    bumpScale: 0.002,
+    roughness: 0.48,
+    vertexColors: true,
+  })
+  // Snow settles only on upward-facing caps and stair treads. Water
+  // darkens the side faces while leaving polished mineral flecks visible.
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.accumulation = snow
+    shader.vertexShader =
+      'attribute float nosing; varying float lipDistance; varying float topFace;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        lipDistance=nosing;
+        topFace=smoothstep(.71,.98,normal.y);
+    `,
+      )
+    shader.fragmentShader =
+      'varying float lipDistance; varying float topFace;uniform float accumulation;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+          #include <color_fragment>
+          float width=max(fwidth(lipDistance),.001);
+          float strip=1.-smoothstep(.006-width*.48,.009+width*.48,abs(lipDistance-.031));
+          float bevel=1.-smoothstep(.0,.016+width*.48,lipDistance);
+          diffuseColor.rgb*=1.+(.21*bevel-.41*strip)*topFace*(1.-smoothstep(.008,.052,width));
+          vec3 blanket=vec3(.82,.897,1.)*(.67+.46*diffuseColor.r);
+          diffuseColor.rgb=mix(diffuseColor.rgb,blanket,topFace*accumulation*.83);
+        `,
+      )
+  }
+  // A recessed glazed face is visible behind each transparent sheet.
+  const ceramic: THREE.BufferGeometry[] = []
+  for (let i = 1; i < 5; i++) {
+    const drop = levels[i - 1] - levels[i]
+    const face = new THREE.PlaneGeometry(2 * throat + 0.078, drop)
+    const { uv } = face.attributes
+    for (let j = 0; j < uv.count; j++)
+      uv.setXY(j, uv.getX(j) * (2 * throat + 0.078) * 12.5, uv.getY(j) * drop * 12.5)
+    face.rotateY(Math.PI / 2).translate(edges[i] + 0.003, levels[i] + drop * 0.5, 0)
+    ceramic.push(face)
+  }
+  const face = new THREE.Mesh(
+    mergeGeometries(ceramic),
+    new THREE.MeshStandardMaterial({ color: 0x3f4651, roughness: 0.34 }),
+  )
+  face.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `
+      vec2 line=abs(fract(vUv)-.5), fw=max(vec2(.001),fwidth(vUv));
+      vec2 joint=smoothstep(.46-fw*.42,.5+fw*.42,line);
+      diffuseColor.rgb*=1.-.44*max(joint.x,joint.y)*(1.-smoothstep(.1,.6,max(fw.x,fw.y)));
+    `,
+    )
+  }
+  face.material.defines = { USE_UV: '' }
+  face.receiveShadow = true
+  parent.add(face)
+  const body = new THREE.Mesh(mergeGeometries(slabs), mat)
+  body.castShadow = body.receiveShadow = true
+  parent.add(body)
+  addInscriptions(parent)
+  return mat
+}
+
+function makePools() {
+  const pools: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 5; i++) {
+    const x0 = edges[i] + (i === 0 ? endCap - 0.027 : -0.08)
+    const x1 = edges[i + 1] - (i === 4 ? endCap - 0.027 : 0)
+    const g = new THREE.PlaneGeometry(x1 - x0, wet * 2 + 0.044)
+    g.rotateX(-Math.PI / 2).translate((x0 + x1) / 2, levels[i], 0)
+    const { position, uv } = g.attributes
+    for (let j = 0; j < position.count; j++) {
+      const x = position.getX(j)
+      uv.setXY(j, x - edges[i] + (i === 0 ? 10 : 0), x1 - x)
+    }
+    pools.push(g)
+  }
+  return mergeGeometries(pools)
+}
+
+function makeSheets() {
+  const sheets: THREE.BufferGeometry[] = []
+  for (let i = 1; i < 5; i++) {
+    const g = new THREE.PlaneGeometry(1, 1, 160, 16)
+    const { position, uv } = g.attributes
+    const drop = levels[i - 1] - levels[i]
+    for (let j = 0; j < position.count; j++) {
+      const z = (uv.getX(j) - 0.5) * (throat * 2 + 0.028),
+        t = (1 - uv.getY(j)) * 1.055
+      position.setXYZ(j, edges[i] + throwX * t - 0.004, levels[i - 1] - 0.002 - drop * t * t, z)
+      uv.setXY(j, z, t)
+    }
+    sheets.push(g)
+  }
+  return mergeGeometries(sheets)
+}
+
+export function createFountain(scene: THREE.Scene, height: (x: number, z: number) => number) {
+  const group = new THREE.Group()
+  group.name = 'ODK Fountain'
+  group.position.set(west.x, 0, west.z)
+  group.rotation.y = angle
+  scene.add(group)
+  const snow = { value: 0 }
+  const stoneMaterial = addStone(group, height, snow)
+
+  const seats = [],
+    falls = []
+  for (let i = 0; i < 5; i++) {
+    if (i > 0) falls.push({ ...world(edges[i] + throwX, 0), y: levels[i] })
+    for (const side of [-1, 1])
+      for (const offset of [2.9, 5.76, 8.62, 11.48]) {
+        const along = edges[i] + offset
+        const seat = world(along, side * (wet + 0.203))
+        const standing = world(along, side * (half + 0.9))
+        const y = levels[i] + freeboard
+        const rise = y - height(standing.x, standing.z)
+        if (rise < 0.22 || rise > 0.7) continue
+        seats.push({
+          ...seat,
+          y,
+          standX: standing.x,
+          standZ: standing.z,
+          yaw: angle + (side === 1 ? 0 : Math.PI),
+        })
+      }
+  }
+
+  // Reuse a single reflected image. Reflector handles clipping at the water
+  // line and restoring the renderer state after the extra view.
+  const reflector = new Reflector(new THREE.PlaneGeometry(1, 1), {
+    textureWidth: 512,
+    textureHeight: 320,
+    clipBias: 0.001,
+    multisample: 0,
+  })
+  reflector.rotation.x = -Math.PI / 2
+  const mirror = (reflector.material as THREE.ShaderMaterial).uniforms
+  const time = { value: 0 },
+    normalField = { value: rippleField() }
+  const reflectWeight = { value: 0 },
+    mirrorY = { value: 0 }
+  const light = {
+    time,
+    normalField,
+    sunDir: { value: weather.sun },
+    day: { value: weather.day },
+    rain: { value: weather.rain },
+    haze: { value: 0.0015 },
+    sunStrength: { value: 1 },
+    autumn: { value: weather.autumn },
+    horizon: { value: weather.horizon },
+    zenith: { value: weather.sky },
+  }
+  const water = new THREE.Mesh(
+    makePools(),
+    new THREE.ShaderMaterial({
+      uniforms: {
+        ...light,
+        mirrorY,
+        reflectWeight,
+        mirrorMatrix: mirror.textureMatrix,
+        mirror: mirror.tDiffuse,
+      },
+      vertexShader: waterVertex,
+      fragmentShader: waterFragment,
+    }),
+  )
+  const sheets = new THREE.Mesh(
+    makeSheets(),
+    new THREE.ShaderMaterial({
+      uniforms: light,
+      transparent: true,
+      depthWrite: false,
+      forceSinglePass: true,
+      vertexShader: fallVertex,
+      fragmentShader: fallFragment,
+      side: THREE.DoubleSide,
+    }),
+  )
+  const spray = makeSpray(time, light.day)
+  group.add(water, sheets, spray)
+
+  // A single merged mesh has an overly large bounding sphere. Test the
+  // five shallow volumes before paying for another full-scene reflection.
+  const frustum = new THREE.Frustum(),
+    viewProjection = new THREE.Matrix4()
+  group.updateMatrix()
+  const bounds = levels.map((y, i) =>
+    new THREE.Box3(
+      new THREE.Vector3(edges[i] - 0.12, y - 0.03, -wet - 0.04),
+      new THREE.Vector3(edges[i + 1], y + 0.03, wet + 0.04),
+    ).applyMatrix4(group.matrix),
+  )
+  const visible = (box: THREE.Box3) => frustum.intersectsBox(box)
+
+  let lastRefresh = -Infinity
+  let needsRefresh = false
+  water.onBeforeRender = (renderer, sc, cam, geom, material, drawGroup) => {
+    if (!needsRefresh) return
+    needsRefresh = false
+    lastRefresh = time.value
+    reflector.updateMatrixWorld()
+    water.visible = false
+    try {
+      reflector.onBeforeRender(renderer, sc, cam, geom, material, drawGroup)
+      mirrorY.value = reflector.position.y
+    } finally {
+      water.visible = true
+    }
+  }
+
+  function update(t: number, camera: THREE.PerspectiveCamera, quality: number) {
+    time.value = t
+    light.day.value = weather.day
+    snow.value = weather.snow
+    light.haze.value = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0
+    light.rain.value = weather.rain
+    light.autumn.value = weather.autumn
+    light.sunStrength.value =
+      weather.day *
+      (1 - 0.91 * weather.rain - 0.78 * weather.snow - 0.62 * weather.mist) *
+      THREE.MathUtils.smoothstep(weather.sun.y, 0, 0.32)
+    stoneMaterial.roughness = 0.49 - 0.255 * weather.wet
+    stoneMaterial.color.setScalar(1 - 0.24 * weather.wet)
+    const dx = camera.position.x - west.x,
+      dz = camera.position.z - west.z
+    const u = dx * c - dz * s,
+      v = dx * s + dz * c
+    const distance = Math.hypot(Math.max(0, -u, u - edges[5]), v)
+    spray.visible = quality > 0 && distance < 32
+    const supported = quality > 0 && distance < 48
+    reflectWeight.value = supported ? 1 - THREE.MathUtils.smoothstep(distance, 25, 48) : 0
+    if (!supported) {
+      needsRefresh = false
+      lastRefresh = -Infinity
+      return
+    }
+    camera.updateWorldMatrix(true, false)
+    frustum.setFromProjectionMatrix(
+      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    if (!bounds.some(visible)) {
+      needsRefresh = false
+      reflectWeight.value = 0
+      lastRefresh = -Infinity
+      return
+    }
+    let nearest = 0
+    while (nearest < 4 && u >= edges[nearest + 1]) nearest++
+    reflector.position.y = levels[nearest]
+    const interval = quality === 2 ? 1 / 30 : 1 / 12
+    needsRefresh =
+      t < lastRefresh || t - lastRefresh >= interval - 0.0005 || reflector.position.y !== mirrorY.value
+  }
+  return { seats, falls, inside, update }
+}

@@ -1,0 +1,933 @@
+import * as THREE from 'three'
+import { entries, millerPortico, coversWindow } from './archEntries'
+import shells from '../study/data/shells.json'
+import { Masonry, materials, pattern, type Point } from './archMesh'
+
+type Palette = ReturnType<typeof materials>
+type Position = [number, number]
+type Ground = (x: number, z: number) => number
+type Obstacle = [number, number, number, number]
+const PORTICO = 458078
+const shellX = -212.74,
+  shellZ = 0.48,
+  shellY = 13.58,
+  yaw = 0.009
+const offWhite = 0xfffbf1,
+  bone = 0xeae3d3,
+  shadow = 0xada38e,
+  iron = 0x273334
+
+// County walls are pairs of triangles. Match those with identical vertical
+// and horizontal extents before laying out openings. Gables and returns of
+// different heights keep their own faces, even if they share an eave.
+function wallPairs(xyz: number[]) {
+  const pairs = new Map<number, number>()
+  const first = new Map<string, number>()
+  for (let i = 0; i < xyz.length; i += 9) {
+    const ends = new Set<string>(),
+      levels = new Set<number>()
+    for (let j = i; j < i + 9; j += 3) {
+      ends.add(xyz[j] + ',' + xyz[j + 2])
+      levels.add(xyz[j + 1])
+    }
+    if (ends.size !== 2 || levels.size !== 2) continue
+    const key = [...ends].sort().join('/') + '~' + [...levels].sort().join('/')
+    const match = first.get(key)
+    if (match === undefined) first.set(key, i)
+    else {
+      pairs.set(i, match)
+      pairs.set(match, i)
+    }
+  }
+  return pairs
+}
+
+function facade(
+  city: Masonry,
+  m: Palette,
+  id: number,
+  color: number,
+  p: THREE.Vector3,
+  q: THREE.Vector3,
+  top: number,
+  height: Ground,
+) {
+  const bottom = p.y,
+    dx = q.x - p.x,
+    dz = q.z - p.z,
+    width = Math.hypot(dx, dz)
+  const ux = dx / width,
+    uz = dz / width
+  const point = (u: number, v: number, d = 0): Point => [p.x + ux * u - uz * d, v, p.z + uz * u + ux * d]
+  const face = (left: number, right: number, y0: number, y1: number, d = 0): Point[] => [
+    point(left, y0, d),
+    point(right, y0, d),
+    point(right, y1, d),
+    point(left, y1, d),
+  ]
+  const wall = (left: number, right: number, y0: number, y1: number) => {
+    if (right > left && y1 > y0) city.face(m.brick, color, face(left, right, y0, y1), undefined, 3.45)
+  }
+  const grade = Math.min(height(p.x, p.z), height(q.x, q.z))
+  const base = Math.max(bottom, grade) + 0.14
+  const floors = Math.max(1, Math.round((top - base) / [4.11, 4.29, 4.14, 3.92][id % 4]))
+  const bays = Math.max(1, Math.round(width / [3.41, 3.56, 3.67, 3.23, 3.74][id % 5]))
+  const bay = width / bays,
+    storey = (top - base) / floors
+  const half = Math.min(0.85, bay * 0.246),
+    aperture = Math.min(2.74, storey * 0.621)
+  if (width < 2.35 || top - base < 3.66) {
+    wall(0, width, bottom, top)
+    return
+  }
+  const sill = base + (storey - aperture) * 0.55
+  // The first storey has true recessed openings with inset reveals, stone
+  // stools and projecting lintels. Upper sashes use simpler surface trim.
+  wall(0, width, bottom, sill)
+  wall(0, width, sill + aperture, top)
+  let start = 0
+  for (let i = 0; i < bays; i++) {
+    const center = (i + 0.5) * bay,
+      left = center - half,
+      right = center + half
+    const [x, , z] = point(center, 0)
+    const local = height(x, z)
+    for (let j = 0; j < floors; j++) {
+      const y0 = sill + j * storey,
+        y1 = y0 + aperture
+      if (y0 < local + 0.12 || coversWindow(x, (y0 + y1) / 2, z)) continue
+      const room = Math.abs(Math.round(23 * x + 31 * z + 137 * y0)) % 1021
+      city.face(m.glass, 0xffffff, face(left, right, y0, y1, j ? 0.052 : -0.154), [
+        [room, 2],
+        [room + 1, 2],
+        [room + 1, 3],
+        [room, 3],
+      ])
+      const l = left - 0.083,
+        r = right + 0.083
+      if (j) {
+        // One cap and a bevelled projecting sill on the distant storeys.
+        city.face(m.stone, 0xe6dccc, face(l, r, y1, y1 + 0.132, 0.064))
+        city.face(m.stone, 0xd8cdbc, [
+          point(l, y0 - 0.125, 0.042),
+          point(r, y0 - 0.125, 0.042),
+          point(r, y0, 0.135),
+          point(l, y0, 0.135),
+        ])
+        continue
+      }
+      wall(start, left, y0, y1)
+      start = right
+      const [a, b, c, d] = face(left, right, y0, y1)
+      const [e, f, g, h] = face(left, right, y0, y1, -0.155)
+      city.face(m.brick, 0xc2ada1, [a, e, h, d], undefined, 3.45)
+      city.face(m.brick, 0xb2a092, [f, b, c, g], undefined, 3.45)
+      city.face(m.solid, 0x766859, [h, g, c, d])
+      // A sloping nose, end caps and dark drip edge read even in shade.
+      const [s, t, u, v] = face(l, r, y0 - 0.137, y0 - 0.018, 0.139)
+      const [w, k, n, o] = face(l, r, y0 - 0.137, y0 + 0.019, -0.16)
+      city.face(m.stone, bone, [s, t, u, v])
+      city.face(m.stone, offWhite, [v, u, n, o])
+      city.face(m.stone, shadow, [w, k, t, s])
+      city.face(m.stone, bone, [w, s, v, o])
+      city.face(m.stone, bone, [t, k, n, u])
+      city.face(m.stone, 0xe7dccc, face(l, r, y1, y1 + 0.153, 0.035))
+      city.face(m.solid, 0x938579, [d, c, point(right, y1, 0.035), point(left, y1, 0.035)])
+    }
+    if (i > 0 && bay > 2.92 && Math.abs(Math.floor(29 * x + 19 * z)) % 18 === 1) {
+      const mid = center - bay * 0.5
+      const [ix, , iz] = point(mid, 0),
+        ground = height(ix, iz)
+      if (!coversWindow(ix, ground + 1, iz)) {
+        const hw = Math.min(0.94, bay * 0.5 - half - 0.06)
+        const hh = 3.6 + 1.52 * Math.sin(x * 31 + z)
+        const flip = i % 2
+        city.face(m.ivy, 0xffffff, face(mid - hw, mid + hw, ground - 0.22, ground + hh, 0.029), [
+          [flip, 0],
+          [1 - flip, 0],
+          [1 - flip, 1],
+          [flip, 1],
+        ])
+      }
+    }
+  }
+  wall(start, width, sill, sill + aperture)
+}
+
+function makeDistrict(scene: THREE.Scene, m: Palette, height: Ground) {
+  const city = new Masonry()
+  const obstacles: { bounds: Obstacle; floor: Position[][]; walls: Obstacle[] }[] = []
+  for (const shell of shells) {
+    const floor: Position[][] = [],
+      walls: Obstacle[] = []
+    const a = new THREE.Vector3(),
+      b = new THREE.Vector3(),
+      c = new THREE.Vector3()
+    const normal = new THREE.Vector3()
+    const lib = shell.id === PORTICO
+    const xyz = shell.xyz
+    const wallsByPair = wallPairs(xyz)
+    const foundations = new Set<string>()
+    const bounds: Obstacle = [Infinity, Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < xyz.length; i += 9) {
+      // County triangles wind inward. Reverse once rather than drawing back faces.
+      a.fromArray(xyz, i)
+      b.fromArray(xyz, i + 6)
+      c.fromArray(xyz, i + 3)
+      THREE.Triangle.getNormal(a, b, c, normal)
+      const vertices = [a, b, c]
+      const pts: Point[] = vertices.map((q) => [q.x, q.y, q.z])
+      const east = Math.max(a.x, b.x, c.x)
+      // Replace the low-detail portico and east wall, keeping the mansard roof.
+      if (lib && (east > -209 || (normal.x > 0.95 && normal.y < 0.1 && east > -214))) continue
+      if (shell.id === 458070 && normal.y < 0.05 && vertices.some((v) => millerPortico(v.x, v.z)))
+        continue
+      for (const v of vertices) {
+        bounds[0] = Math.min(bounds[0], v.x)
+        bounds[2] = Math.max(bounds[2], v.x)
+        bounds[1] = Math.min(bounds[1], v.z)
+        bounds[3] = Math.max(bounds[3], v.z)
+      }
+      if (normal.y < -0.9) {
+        floor.push(vertices.map((v) => [v.x, v.z]))
+        continue
+      }
+      if (Math.abs(normal.y) > 0.025) {
+        // Match the slate courses to the eaves even on steep mansards.
+        // Quantize the bearing to keep adjacent, rounded triangles aligned.
+        const slope = Math.hypot(normal.x, normal.z)
+        if (slope < 0.06) city.face(m.slate, 0xe2ddda, pts, undefined, 3.7)
+        else {
+          const bearing = Math.round(Math.atan2(normal.z, normal.x) * 100) * 0.01
+          const sin = Math.sin(bearing),
+            cos = Math.cos(bearing)
+          city.face(
+            m.slate,
+            0xffffff,
+            pts,
+            vertices.map((v) => [
+              (v.z * cos - v.x * sin) / 3.7,
+              (v.y * slope - (v.x * cos + v.z * sin) * normal.y) / 3.7,
+            ]),
+          )
+        }
+        continue
+      }
+      const color = [0xeee2d3, 0xfffadd, 0xe7ddd8, 0xffe9d5][shell.id % 4]
+      const top = Math.max(a.y, b.y, c.y),
+        bottom = Math.min(a.y, b.y, c.y)
+      const tower = shell.id === 458083 && bottom > 35
+      const paired = wallsByPair.has(i) && top - bottom > 4.9 && !tower
+      if (tower) city.face(m.solid, offWhite, pts)
+      else if (!paired) city.face(m.brick, color, pts, undefined, 3.45)
+      for (let j = 0; j < 3; j++) {
+        const p = vertices[j],
+          q = vertices[(j + 1) % 3]
+        if (Math.abs(p.y - q.y) > 0.02) continue
+        const len = Math.hypot(q.x - p.x, q.z - p.z)
+        if (len < 0.015) continue
+        const base = p.y < (a.y + b.y + c.y) / 3
+        if (base) {
+          if (paired) facade(city, m, shell.id, color, p, q, top, height)
+          // Gables and penthouses share the wall edge below them. Extending
+          // them to grade again created a second coplanar rear facade.
+          const footprint = [p.x + ',' + p.z, q.x + ',' + q.z].sort().join('/')
+          if (foundations.has(footprint)) continue
+          foundations.add(footprint)
+          walls.push([p.x, p.z, q.x, q.z])
+          const y = Math.min(p.y, height(p.x, p.z), height(q.x, q.z)) - 1.4
+          city.face(
+            m.brick,
+            0xb8a698,
+            [
+              [p.x, p.y, p.z],
+              [p.x, y, p.z],
+              [q.x, y, q.z],
+              [q.x, q.y, q.z],
+            ],
+            undefined,
+            3.45,
+          )
+        }
+        if (len < 1.15) continue
+        const y = p.y + (base ? 0.17 : -0.13)
+        const trim = new THREE.BoxGeometry(len + 0.18, base ? 0.49 : 0.38, base ? 0.19 : 0.42)
+        trim.rotateY(-Math.atan2(q.z - p.z, q.x - p.x))
+        trim.translate((p.x + q.x) / 2, y, (p.z + q.z) / 2)
+        city.geometry(m.solid, base ? 0xb1a391 : 0xf1eadb, trim)
+      }
+    }
+    obstacles.push({ bounds, floor, walls })
+  }
+  const porches = entries(city, m, height)
+  city.finish(scene, 'Campus · surveyed façades and rooflines')
+  return { obstacles, porches }
+}
+
+function capital(b: Masonry, m: Palette, x: number, z: number) {
+  // Rotated mouldings and paired volutes on the upper façade.
+  const profile = [
+    [0, 4.88],
+    [0.69, 4.88],
+    [0.69, 5.06],
+    [0.61, 5.08],
+    [0.56, 5.18],
+    [0.51, 5.2],
+    [0.5, 5.28],
+    [0.5, 5.36],
+    [0.475, 5.39],
+    [0.44, 11.76],
+    [0.46, 11.79],
+    [0.51, 11.83],
+    [0.46, 11.9],
+    [0.45, 12.09],
+    [0.56, 12.37],
+    [0.62, 12.43],
+    [0.63, 12.51],
+    [0.61, 12.55],
+    [0.65, 12.61],
+    [0, 12.61],
+  ]
+  const column = new THREE.LatheGeometry(
+    profile.map(([r, h]) => new THREE.Vector2(r, h)),
+    32,
+  )
+  b.geometry(m.solid, offWhite, column.translate(x, 0, z))
+  for (let i = 0; i < 18; i++) {
+    const angle = (i * Math.PI) / 9
+    b.rod(
+      m.solid,
+      0xedeadf,
+      [x + 0.457 * Math.cos(angle), 5.46, z + 0.457 * Math.sin(angle)],
+      [x + 0.416 * Math.cos(angle), 11.68, z + 0.416 * Math.sin(angle)],
+      0.029,
+      5,
+    )
+  }
+  for (const dz of [-0.47, 0.47]) {
+    const scroll = new THREE.TorusGeometry(0.117, 0.048, 5, 14)
+    b.geometry(m.solid, bone, scroll.rotateY(Math.PI / 2).translate(x + 0.57, 12.4, z + dz))
+  }
+  for (let i = 0; i < 10; i++) {
+    const t = i * Math.PI * 0.2
+    const g = new THREE.OctahedronGeometry(0.143)
+    g.scale(0.64, 1.46, 0.61)
+      .rotateX(0.41)
+      .translate(x + 0.492 * Math.cos(t), 12.163, z + 0.492 * Math.sin(t))
+    b.geometry(m.solid, offWhite, g)
+  }
+  b.box(m.stone, offWhite, x, 4.82, z, 1.44, 0.21, 1.44)
+  b.box(m.solid, offWhite, x, 12.69, z, 1.39, 0.17, 1.39)
+}
+
+// Build an actual semicircular opening, including the inner reveal. The space
+// beneath the arc stays clear all the way back to the glass and the handles.
+function arcade(b: Masonry, m: Palette, x: number, z: number, start: number, r: number, top: number) {
+  const n = 24
+  const point = (a: number, rad: number, d: number): Point => [
+    x + d,
+    start + Math.sin(a) * rad,
+    z + Math.cos(a) * rad,
+  ]
+  for (let i = 0; i < n; i++) {
+    const a = (i * Math.PI) / n,
+      e = ((i + 1) * Math.PI) / n
+    const p = point(a, r, 0),
+      q = point(e, r, 0)
+    b.face(m.stone, bone, [p, q, [x, top, q[2]], [x, top, p[2]]])
+    b.face(m.stone, shadow, [p, point(a, r, -0.98), point(e, r, -0.98), q])
+    const h = i === 11 || i === 12 ? 0.14 : 0.08
+    b.face(m.stone, i % 3 ? offWhite : bone, [
+      point(a + 0.006, r, h),
+      point(e - 0.006, r, h),
+      point(e - 0.006, r + 0.23, h),
+      point(a + 0.006, r + 0.23, h),
+    ])
+    b.face(m.stone, shadow, [point(a, r, h), p, q, point(e, r, h)])
+  }
+}
+
+function makeLibrary(scene: THREE.Scene, m: Palette, blocks: Obstacle[]) {
+  const b = new Masonry()
+  const stone = (x: number, y: number, z: number, d: number, h: number, w: number, tint = offWhite) =>
+    b.box(m.stone, tint, x, y, z, d, h, w)
+  const trim = (x: number, y: number, z: number, d: number, h: number, w: number, tint = offWhite) =>
+    b.box(m.solid, tint, x, y, z, d, h, w)
+  const glazing = (x: number, y: number, z: number, w: number, h: number, tint: number) => {
+    b.front(m.glass, tint, x, y, z, w, h)
+    for (const s of [-1, 1]) {
+      trim(x + 0.064, y, z + (s * w) / 2, 0.175, h + 0.13, 0.096, bone)
+      trim(x + 0.064, y + (s * h) / 2, z, 0.175, 0.111, w + 0.15, bone)
+    }
+    trim(x + 0.018, y, z, 0.068, h, 0.052)
+    for (const v of [-0.333, -0.167, 0, 0.167, 0.333])
+      trim(x + 0.016, y + h * v, z, 0.052, v === 0 ? 0.058 : 0.028, w)
+    for (const v of [-0.25, 0.25]) trim(x + 0.014, y, z + w * v, 0.046, h, 0.027)
+  }
+  // The portico and wings follow the local façade azimuth of the county model.
+  function wing(z: number, w: number, x: number, ends: boolean) {
+    b.box(m.brick, 0xfff6ed, x - 0.1, 8.53, z, 0.28, 19.82, w, 3.57)
+    stone(x + 0.04, 1.48, z, 0.3, 5.95, w, 0xe1d7c5)
+    for (let k = 0; k < 7; k++) trim(x + 0.196, 0.38 + k * 0.621, z, 0.014, 0.017, w, 0xbeb4a6)
+    // The dominant white entablature crosses the third storey, below a short attic level.
+    for (const [y, depth, h, shade] of [
+      [0.21, 0.3, 0.31, shadow],
+      [0.43, 0.25, 0.13, bone],
+      [4.49, 0.28, 0.19, bone],
+      [4.67, 0.34, 0.17, offWhite],
+      [4.8, 0.41, 0.08, shadow],
+      [12.73, 0.31, 0.12, bone],
+      [12.93, 0.41, 0.23, offWhite],
+      [13.49, 0.34, 0.94, offWhite],
+      [14.02, 0.46, 0.08, shadow],
+      [14.12, 0.5, 0.12, offWhite],
+      [14.33, 0.63, 0.17, bone],
+      [14.52, 0.83, 0.19, offWhite],
+      [18.14, 0.26, 0.1, bone],
+      [18.29, 0.39, 0.19, offWhite],
+      [18.42, 0.52, 0.08, shadow],
+    ])
+      trim(x, y, z, depth * 2, h, w + depth * 0.46, shade)
+    for (let i = 0.16; i < w; i += 0.327) trim(x + 0.535, 14.19, z - w / 2 + i, 0.18, 0.13, 0.118)
+    for (let i = 0; i < (ends ? 1 : 6); i++) {
+      const u = ends ? z : z + ((i - 2.5) * w) / 6
+      for (const y of ends ? [6.96, 11.14] : [6.96, 11.14, 16.18]) {
+        const wh = y > 15 ? 2.18 : 2.64,
+          ww = y > 15 ? 1.26 : 1.43
+        trim(x + 0.057, y, u, 0.053, wh + 0.23, ww + 0.28, 0x372a24)
+        glazing(x + 0.172, y, u, ww, wh, (i * 11 + Math.floor(y)) % 4 === 1 ? 0xd1cbc1 : 0xecf4f3)
+        stone(x + 0.22, y - wh * 0.5 - 0.086, u, 0.36, 0.111, ww + 0.27)
+        b.box(m.brick, 0xceb19b, x + 0.09, y + wh * 0.5 + 0.164, u, 0.16, 0.192, ww + 0.21, 3.35)
+      }
+    }
+    if (ends) {
+      // Tall side columns and a recessed limestone panel in place of the attic windows.
+      for (const sign of [-1, 1]) capital(b, m, x + 0.52, z + sign * 3.41)
+      stone(x + 0.12, 16.25, z, 0.22, 1.97, 5.87, 0xe5d5c2)
+      for (const sign of [-1, 1]) {
+        stone(x + 0.24, 16.25 + sign * 0.937, z, 0.14, 0.125, 5.89)
+        stone(x + 0.24, 16.25, z + sign * 2.884, 0.14, 1.9, 0.121)
+      }
+      stone(x + 0.26, 16.25, z, 0.107, 1.31, 5.25, 0xe1d8c9)
+    }
+  }
+  for (const s of [-1, 1]) {
+    wing(s * 17.03, 20.04, 0.01, false)
+    wing(s * 32.14, 10.44, 1.09, true)
+    b.box(m.brick, 0xdecbb4, 0.55, 8.53, s * 27.01, 1.22, 19.82, 0.23, 3.57)
+    blocks.push([-0.12, Math.min(7 * s, 27.1 * s), 0.41, Math.max(7 * s, 27.1 * s)])
+    blocks.push([0.98, Math.min(27 * s, 37.25 * s), 1.44, Math.max(27 * s, 37.25 * s)])
+  }
+  // Roof plant, louvred screens and ducts break up the long horizontal profile.
+  for (const [x, z, w, h] of [
+    [-5.8, -10.5, 4.3, 1.82],
+    [-7.8, -16, 3.25, 2.01],
+    [-5.4, 7.45, 1.17, 1.46],
+    [-7.8, -30, 2.4, 1.12],
+    [-9.7, 14.86, 1.3, 1.23],
+  ]) {
+    trim(x, 23.16 + h / 2, z, 3.02, h, w, 0xb4bdbf)
+    trim(x, 23.19 + h, z, 3.21, 0.069, w + 0.17, 0x78848c)
+    trim(x + 1.53, 23.18 + h * 0.56, z, 0.087, 0.7 * h, w * 0.84, 0x424c50)
+    for (let k = 0; k < 6; k++)
+      trim(x + 1.604, 23.18 + h * (0.28 + k * 0.11), z, 0.056, 0.072, w * 0.87, 0x94a1a4)
+  }
+  b.rod(m.metal, 0xc4c9c8, [-4.11, 23.57, -18], [-4.11, 23.57, -4], 0.208)
+  b.box(m.brick, 0xaea095, 0, 8.65, 0, 0.22, 19.4, 14.1, 3.57)
+  // Roof sill above the back wall and the fenestration seen between columns.
+  trim(0.035, 18.14, 0, 0.65, 0.46, 14.5)
+  stone(0.11, 8.61, 0, 0.32, 7.61, 3.19, 0xe3dacf)
+  for (const z of [-3.69, 0, 3.69]) {
+    const wx = z === 0 ? 0.338 : 0.228
+    for (const y of [7.13, 11.03]) glazing(wx, y, z, 1.66, 2.5, 0xd9dddd)
+    // Small black wrought iron balconies, each set within a column bay.
+    stone(7.73, 4.96, z, 1.1, 0.14, 2.59, 0xb4b2a9)
+    for (const t of [-1, 1]) b.box(m.metal, iron, 7.69, 5.97, z + 1.27 * t, 1.05, 0.061, 0.055)
+    for (const y of [5.06, 5.71, 5.96]) b.box(m.metal, iron, 8.21, y, z, 0.047, 0.052, 2.6)
+    for (let k = -7; k <= 7; k++) {
+      b.box(m.metal, iron, 8.21, 5.56, z + k * 0.175, 0.042, 1.05, 0.034)
+      if (k % 2 === 0) b.box(m.metal, 0x474138, 8.22, 5.81, z + k * 0.175, 0.065, 0.096, 0.065)
+    }
+  }
+  // Suspended three-light lantern.
+  b.rod(m.metal, iron, [5.75, 10.07, 0], [5.75, 12.64, 0], 0.034)
+  for (const u of [-0.62, 0, 0.62]) {
+    b.rod(m.metal, iron, [5.75, 10.37, 0], [5.75, 9.84, u], 0.046)
+    b.box(m.metal, iron, 5.75, 9.78, u, 0.37, 0.14, 0.37)
+    b.box(m.lamp, offWhite, 5.75, 9.48, u, 0.274, 0.49, 0.274)
+    for (const sign of [-1, 1]) b.box(m.metal, iron, 5.9, 9.48, u + sign * 0.141, 0.043, 0.52, 0.035)
+    b.box(m.metal, iron, 5.75, 9.2, u, 0.34, 0.12, 0.34)
+  }
+
+  const archWidth = 0.976
+  const spacing = 3.354
+  // Stone walls along either side of the entry vestibule.
+  for (const s of [-1, 1]) {
+    stone(4.24, 2.13, s * 6.93, 7.57, 5.12, 0.53)
+    blocks.push([0.1, s * 6.93 - 0.27, 8.05, s * 6.93 + 0.27])
+    for (let k = 1; k < 7; k++) trim(3.97, 0.635 * k, s * 7.196, 7.69, 0.014, 0.012, shadow)
+    for (const x of [2.01, 4.66]) capital(b, m, x, s * 6.48)
+  }
+  stone(3.99, 4.54, 0, 8.39, 0.46, 14.72)
+  stone(3.93, 4.83, 0, 8.78, 0.16, 15.02)
+  for (const dz of [-spacing, 0, spacing]) {
+    arcade(b, m, 8.02, dz, 2.335, archWidth, 4.4)
+    const back = 4.36
+    // A dark recessed vestibule with metal kickplates, transoms and paired doors.
+    trim(back - 0.19, 2.22, dz, 0.12, 4.44, spacing, 0x323d3e)
+    for (const edge of [-1, 1]) {
+      b.box(m.metal, iron, back + 0.125, 2.13, dz + edge * 1.45, 0.185, 4.13, 0.19)
+      b.box(m.metal, 0xbb9c72, back + 0.176, 0.96, dz + edge * 1.12, 0.106, 0.064, 0.74)
+    }
+    b.front(m.glass, 0xdaeeeb, back + 0.034, 1.98, dz, 2.84, 3.9)
+    for (const dy of [0.1, 2.52, 2.66, 3.83])
+      b.box(m.metal, iron, back + 0.122, dy, dz, 0.13, 0.088, 2.97)
+    for (const v of [-1.42, -0.87, 0, 0.87, 1.42])
+      b.box(m.metal, 0x475045, back + 0.12, 1.97, dz + v, 0.09, 3.91, 0.075)
+    for (const s of [-1, 1]) {
+      b.box(m.metal, 0x967a52, back + 0.088, 0.19, dz + 0.418 * s, 0.1, 0.27, 0.77)
+      b.rod(
+        m.metal,
+        0xdac19a,
+        [back + 0.26, 0.83, dz + 0.124 * s],
+        [back + 0.26, 1.46, dz + 0.124 * s],
+        0.028,
+      )
+      for (const h of [0.92, 1.37])
+        b.rod(
+          m.metal,
+          0xc09b62,
+          [back + 0.13, h, dz + 0.124 * s],
+          [back + 0.26, h, dz + 0.124 * s],
+          0.022,
+        )
+      stone(5.94, 2.12, dz + 1.673 * s, 3.01, 4.24, 0.34, 0xc4baa6)
+      blocks.push([4.27, dz + 1.673 * s - 0.17, 7.45, dz + 1.673 * s + 0.17])
+    }
+    b.box(m.solid, 0x38372d, 5.9, 4.279, dz, 0.8, 0.12, 0.69)
+    b.box(m.lamp, 0xffdfae, 5.9, 4.201, dz, 0.71, 0.08, 0.6)
+  }
+  blocks.push([-0.2, -7.15, 4.65, 7.15])
+  for (const s of [-1, 1]) {
+    for (const [u, w] of [
+      [spacing / 2, spacing - archWidth * 2],
+      [(7.23 + spacing + archWidth) / 2, 7.23 - spacing - archWidth],
+    ]) {
+      stone(7.52, 2.2, s * u, 1, 4.4, w)
+      stone(7.57, 0.25, s * u, 1.28, 0.51, w + 0.18, bone)
+      stone(7.6, 2.39, s * u, 1.25, 0.19, w + 0.15)
+      for (let i = 0; i < 9; i++) {
+        trim(8.026, 0.64 + i * 0.414, u * s, 0.013, 0.012, w, 0xae9d85)
+        trim(8.027, 0.847 + i * 0.414, u * s + ((i % 2) - 0.5) * w * 0.364, 0.012, 0.41, 0.012, 0xc4b9a4)
+      }
+      blocks.push([6.96, s * u - w / 2 - 0.09, 8.22, s * u + w / 2 + 0.09])
+      b.box(m.metal, iron, 8.21, 2.01, s * u, 0.28, 0.59, 0.28)
+      b.box(m.lamp, 0xffdda9, 8.36, 2.015, s * u, 0.034, 0.42, 0.19)
+      for (const y of [1.72, 2.32]) b.box(m.metal, iron, 8.24, y, s * u, 0.39, 0.1, 0.37)
+    }
+  }
+  // Paired corner shafts, central bays open onto the library windows.
+  for (const z of [-6.41, -5.1, -1.68, 1.68, 5.1, 6.41]) capital(b, m, 7.28, z)
+  for (const [y, d, h, w, color] of [
+    [12.88, 8.46, 0.25, 14.51, bone],
+    [13.07, 8.66, 0.16, 14.69, offWhite],
+    [13.64, 8.5, 1.01, 14.62, offWhite],
+    [14.2, 8.68, 0.12, 14.78, bone],
+    [14.39, 8.8, 0.24, 15.16, offWhite],
+    [14.68, 9.05, 0.24, 15.61, bone],
+    [14.9, 9.27, 0.2, 15.91, offWhite],
+  ])
+    stone(3.92, y, 0, d, h, w, color)
+  for (let i = -20; i <= 20; i++) trim(8.37, 14.53, 0.374 * i, 0.252, 0.214, 0.145)
+  for (const k of [1.18, 3.32, 5.46, 7.48]) trim(k, 12.71, 0, 0.18, 0.22, 13.6, bone)
+  for (const k of [-6.8, -3.4, 0, 3.4, 6.8]) trim(3.95, 12.709, k, 8, 0.229, 0.18, bone)
+  const letters = m.textured(
+    pattern(2048, 160, (ctx) => {
+      ctx.fillStyle = '#fefbf3'
+      ctx.fillRect(0, 0, 2048, 160)
+      ctx.font = 'bold 109px Georgia,serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.shadowColor = '#8b8a72'
+      ctx.shadowOffsetY = 3
+      ctx.shadowBlur = 3
+      ctx.fillStyle = '#453c2f'
+      const text = 'MCKELDIN LIBRARY'
+      for (let i = 0; i < text.length; i++)
+        ctx.fillText(text[i], 1024 + (i - (text.length - 1) * 0.5) * 120, 86)
+    }),
+  )
+  b.front(letters, 0xeeeade, 8.186, 13.65, 0, 12.72, 0.976)
+  // Pediment and sloping cornice, with a louvered round opening.
+  const front = 8.21,
+    rise = 3.26
+  b.face(m.stone, 0xf8f8f5, [
+    [front, 15, 7.94],
+    [front, 15, -7.94],
+    [front, 15 + rise, 0],
+  ])
+  for (const s of [-1, 1]) {
+    for (const [offset, w, h, c] of [
+      [0, 0.19, 0.29, offWhite],
+      [-0.28, 0.109, 0.17, bone],
+      [0.18, 0.12, 0.19, 0x696d6b],
+    ]) {
+      const edge = new THREE.BoxGeometry(w + 0.32, h, Math.hypot(7.99, rise))
+      edge.rotateX(Math.atan2(rise * s, 7.99)).translate(8.18 + offset, 15 + rise / 2 + offset, 3.99 * s)
+      b.geometry(m.solid, c, edge)
+    }
+    const roof = new THREE.BoxGeometry(8.56, 0.23, Math.hypot(8.01, rise))
+    roof.rotateX(Math.atan2(rise * s, 8.01)).translate(4.06, 15 + rise / 2, 4 * s)
+    b.geometry(m.solid, 0x606263, roof)
+  }
+  b.rod(m.solid, iron, [8.17, 16.26, 0], [8.255, 16.26, 0], 0.718, 36)
+  for (const radius of [0.71, 0.87]) {
+    b.geometry(
+      m.solid,
+      offWhite,
+      new THREE.TorusGeometry(radius, 0.083, 7, 40).rotateY(Math.PI / 2).translate(8.282, 16.26, 0),
+    )
+  }
+  for (let i = -5; i <= 5; i++)
+    trim(8.277, 16.26 + i * 0.108, 0, 0.045, 0.045, 2 * Math.sqrt(0.39 - i * i * 0.0117), 0x92928b)
+  // Entry slab and short flight. The longer steps down to the lawn are separate.
+  stone(4.41, -0.53, 0, 9.36, 1.06, 14.85, 0xdbcdb6)
+  for (let i = 0; i < 4; i++) {
+    stone(9.3 + i * 0.44, -0.57 - i * 0.076, 0, 0.45, 0.858 - i * 0.152, 14.75, 0xe4d8c7)
+    trim(9.527 + i * 0.44, -0.159 - i * 0.152, 0, 0.029, 0.028, 14.77, bone)
+  }
+  for (const s of [-1, 1]) {
+    for (const x of [8.59, 9.23, 10.58, 11.1]) {
+      const y = Math.min(0, -0.38 * (x - 9.07))
+      b.rod(m.metal, iron, [x, y - 0.12, s * 6.52], [x, y + 0.94, s * 6.52], 0.038)
+    }
+    b.rod(m.metal, iron, [8.59, 0.94, s * 6.52], [9.08, 0.94, s * 6.52], 0.042)
+    b.rod(m.metal, iron, [9.08, 0.94, s * 6.52], [11.1, 0.172, s * 6.52], 0.042)
+    blocks.push([8.56, s * 6.52 - 0.04, 11.16, s * 6.52 + 0.04])
+  }
+  const lib = new THREE.Group()
+  lib.position.set(shellX, shellY, shellZ)
+  lib.rotation.y = yaw
+  b.finish(lib, 'McKeldin Library · front elevation')
+  scene.add(lib)
+}
+
+type Flight = { start: number; end: number; top: number; bottom: number; count: number }
+const lawnSteps: Flight[] = [
+  { start: -189.1, end: -185.05, top: 12.9, bottom: 11.525, count: 8 },
+  { start: -180.22, end: -177.4, top: 11.525, bottom: 10.09, count: 8 },
+]
+function stairs(scene: THREE.Scene, m: Palette, obstacles: Obstacle[]) {
+  const b = new Masonry()
+  // Cover the bare-earth slope with stepped slabs. Walkers follow a smooth
+  // ramp over the nosings, avoiding vertical jumps between adjacent treads.
+  const slab = (x0: number, x1: number, y: number) => {
+    b.box(m.stone, 0xddd6c7, (x0 + x1) / 2, y - 0.45, 0.23, x1 - x0, 0.9, 13.9)
+    b.box(m.solid, 0xf6efdc, x1, y - 0.018, 0.23, 0.068, 0.036, 13.88)
+    b.box(m.solid, 0xafa190, x1, y - 0.062, 0.23, 0.009, 0.052, 13.87)
+    for (let j = -6; j <= 6; j += 2)
+      b.box(m.solid, 0xa49d8f, (x0 + x1) / 2, y + 0.002, j + 0.23, x1 - x0, 0.006, 0.014)
+  }
+  slab(-190.9, -189.1, 12.9)
+  slab(-185.05, -180.22, 11.525)
+  for (const { start, end, top, bottom, count } of lawnSteps) {
+    const run = (end - start) / count,
+      rise = (top - bottom) / count
+    for (let i = 0; i < count; i++) slab(start + i * run, start + (i + 1) * run, top - rise * i)
+    for (const z of [-6.18, -2.32, 2.32, 6.18]) {
+      const pos = z + 0.23
+      for (const [x, y] of [
+        [start - 0.23, top],
+        [start + 0.07, top],
+        [end + 0.19, bottom],
+        [end - 0.08, bottom + rise],
+      ]) {
+        b.rod(m.metal, iron, [x, y - 0.27, pos], [x, y + 0.91, pos], 0.034)
+      }
+      for (const h of [0.46, 0.93]) {
+        b.rod(m.metal, iron, [start - 0.23, top + h, pos], [start + 0.07, top + h, pos], 0.038)
+        b.rod(m.metal, iron, [start + 0.07, top + h, pos], [end, bottom + h, pos], 0.038)
+        b.rod(m.metal, iron, [end, bottom + h, pos], [end + 0.19, bottom + h, pos], 0.038)
+      }
+      obstacles.push([start - 0.24, pos - 0.04, end + 0.2, pos + 0.04])
+    }
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < count; i += 2) {
+        const z = 0.23 + s * 7.05
+        b.box(
+          m.brick,
+          0xf9ecdb,
+          start + (i + 1) * run,
+          top - i * rise - 0.45,
+          z,
+          run * 2,
+          1.74,
+          0.65,
+          3.5,
+        )
+        b.box(m.stone, bone, start + (i + 1) * run, top - i * rise + 0.45, z, run * 2, 0.1, 0.727)
+      }
+      obstacles.push([start, 0.23 + s * 7.05 - 0.37, end, 0.23 + s * 7.05 + 0.37])
+    }
+  }
+  b.finish(scene, 'Library plaza · south and north handrails')
+}
+
+// Clipped foundation plantings break up the long stone plinth. Reuse a single
+// textured mesh and sun-facing vertex colours across the planting strips.
+function plantings(scene: THREE.Scene, height: Ground, obstacles: Obstacle[]) {
+  const cover = pattern(256, 256, (ctx, random) => {
+    ctx.fillStyle = '#152818'
+    ctx.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 4600; i++) {
+      const t = random()
+      ctx.fillStyle = t < 0.27 ? '#9da645' : t < 0.48 ? '#6d7d31' : t < 0.85 ? '#394e26' : '#475a31'
+      ctx.beginPath()
+      ctx.ellipse(
+        random() * 256,
+        random() * 256,
+        2 + random() * 6,
+        1.55 + random() * 1.9,
+        random() * Math.PI,
+        0,
+        Math.PI * 2,
+      )
+      ctx.fill()
+    }
+  })
+  const geo = new THREE.SphereGeometry(1, 13, 9)
+  const pos = geo.attributes.position
+  const shades: number[] = []
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const wave = 1 + 0.043 * Math.sin(7 * x + 4 * z) * Math.cos(8 * y - 7 * x)
+    pos.setXYZ(i, x * wave, y * wave, z * wave)
+    const t = 0.65 + 0.54 * y
+    shades.push(t, t, t)
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3))
+  const object = new THREE.Object3D()
+  const bushes: THREE.Matrix4[] = []
+  for (const s of [-1, 1]) {
+    for (const [x, z0, z1] of [
+      [-209.4, 17, 36],
+      [-197, 7, 12],
+      [-197, 18, 29],
+    ]) {
+      const za = z0 * s,
+        zb = z1 * s
+      obstacles.push([x - 0.61, Math.min(za, zb) - 0.58, x + 0.61, Math.max(za, zb) + 0.58])
+      for (let z = z0; z <= z1; z += 0.73) {
+        const t = Math.cos(z * 35 + x)
+        const y = height(x, z * s)
+        object.position.set(x + 0.09 * t, y + 0.4 + 0.09 * t, z * s)
+        object.rotation.y = z * 4.33
+        object.scale.set(0.89 + t * 0.06, 0.79 + t * 0.09, 0.86)
+        object.updateMatrix()
+        bushes.push(object.matrix.clone())
+      }
+    }
+  }
+  const instances = new THREE.InstancedMesh(
+    geo,
+    new THREE.MeshLambertMaterial({ map: cover, vertexColors: true }),
+    bushes.length,
+  )
+  bushes.forEach((matrix, index) => instances.setMatrixAt(index, matrix))
+  instances.name = 'Library plaza · low planting beds'
+  instances.castShadow = instances.receiveShadow = true
+  scene.add(instances)
+}
+
+const dialX = -22,
+  dialZ = -2,
+  dialRadius = 3.81
+function sundial(scene: THREE.Scene, m: Palette, y: number) {
+  const b = new Masonry()
+  const brass = 0xc5984c,
+    bronze = 0x654a2f
+  b.rod(m.stone, 0xd8c7ab, [0, -0.51, 0], [0, -0.05, 0], dialRadius, 96)
+  b.rod(m.stone, 0xf0e4d2, [0, -0.08, 0], [0, 0, 0], dialRadius - 0.07, 96)
+  const ring = (r: number, wire: number, color: number) => {
+    b.geometry(
+      m.metal,
+      color,
+      new THREE.TorusGeometry(r, wire, 6, 96).rotateX(Math.PI / 2).translate(0, 0.01, 0),
+    )
+  }
+  ring(3.55, 0.015, bronze)
+  ring(3.14, 0.022, brass)
+  ring(0.69, 0.013, brass)
+  ring(0.53, 0.017, brass)
+  for (let j = 0; j < 12; j++) {
+    const t = (j * Math.PI) / 6 + 0.15
+    const x = 0.525 * Math.cos(t),
+      z = 0.525 * Math.sin(t)
+    b.rod(m.metal, brass, [x, 0.045, z], [x, 0.067, z], 0.025, 6)
+  }
+  b.rod(m.metal, bronze, [0, 0, 0], [0, 0.049, 0], 0.63, 48)
+  // Hour lines for a horizontal dial at the latitude of College Park.
+  for (let i = -30; i <= 30; i++) {
+    const hour = (i * Math.PI) / 48
+    const phi = Math.atan2(Math.sin((38.986 * Math.PI) / 180) * Math.sin(hour), Math.cos(hour))
+    const x = Math.sin(phi),
+      z = -Math.cos(phi)
+    const whole = i % 4 === 0
+    b.rod(
+      m.metal,
+      whole ? bronze : brass,
+      [x * (whole ? 0.65 : 2.86), 0.012, z * (whole ? 0.65 : 2.86)],
+      [x * 3.13, 0.012, z * 3.13],
+      whole ? 0.014 : 0.007,
+      5,
+    )
+    if (whole)
+      b.geometry(
+        m.metal,
+        brass,
+        new THREE.BoxGeometry(0.065, 0.033, 0.115).rotateY(-phi).translate(x * 3.51, 0.018, z * 3.51),
+      )
+  }
+  // A separate thin inlay decal keeps the lettering sharp at standing height.
+  const inlay = m.textured(
+    pattern(1536, 1536, (ctx) => {
+      ctx.translate(768, 768)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = 'bold 54px Georgia,serif'
+      ctx.fillStyle = '#4b4033'
+      const labels = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']
+      for (let hour = -7; hour <= 7; hour++) {
+        const theta = (hour * Math.PI) / 12
+        const angle = Math.atan2(Math.sin((38.986 * Math.PI) / 180) * Math.sin(theta), Math.cos(theta))
+        ctx.save()
+        ctx.rotate(angle)
+        ctx.fillText(labels[(hour + 12) % 12], 0, -691, 87)
+        ctx.restore()
+      }
+      ctx.strokeStyle = '#b8aa91'
+      ctx.lineWidth = 1.7
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4)
+        ctx.beginPath()
+        ctx.moveTo(0, 150)
+        ctx.lineTo(0, 640)
+        ctx.stroke()
+      }
+      ctx.strokeStyle = '#998367'
+      ctx.lineWidth = 2.7
+      for (const r of [136, 146, 621, 739, 750]) {
+        ctx.beginPath()
+        ctx.arc(0, 0, r, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+    }),
+  )
+  inlay.alphaTest = 0.42
+  b.geometry(
+    inlay,
+    offWhite,
+    new THREE.CircleGeometry(3.71, 96).rotateX(-Math.PI / 2).translate(0, 0.007, 0),
+  )
+  // Place the inclined edge at the origin of the rays, parallel to Earth's axis.
+  const gnomon = 1.98 / Math.tan((38.986 * Math.PI) / 180)
+  const blade = new THREE.Shape()
+  blade.moveTo(0, 0)
+  blade.lineTo(gnomon, 1.98)
+  blade.bezierCurveTo(1.97, 0.81, 2.07, 0.44, 2.83, 0)
+  blade.closePath()
+  const pierce = new THREE.Path()
+  pierce.moveTo(0.65, 0.203)
+  pierce.lineTo(2.04, 1.316)
+  pierce.bezierCurveTo(1.89, 0.722, 1.91, 0.495, 2.24, 0.203)
+  pierce.closePath()
+  blade.holes.push(pierce)
+  const fin = new THREE.ExtrudeGeometry(blade, {
+    depth: 0.085,
+    bevelThickness: 0.009,
+    bevelSize: 0.009,
+    bevelSegments: 2,
+  })
+  b.geometry(m.metal, bronze, fin.rotateY(Math.PI / 2).translate(-0.042, 0.053, 0))
+  b.rod(m.metal, brass, [0, 0.06, 0], [0, 2.04, -gnomon], 0.045)
+  b.box(m.metal, bronze, 0, 0.039, -1.39, 0.227, 0.08, 2.89)
+  for (let j = 0; j < 5; j++) b.box(m.metal, brass, 0, 0.021, -2.92 - j * 0.15, 0.32, 0.05, 0.095)
+  const dial = new THREE.Group()
+  dial.position.set(dialX, y, dialZ)
+  b.finish(dial, 'Sundial · brass markers and gnomon')
+  scene.add(dial)
+}
+
+function intersects(x: number, z: number, r: number, blocks: Obstacle[]) {
+  for (const rect of blocks) {
+    if (x > rect[0] - r && x < rect[2] + r && z > rect[1] - r && z < rect[3] + r) return true
+  }
+  return false
+}
+
+function inTriangle(x: number, z: number, t: Position[]) {
+  let positive = false,
+    negative = false
+  for (let j = 0; j < 3; j++) {
+    const a = t[j],
+      b = t[(j + 1) % 3]
+    const cross = (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
+    positive ||= cross > 0
+    negative ||= cross < 0
+  }
+  return !positive || !negative
+}
+
+function nearWall(x: number, z: number, r: number, s: Obstacle) {
+  const dx = s[2] - s[0],
+    dz = s[3] - s[1]
+  const progress = THREE.MathUtils.clamp(((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz), 0, 1)
+  return (x - s[0] - dx * progress) ** 2 + (z - s[1] - dz * progress) ** 2 < r * r
+}
+
+export function createArchitecture(scene: THREE.Scene, height: Ground) {
+  const m = materials(),
+    porch: Obstacle[] = [],
+    rails: Obstacle[] = []
+  const district = makeDistrict(scene, m, height)
+  makeLibrary(scene, m, porch)
+  stairs(scene, m, rails)
+  plantings(scene, height, rails)
+  const dialY = height(dialX, dialZ) + 0.1
+  sundial(scene, m, dialY)
+  const sin = Math.sin(yaw),
+    cos = Math.cos(yaw)
+  const localX = (x: number, z: number) => (x - shellX) * cos - (z - shellZ) * sin
+  const localZ = (x: number, z: number) => (x - shellX) * sin + (z - shellZ) * cos
+  function blocked(x: number, z: number, r: number) {
+    if (Math.abs(x - dialX) < 0.12 + r && z > dialZ - 2.84 - r && z < dialZ + 0.125 + r) return true
+    if (intersects(x, z, r, rails)) return true
+    if (intersects(localX(x, z), localZ(x, z), r, porch)) return true
+    if (district.porches.blocked(x, z, r)) return true
+    for (const { bounds, floor, walls } of district.obstacles) {
+      if (x < bounds[0] - r || x > bounds[2] + r || z < bounds[1] - r || z > bounds[3] + r) continue
+      for (const t of floor) if (inTriangle(x, z, t)) return true
+      for (const w of walls) if (nearWall(x, z, r, w)) return true
+    }
+    return false
+  }
+  function surface(x: number, z: number): number | undefined {
+    if ((x - dialX) ** 2 + (z - dialZ) ** 2 < dialRadius ** 2) return dialY
+    if (x < -201.5 && x > -213 && Math.abs(localZ(x, z)) < 7.42) {
+      const u = localX(x, z)
+      if (u <= 10.84) return shellY - THREE.MathUtils.clamp((u - 9.08) / 1.76, 0, 1) * 0.6
+    }
+    if (Math.abs(z - 0.23) > 6.95 || x < -190.9 || x > -177.4) return district.porches.surface(x, z)
+    for (const step of lawnSteps) {
+      if (x <= step.start) return step.top
+      if (x < step.end) {
+        const f = (x - step.start) / (step.end - step.start)
+        return step.top + (step.bottom - step.top) * f
+      }
+    }
+    return lawnSteps[1].bottom
+  }
+  return { surface, blocked, update: m.update }
+}

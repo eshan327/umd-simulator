@@ -1,0 +1,185 @@
+import { outsideElevation } from './extension.ts'
+import grade from '../study/data/grade.json' with { type: 'json' }
+export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi))
+export function seeded(seed: number) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+const grid = grade.rowsNorthToSouthCm
+const [w, s, e, n] = grade.bounds
+// Plan layers store northings, but the grid is already ordered north to south.
+export function elevation(x: number, z: number) {
+  const a = clamp(x - w, 0, e - w - 1e-7),
+    b = clamp(z + n, 0, n - s - 1e-7)
+  const i = Math.floor(a),
+    j = Math.floor(b),
+    u = a - i,
+    v = b - j
+  const h = (r: number) => grid[r][i] * (1 - u) + grid[r][i + 1] * u
+  const sample = (h(j) * (1 - v) + h(j + 1) * v) * 0.01
+  if (x < w || x > e || z < -n || z > -s) return outsideElevation(x, z, sample)
+  // Lidar catches the raised stone coping along the channel. Fit the two
+  // drain aprons to the adjacent paving, then blend back into the survey.
+  const east = x > 36
+  const edge = Math.max(
+    Math.abs(x - (east ? 74.11 : -0.53)) - 1.66,
+    Math.abs(z + (east ? 3.68 : 2.6)) - 3.33,
+  )
+  if (edge >= 1.4) return sample
+  const f = Math.max(0, edge / 1.4)
+  const slab = east ? 2.54 : 5.103
+  return slab + (sample - slab) * f * f * (3 - 2 * f)
+}
+export interface Pose {
+  x: number
+  z: number
+  yaw: number
+  pitch: number
+}
+export type Seat = { x: number; y: number; z: number; standX: number; standZ: number; yaw: number }
+export const arrivals = [
+  {
+    name: 'East lawn',
+    description: 'The approach to the fountain',
+    x: 155,
+    z: -4,
+    yaw: 1.57,
+    pitch: -0.038,
+  },
+  {
+    name: 'ODK Fountain',
+    description: 'Cascades and the library view',
+    x: 62.3,
+    z: 0.03,
+    yaw: 1.48,
+    pitch: -0.125,
+  },
+  {
+    name: 'Library plaza',
+    description: 'A view down the Mall',
+    x: -195,
+    z: 0.4,
+    yaw: -1.55,
+    pitch: -0.14,
+  },
+]
+export function areaName(x: number, z: number) {
+  if (x < -150) return 'Library plaza'
+  if (Math.abs(z) > 38) return z > 0 ? 'South walk' : 'North walk'
+  if (x < -39) return 'West lawn'
+  if (x < -3) return 'Sundial plaza'
+  if (x < 82 && Math.abs(z + 3) < 15) return 'ODK Fountain'
+  return 'East lawn'
+}
+type Blocked = (x: number, z: number, r: number) => boolean
+export class Walker {
+  x = 0
+  z = 0
+  yaw = 0
+  pitch = 0
+  vx = 0
+  vz = 0
+  seat: Seat | null = null
+  blocked: Blocked
+  seats: Seat[]
+  constructor(blocked: Blocked, seats: Seat[]) {
+    this.blocked = blocked
+    this.seats = seats
+  }
+  stop() {
+    this.vx = this.vz = 0
+  }
+  clear(x: number, z: number) {
+    return x > -310 && x < 310 && z > -190 && z < 170 && !this.blocked(x, z, 0.26)
+  }
+  place(p: Pose) {
+    if (!this.clear(p.x, p.z)) return false
+    this.stop()
+    this.seat = null
+    this.x = p.x
+    this.z = p.z
+    this.yaw = p.yaw
+    this.pitch = p.pitch
+    return true
+  }
+  nearby() {
+    let best: Seat | undefined,
+      dist = 2.1
+    for (const seat of this.seats) {
+      const d = Math.hypot(this.x - seat.standX, this.z - seat.standZ)
+      if (d < dist && this.clear(seat.standX, seat.standZ)) {
+        best = seat
+        dist = d
+      }
+    }
+    return best
+  }
+  toggleSeat() {
+    const s = this.seat
+    if (s) return this.place({ x: s.standX, z: s.standZ, yaw: this.yaw, pitch: -0.07 })
+    const q = this.nearby()
+    if (!q) return false
+    this.stop()
+    this.seat = q
+    this.x = q.x
+    this.z = q.z
+    this.yaw = q.yaw
+    this.pitch = -0.13
+    return true
+  }
+  // Fixed steps cap displacement at 7.5 cm. Resolve axes separately to slide along a wall.
+  step(forward: number, side: number, run: boolean, dt: number) {
+    if (this.seat) return 0
+    const k = (run ? 4.5 : 1.45) / Math.max(1, Math.hypot(forward, side)),
+      a = Math.sin(this.yaw),
+      b = Math.cos(this.yaw)
+    const f = 1 - Math.exp(-dt * 17)
+    this.vx += ((side * b - forward * a) * k - this.vx) * f
+    this.vz += ((-side * a - forward * b) * k - this.vz) * f
+    if (Math.abs(this.vx) + Math.abs(this.vz) < 0.006) {
+      this.stop()
+      return 0
+    }
+    const x = this.x,
+      z = this.z
+    if (this.clear(this.x + dt * this.vx, this.z)) this.x += dt * this.vx
+    else this.vx = 0
+    if (this.clear(this.x, this.z + dt * this.vz)) this.z += dt * this.vz
+    else this.vz = 0
+    return Math.hypot(this.x - x, this.z - z)
+  }
+}
+export class Adaptive {
+  level = 2
+  auto = true
+  private window = 0
+  private frames = 0
+  private slow = 0
+  private fast = 0
+  reset() {
+    this.window = this.frames = this.slow = this.fast = 0
+  }
+  sample(ms: number) {
+    if (!this.auto || ms < 1 || ms > 300) return false
+    this.window += ms
+    this.frames++
+    if (this.window < 1000) return false
+    const mean = this.window / this.frames
+    this.slow = mean > 18.5 ? this.slow + 1 : 0
+    this.fast = mean < 17.35 ? this.fast + 1 : 0
+    this.window = this.frames = 0
+    if (this.slow >= 2 && this.level > 0) {
+      this.level--
+      this.reset()
+      return true
+    }
+    if (this.fast >= 12 && this.level < 2) {
+      this.level++
+      this.reset()
+      return true
+    }
+    return false
+  }
+}

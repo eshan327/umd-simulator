@@ -1,0 +1,296 @@
+import {
+  Sun,
+  Camera,
+  Landmark,
+  CloudFog,
+  CloudRain,
+  Snowflake,
+  Link,
+  RotateCcw,
+  Footprints,
+  createIcons,
+  createElement,
+  Map,
+  Mouse,
+  Settings,
+  X,
+  Maximize,
+  Volume2,
+  VolumeX,
+  Minimize,
+  Eye,
+  ArrowUpRight,
+  ArrowRight,
+} from 'lucide'
+import { extraPaving } from './extension'
+import { buildings as halls } from './campus'
+import { arrivals, type Walker } from './world'
+import paving from '../study/data/paving.json'
+import buildings from '../study/data/buildings.json'
+import canopy from '../study/data/canopy.json'
+import pads from '../study/data/pads.json'
+
+export const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+export const input = (id: string) => el<HTMLInputElement>(id)
+export const value = (id: string) => Number(input(id).value)
+export const menu = el<HTMLDialogElement>('menu')
+// Some browsers restrict storage for local files. Keep session choices in memory there.
+const session = new globalThis.Map<string, string>()
+export function preference(id: string) {
+  if (session.has(id)) return session.get(id)
+  try {
+    return localStorage.getItem('mall.' + id)
+  } catch {
+    return null
+  }
+}
+function remember(id: string, value: string) {
+  session.set(id, value)
+  try {
+    localStorage.setItem('mall.' + id, value)
+  } catch {
+    /* Session choices remain available. */
+  }
+}
+let timer = 0
+export function notify(msg: string, timeout = 2300) {
+  window.clearTimeout(timer)
+  el('notice').hidden = !msg
+  el('notice').textContent = msg
+  if (timeout) timer = window.setTimeout(() => (el('notice').hidden = true), timeout)
+}
+export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: number) => void) {
+  const canvas = el<HTMLCanvasElement>('plan')
+  const ctx = canvas.getContext('2d')!
+  ctx.resetTransform()
+  ctx.clearRect(0, 0, 940, 384)
+  // Keep the Mall large on screen. Zoom out only for the edges of the survey.
+  const wide = !!select || player.x < -250 || player.x > 177 || Math.abs(player.z) > 83
+  const scale = wide ? 0.99 : 2.1,
+    left = wide ? 470 : 549,
+    center = wide ? 202 : 192
+  ctx.setTransform(scale, 0, 0, -scale, left, center)
+  const paint = (features: { xy: number[][][] }[], fill: string) => {
+    ctx.fillStyle = fill
+    for (const f of features) {
+      ctx.beginPath()
+      f.xy.forEach((ring) => {
+        ring.forEach(([x, n], i) => (i ? ctx.lineTo(x, n) : ctx.moveTo(x, n)))
+        ctx.closePath()
+      })
+      ctx.fill('evenodd')
+    }
+  }
+  paint(extraPaving, '#ede4d2')
+  paint(paving, '#ede4d2')
+  paint(buildings, '#966659')
+  paint(canopy, '#27533866')
+  paint(
+    pads.filter((p) => p.id === 49005),
+    '#288488',
+  )
+  ctx.resetTransform()
+  function dot(x: number, z: number, r: number, color: string) {
+    ctx.beginPath()
+    ctx.arc(x * scale + left, z * scale + center, r, 0, Math.PI * 2)
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 3
+    ctx.stroke()
+  }
+  if (select)
+    halls.forEach(({ x, z, code }) => {
+      const dx = left + scale * x,
+        dz = center + scale * z
+      ctx.fillStyle = '#19252c'
+      ctx.beginPath()
+      ctx.roundRect(dx - 30, dz - 14, 60, 28, 5)
+      ctx.fill()
+      ctx.fillStyle = '#ffe1a3'
+      ctx.font = '650 22px Sans3'
+      ctx.textAlign = 'center'
+      ctx.fillText(code, dx, dz + 7)
+    })
+  else
+    arrivals.forEach(({ x, z }, i) => {
+      dot(x, z - 18, 23, '#17262a')
+      ctx.fillStyle = '#ffdb8a'
+      ctx.textAlign = 'center'
+      ctx.font = '600 26px Sans3'
+      ctx.fillText(String(i + 1), left + scale * x, center + scale * (z - 18) + 9)
+    })
+  ctx.save()
+  ctx.translate(left + scale * player.x, center + scale * player.z)
+  ctx.rotate(-player.yaw)
+  const cone = ctx.createRadialGradient(0, 0, 6, 0, 0, 93)
+  cone.addColorStop(0, '#fb5928bc')
+  cone.addColorStop(1, '#fb592800')
+  ctx.fillStyle = cone
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.arc(0, 0, 93, -2.22, -0.92)
+  ctx.fill()
+  ctx.restore()
+  dot(player.x, player.z, 9, '#bc492b')
+  canvas.onclick = (event) => {
+    const box = canvas.getBoundingClientRect()
+    const x = ((event.clientX - box.left) * canvas.width) / box.width
+    const z = ((event.clientY - box.top) * canvas.height) / box.height
+    if (select) {
+      const i = halls.findIndex(
+        (h) => Math.abs(left + scale * h.x - x) < 32 && Math.abs(center + scale * h.z - z) < 17,
+      )
+      if (i >= 0) select(i)
+      return
+    }
+    const index = arrivals.findIndex(
+      (p) => Math.hypot(left + scale * p.x - x, center + scale * (p.z - 18) - z) < 36,
+    )
+    if (index >= 0) el('locations').querySelectorAll('button')[index].click()
+  }
+}
+export function initMenu(
+  player: Walker,
+  apply: () => void,
+  travel: (i: number) => void,
+  run: (mode: string) => void,
+  outdoor: () => Pick<Walker, 'x' | 'z' | 'yaw'> = () => player,
+) {
+  createIcons({
+    icons: {
+      Sun,
+      Camera,
+      Landmark,
+      CloudFog,
+      CloudRain,
+      Snowflake,
+      Link,
+      RotateCcw,
+      Footprints,
+      Map,
+      Mouse,
+      Settings,
+      Maximize,
+      Volume2,
+      X,
+      Eye,
+      ArrowUpRight,
+    },
+  })
+  function tab(name: string) {
+    document.querySelectorAll<HTMLElement>('.tab').forEach((a) => (a.hidden = a.id !== name))
+    document
+      .querySelectorAll<HTMLElement>('[data-tab]')
+      .forEach((a) => a.setAttribute('aria-pressed', String(a.dataset.tab === name)))
+  }
+  document
+    .querySelectorAll<HTMLButtonElement>('[data-tab]')
+    .forEach((a) => (a.onclick = () => tab(a.dataset.tab!)))
+  document.querySelectorAll<HTMLButtonElement>('[data-bench]').forEach(
+    (a) =>
+      (a.onclick = () => {
+        menu.close()
+        run(a.dataset.bench!)
+      }),
+  )
+  for (const id of ['fov', 'sensitivity', 'volume', 'meter', 'water', 'shadows', 'pixels', 'quality']) {
+    const control = input(id)
+    if (id !== 'meter') {
+      const saved = preference(id)
+      if (saved != null) control.value = saved
+    }
+    control.oninput = () => {
+      if (id !== 'meter') remember(id, control.value)
+      apply()
+    }
+  }
+  function open(places: boolean, name = 'play') {
+    if (menu.open) menu.close()
+    document.exitPointerLock?.()
+    el('directory').hidden = true
+    el('places').hidden = !places
+    if (places) el('allPlaces').before(el('plan'))
+    el('settings').hidden = places
+    if (places) mapView(outdoor())
+    else tab(name)
+    menu.showModal()
+  }
+  el('travel').onclick = () => open(true)
+  el('options').onclick = () => open(false)
+  el('close').onclick = () => menu.close()
+  menu.onclick = (e) => {
+    if (e.target !== menu || e.detail === 0) return
+    const r = menu.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      menu.close()
+  }
+  menu.onclose = () => el('world').focus({ preventScroll: true })
+  el('reset').onclick = () => {
+    menu.close()
+    travel(1)
+  }
+  arrivals.forEach((place, i) => {
+    const button = document.createElement('button')
+    button.innerHTML =
+      '<b>' +
+      (i + 1) +
+      '</b><div><strong>' +
+      place.name +
+      '</strong><small>' +
+      place.description +
+      '</small></div>'
+    button.append(createElement(ArrowRight))
+    button.onclick = () => {
+      menu.close()
+      travel(i)
+    }
+    el('locations').append(button)
+  })
+  el('fullscreen').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      notify('Full screen is unavailable in this window.')
+    }
+  }
+  document.onfullscreenchange = () => {
+    const on = !!document.fullscreenElement,
+      button = el('fullscreen')
+    button.replaceChildren(createElement(on ? Minimize : Maximize))
+    button.title = on ? 'Exit full screen' : 'Full screen'
+    button.setAttribute('aria-label', button.title)
+  }
+  if (!document.fullscreenEnabled) el('fullscreen').hidden = true
+  let previous = 60
+  el('audio').onclick = () => {
+    if (value('volume')) {
+      previous = value('volume')
+      input('volume').value = '0'
+    } else input('volume').value = String(previous)
+    input('volume').dispatchEvent(new Event('input'))
+  }
+  function toggle() {
+    el('hud').hidden = !el('hud').hidden
+    el('reveal').hidden = !el('hud').hidden
+    el('stats').hidden = el('hud').hidden || !input('meter').checked
+  }
+  el('reveal').onclick = toggle
+  return { open, toggle }
+}
+export function reflectSettings() {
+  const muted = !value('volume')
+  el('audio').replaceChildren(createElement(muted ? VolumeX : Volume2))
+  el('audio').title = muted ? 'Enable sound' : 'Mute sound'
+  el('audio').setAttribute('aria-label', el('audio').title)
+  for (const id of ['fov', 'sensitivity', 'volume'])
+    document.querySelector('output[for="' + id + '"]')!.textContent =
+      input(id).value + (id === 'fov' ? '°' : '%')
+  const auto = input('quality').value === 'auto'
+  el<HTMLFieldSetElement>('qualityItems').disabled = auto
+  el('qualityHint').textContent = auto
+    ? 'Auto adjusts reflections and distant shadows first to keep movement smooth.'
+    : 'Manual keeps your choices fixed, even when the frame rate drops.'
+  el('stats').hidden = el('hud').hidden || !input('meter').checked
+}
