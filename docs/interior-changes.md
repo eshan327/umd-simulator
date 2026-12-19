@@ -4,18 +4,20 @@ This build uses 68 playable destinations in 15 buildings. The [field guide](dist
 
 ## Scale of the named teaching rooms
 
-The area targets come from UMD Facilities Room Inventory. The room use filter separates a lecture room or classroom from adjacent records with the same prefix. Each [room definition](../src/interiorProgram.ts) stores its area in square feet. Multiplying by 0.09290304 gives the target in square metres.
+The area targets come from UMD Facilities Room Inventory. The room use filter separates a lecture room or classroom from adjacent records with the same prefix. Each [hall](../src/interiorProgram.ts) or [classroom](../src/teachingRooms.ts) definition stores its area in square feet. Multiplying by 0.09290304 gives the target in square metres.
 
-The simulation chooses a depth and divides that target by the depth to obtain the width. The model rectangle therefore matches the target **by construction**. This is a scale check. Wall thickness, recessed corners, columns, side spaces and the university’s precise net area boundary remain uncertain. The widths, depths, ceiling heights, slopes, bank shapes and row counts are estimates. In particular, the two rooms on each ESJ level share an assumed depth. All dimensions below are rounded for display.
+For the halls below, the simulation chooses a depth and divides that target by the depth to obtain the width. For smaller classrooms, [the layout calculation](../src/teachingFit.ts) compares possible widths and row counts using chair spacing, clear aisle width and the room envelope. Shallower rooms have a recessed approach. The cabinets, study areas and benches outside those rooms are inferred. The model rectangle therefore matches the target **by construction**. This is a scale check. Wall thickness, recessed corners, columns, side spaces and the university’s precise net area boundary remain uncertain. The widths, depths, ceiling heights, slopes, bank shapes and row counts are estimates. In particular, the two rooms on each ESJ level share an assumed depth. All dimensions below are rounded for display.
 
 | Facilities record | Inventory ft² | Inventory and modeled rectangle m² | Model width × depth in m | Chairs | Modeled arrangement |
 | --- | ---: | ---: | ---: | ---: | --- |
 | [TYD 0130](https://facilities.umd.edu/info-resources/building-inventory/bldg-042) | 4,051 | 376.4 | 18.63 × 20.20 | 502 | 18 rows, broad middle bank and two angled sides |
 | [ESJ 1202](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,712 | 344.9 | 18.34 × 18.80 | 132 | 22 white round tables on patterned carpet |
-| [ESJ 1224](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,157 | 293.3 | 15.60 × 18.80 | 156 | 12 tiers with fixed tables |
-| [ESJ 0202](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 6,410 | 595.5 | 24.47 × 24.34 | 334 | 14 tiers of shared workstations |
-| [ESJ 0224](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 5,176 | 480.9 | 19.76 × 24.34 | 244 | 13 tiers of shared workstations |
-| [JMZ 0220](https://facilities.umd.edu/info-resources/building-inventory/bldg-034) | 2,328 | 216.3 | 13.82 × 15.65 | 170 | 10 rows of tables on a slope |
+| [ESJ 1224](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,157 | 293.3 | 15.60 × 18.80 | 156 | 12 rows across six shared levels |
+| [ESJ 0202](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 6,410 | 595.5 | 24.47 × 24.34 | 334 | 14 rows across seven shared levels |
+| [ESJ 0224](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 5,176 | 480.9 | 19.76 × 24.34 | 244 | 13 rows across seven levels |
+| [ESJ 2204](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,566 | 331.3 | 17.62 × 18.80 | 156 | 10 rows of shared worktops with red pads |
+| [ESJ 2208](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,688 | 342.6 | 18.22 × 18.80 | 161 | 10 rows with dark tables and black chairs |
+| [JMZ 0220](https://facilities.umd.edu/info-resources/building-inventory/bldg-034) | 2,328 | 216.3 | 13.82 × 15.65 | 170 | 3 front table arcs and 7 rear rows of theater seats |
 | [HJP 0226](https://facilities.umd.edu/info-resources/building-inventory/bldg-073) | 3,354 | 311.6 | 17.70 × 17.60 | 258 | 13 rows of red and black tablet chairs on a slope |
 | [SYM 0200](https://facilities.umd.edu/info-resources/building-inventory/bldg-076) | 1,245 | 115.7 | 10.65 × 10.86 | 99 | 9 rows of fixed tablets on a level floor |
 | [KEY 0106](https://facilities.umd.edu/info-resources/building-inventory/bldg-048) | 2,334 | 216.8 | 14.46 × 15.00 | 240 | 13 tiers of red tablet chairs |
@@ -24,7 +26,7 @@ The simulation chooses a depth and divides that target by the depth to obtain th
 | [MMH 1400](https://facilities.umd.edu/info-resources/building-inventory/bldg-046) | 2,192 | 203.6 | 13.58 × 15.00 | 193 | 13 tiers within a faceted teaching end |
 | [SKN 0200](https://facilities.umd.edu/info-resources/building-inventory/bldg-044) | 3,125 | 290.3 | 16.76 × 17.32 | 280 | 14 rows of tablet chairs on a slope |
 
-The 13 rooms above contain 2,675 modeled chairs. Tydings 0102 adds 32 seats in a smaller fan arrangement. A separate area for 0102 has yet to be established. In 0130 and 1202 all chairs have player standing points. The remaining large rooms provide selected seats on aisles. Mobile chairs have casters, with placement fixed during a visit.
+These 15 rooms account for 2,992 of the 5,570 chairs in the [92-room study](photo-study.md). [Tydings 0102](https://25live.collegenet.com/pro/umd#!/home/location/2454/details) has 32 places at straight powered tables on a flat floor, with a target of 817 ft² (75.9 m²). In 0130 and 1202 all chairs have player standing points. The remaining large rooms provide selected seats on aisles. Mobile chairs have casters, with placement fixed during a visit.
 
 ## Reading the building without floating labels
 

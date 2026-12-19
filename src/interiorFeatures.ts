@@ -91,20 +91,13 @@ export function hallDetails(
     }
   }
   if (code === 'ESJ' && !loft) {
-    // Suspended glass ribbons over the arcade, with fine steel suspension rods.
-    for (const s of [-1, 1]) {
-      const x = s * (aisle - 1.218)
-      for (let i = 0; i < 7; i++) {
-        const z = -D + 1.824 + (i * (D * 2 - 3.68)) / 7
-        b.box(m.glass, 0xc5e7ea, x, h - 1.072, z, 0.097, 1.48, 2.977)
-        for (const a of [-1, 1])
-          b.rod(metal, iron, [x, h - 1.832, z + a * 1.344], [x, h, z + a * 1.344], 0.022, 5)
-        b.box(metal, iron, x, h - 1.831, z, 0.128, 0.061, 3.04)
-        b.box(lamp, ivory, x, h - 1.88, z, 0.081, 0.03, 2.92)
+    // Thin paired HVAC slots flush with the gallery's smooth ceiling.
+    for (const sign of [-1, 1])
+      for (const offset of [2.24, 2.359]) {
+        b.box(metal, 0x60605d, sign * offset, h - 0.011, 0, 0.062, 0.021, 2 * D - 0.44)
       }
-    }
   }
-  if (code === 'TYD' || (code === 'ESJ' && !loft) || code === 'JMZ') {
+  if (code === 'TYD' || code === 'JMZ') {
     // Full-height acoustic returns on one side. Leave the main axis open.
     const wall = aisle - 0.169,
       limit = code === 'JMZ' ? cross + 1.91 : D - 4.7

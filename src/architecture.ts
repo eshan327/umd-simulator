@@ -1,5 +1,9 @@
+import { courtDetails } from './archCourts'
+import { mallRoofs, roofSurfaces } from './mallRoofs'
+import { roofDetails } from './roofDetails'
 import * as THREE from 'three'
 import { skinAt } from './facades'
+import { annexWall, glassAnnex } from './archAnnex'
 import { dialSupport, dialX, dialY, dialZ, dialRadius, terrainSurface, flights } from './approach'
 import { exteriorDoors, type DoorAssembly } from './exteriorDoors'
 import { entries, millerPortico, coversWindow } from './archEntries'
@@ -68,11 +72,21 @@ function facade(
     point(right, y1, d),
     point(left, y1, d),
   ]
+  let belt = -Infinity
   const wall = (left: number, right: number, y0: number, y1: number) => {
-    if (right > left && y1 > y0) city.face(m.brick, color, face(left, right, y0, y1), undefined, 3.45)
+    if (right <= left || y1 <= y0) return
+    if (y0 < belt) {
+      city.face(m.stone, 0xd9d0c3, face(left, right, y0, Math.min(belt, y1)), undefined, 2.1)
+      y0 = belt
+    }
+    if (y1 > y0) city.face(m.brick, color, face(left, right, y0, y1), undefined, 3.45)
   }
   const skin = skinAt(id, (p.z + q.z) / 2)
   if (skin) color = skin.brick
+  if (annexWall(id, (p.x + q.x) / 2, (p.z + q.z) / 2)) {
+    wall(0, width, bottom, top)
+    return
+  }
   const grade = Math.min(height(p.x, p.z), height(q.x, q.z))
   const base = Math.max(bottom, grade) + 0.14
   const floors = Math.max(1, Math.round((top - base) / (skin?.storey ?? 4.14)))
@@ -86,6 +100,62 @@ function facade(
     return
   }
   const sill = base + (storey - aperture) * 0.55
+  // A second, flush entrance at the west end of Lee. On this frontage
+  // the photographed surround sits directly in a single sash bay.
+  const leeEnd = skin?.code === 'LEE' && (p.x + q.x) * 0.5 < 209 && width > 14 && width < 17
+  if (leeEnd) {
+    const [x, , z] = point(width / 2, 0)
+    const y = height(x, z)
+    const panel = new Masonry()
+    panel.box(m.solid, offWhite, 0.124, 1.413, 0, 0.221, 2.913, 2.568)
+    for (const s of [-1, 1]) {
+      panel.box(m.stone, 0xe3dccd, 0.217, 1.317, s * 1.132, 0.23, 2.614, 0.196)
+      panel.front(m.glass, 0xe1e5dc, 0.243, 1.773, s * 0.521, 0.748, 1.19)
+      panel.box(m.solid, offWhite, 0.265, 1.773, s * 0.521, 0.043, 1.192, 0.039)
+      panel.box(m.solid, offWhite, 0.27, 1.773, s * 0.521, 0.054, 0.046, 0.754)
+      panel.box(m.metal, iron, 0.198, 2.042, s * 1.739, 0.173, 0.441, 0.19)
+      panel.box(m.lamp, bone, 0.293, 2.043, s * 1.739, 0.092, 0.328, 0.14)
+      panel.box(m.solid, 0xb5aa98, 0.237, 0.572, s * 0.521, 0.035, 0.602, 0.776)
+      panel.rod(m.metal, iron, [0.294, 0.856, s * 0.131], [0.294, 1.184, s * 0.131], 0.018)
+    }
+    panel.box(m.solid, 0x756f64, 0.243, 1.231, 0, 0.046, 2.441, 0.028)
+    panel.box(m.stone, bone, 0.19, 2.904, 0, 0.459, 0.144, 2.853)
+    panel.face(m.stone, offWhite, [
+      [0.261, 2.965, 1.347],
+      [0.261, 2.965, -1.347],
+      [0.261, 3.515, 0],
+    ])
+    city.append(panel, x, y, z, Math.PI + 0.0186)
+  }
+  if (skin && floors > 1) {
+    const pale = ['KEY', 'TYD', 'MMH'].includes(skin.code)
+    const band = sill + aperture + (storey - aperture) * 0.36
+    if (pale) belt = band
+    const course = (y: number, d: number, half: number) => {
+      const [a, b, c, e] = face(0, width, y - half, y + half, d)
+      const [f, g, h, i] = face(0, width, y - half, y + half, -0.011)
+      city.face(m.stone, pale ? 0xe9dfd0 : 0xe0d4c7, [a, b, c, e])
+      city.face(m.solid, 0xc1b49d, [e, c, h, i])
+      city.face(m.solid, 0x887968, [a, f, g, b])
+    }
+    if (pale || ['ADM', 'JMZ', 'WDS', 'CHC', 'MIT', 'SKN', 'LEE'].includes(skin.code))
+      course(band, 0.11, 0.109)
+    if (['HJP', 'SKN'].includes(skin.code)) course(band + storey, 0.085, 0.076)
+    if (width > 14 && skin.head !== 'modern') {
+      for (const u of [0.294, width - 0.294]) {
+        const [x, , z] = point(u, 0),
+          grade = height(x, z)
+        if (grade > top - 1 || coversWindow(x, grade + 1, z)) continue
+        // Folded rainwater leaders with straps aligned to the masonry.
+        const base = point(u, grade + 0.113, 0.092),
+          cap = point(u, top - 0.146, 0.092)
+        city.rod(m.metal, 0x554c41, base, cap, 0.065, 6)
+        city.rod(m.metal, 0x433d34, base, point(u, grade + 0.088, 0.251), 0.069, 6)
+        for (let y = grade + 0.63; y < top - 0.362; y += 3.45)
+          city.face(m.metal, 0x857568, face(u - 0.108, u + 0.108, y - 0.027, y + 0.027, 0.156))
+      }
+    }
+  }
   // Cut each opening through the brickwork. A pane placed centimetres
   // over an unbroken wall competes with it in the depth buffer down the Mall.
   wall(0, width, bottom, sill)
@@ -103,7 +173,13 @@ function facade(
     for (let j = 0; j < floors; j++) {
       const y0 = sill + j * storey,
         y1 = y0 + aperture
-      if (y0 < local + 0.12 || coversWindow(x, (y0 + y1) / 2, z)) continue
+      // On the sloping wings a portion of the lowest aperture can
+      // be below grade. Keep the visible section above the hillside.
+      if (y1 < local + 0.51 || coversWindow(x, (y0 + y1) / 2, z)) continue
+      if (leeEnd && !j && Math.abs(center - width * 0.5) < 1.5) continue
+      // A rear wall intersects the short side return at Tydings.
+      if (skin?.code === 'TYD' && z > 120.45 && z < 121.45 && x > -146.89 && x < -141.63 && y1 < 29.35)
+        continue
       const modern = skin?.head === 'modern'
       const band = modern ? 0 : 2
       const room = Math.abs(Math.round(23 * x + 31 * z + 137 * y0)) % 1021
@@ -222,6 +298,10 @@ function facade(
 
 function makeDistrict(scene: THREE.Scene, m: Palette, height: Ground, leaves: DoorAssembly) {
   const city = new Masonry()
+  const surfaces = roofSurfaces(m.textured)
+  mallRoofs(city, m, surfaces)
+  roofDetails(city, m)
+  glassAnnex(city, m)
   const obstacles: {
     bounds: Obstacle
     floor: Position[][]
@@ -265,7 +345,9 @@ function makeDistrict(scene: THREE.Scene, m: Palette, height: Ground, leaves: Do
         // Match the slate courses to the eaves even on steep mansards.
         // Quantize the bearing to keep adjacent, rounded triangles aligned.
         const slope = Math.hypot(normal.x, normal.z)
-        if (slope < 0.06) city.face(m.slate, 0xe2ddda, pts, undefined, 3.7)
+        if (slope < 0.06 && normal.y > 0 && skinAt(shell.id, a.z))
+          city.face(surfaces.membrane, lib ? 0xf7efe0 : 0xd9dad9, pts, undefined, 12.04)
+        else if (slope < 0.06) city.face(m.slate, 0xe2ddda, pts, undefined, 3.7)
         else {
           const bearing = Math.round(Math.atan2(normal.z, normal.x) * 100) * 0.01
           const sin = Math.sin(bearing),
@@ -287,7 +369,9 @@ function makeDistrict(scene: THREE.Scene, m: Palette, height: Ground, leaves: Do
         bottom = Math.min(a.y, b.y, c.y)
       const tower = shell.id === 458083 && bottom > 35
       const paired = wallsByPair.has(i) && top - bottom > 4.9 && !tower
-      if (tower) city.face(m.solid, offWhite, pts)
+      if (shell.id === 458083 && bottom > 26.96 && top < 30.36 && normal.z > 0.97 && east < -75 && east > -78)
+        city.face(m.slate, 0xf2f4ef, pts, undefined, 3.7)
+      else if (tower) city.face(m.solid, offWhite, pts)
       else if (!paired) city.face(m.brick, color, pts, undefined, 3.45)
       for (let j = 0; j < 3; j++) {
         const p = vertices[j],
@@ -330,7 +414,7 @@ function makeDistrict(scene: THREE.Scene, m: Palette, height: Ground, leaves: Do
   }
   const porches = entries(city, m, height, leaves)
   city.finish(scene, 'Campus · surveyed façades and rooflines')
-  return { obstacles, porches }
+  return { obstacles, porches, surfaces }
 }
 
 function capital(b: Masonry, m: Palette, x: number, z: number) {
@@ -437,17 +521,29 @@ function makeLibrary(scene: THREE.Scene, m: Palette, blocks: Obstacle[], leaves:
   function wing(z: number, w: number, x: number, ends: boolean) {
     b.box(m.brick, 0xfff6ed, x - 0.1, 8.53, z, 0.28, 19.82, w, 3.57)
     stone(x + 0.04, 1.48, z, 0.3, 5.95, w, 0xe1d7c5)
-    for (let k = 0; k < 7; k++) trim(x + 0.196, 0.38 + k * 0.621, z, 0.014, 0.017, w, 0xbeb4a6)
+    for (let k = 0; k < 7; k++) trim(x + 0.196, 0.38 + k * 0.621, z, 0.017, 0.022, w, 0xa79989)
     for (let k = 0; k < 6; k++) {
       const course = 0.38 + k * 0.621
       for (let u = -w / 2 + (k % 2 ? 0.82 : 1.631); u < w / 2 - 0.039; u += 1.631)
-        trim(x + 0.198, course + 0.309, z + u, 0.014, 0.608, 0.012, 0xc2baa9)
+        trim(x + 0.198, course + 0.309, z + u, 0.017, 0.608, 0.015, 0xb9ad9c)
     }
-    // Bronze ventilation grilles sit beneath the tall wing windows.
+    // A fine drip moulding terminates the rusticated limestone base.
+    trim(x + 0.258, 4.342, z, 0.146, 0.065, w, 0x948777)
+    stone(x + 0.257, 4.387, z, 0.214, 0.082, w, 0xd6cbb9)
+    // A continuous run of low sash windows is visible through the
+    // landscaping on the older winter photographs. The two projecting
+    // wings retain bronze grilles below their single tall window.
     const bays = ends ? 1 : 6
     for (let i = 0; i < bays; i++) {
       const u = ends ? z : z + ((i - 2.5) * w) / 6
-      if (!ends && i !== 1 && i !== 4) continue
+      if (!ends) {
+        stone(x + 0.216, 2.215, u, 0.127, 2.67, 1.767, 0xc2b7a5)
+        glazing(x + 0.301, 2.176, u, 1.429, 2.208, 0xc2d0d1)
+        trim(x + 0.311, 3.474, u, 0.202, 0.187, 1.926, bone)
+        trim(x + 0.309, 1.002, u, 0.331, 0.153, 1.893, bone)
+        for (const sign of [-1, 1]) trim(x + 0.31, 2.205, u + 0.859 * sign, 0.127, 2.347, 0.109, 0xe8dec9)
+        continue
+      }
       stone(x + 0.211, 1.283, u, 0.077, 0.687, 1.456, 0xd4c6ae)
       trim(x + 0.258, 1.283, u, 0.057, 0.532, 1.309, 0x3b3c34)
       for (let j = -3; j <= 3; j++) trim(x + 0.293, 1.283 + j * 0.062, u, 0.054, 0.025, 1.274, 0x746d5a)
@@ -498,6 +594,10 @@ function makeLibrary(scene: THREE.Scene, m: Palette, blocks: Obstacle[], leaves:
         stone(x + 0.24, 16.25, z + sign * 2.884, 0.14, 1.9, 0.121)
       }
       stone(x + 0.26, 16.25, z, 0.107, 1.31, 5.25, 0xe1d8c9)
+      for (const sign of [-1, 1]) {
+        trim(x + 0.309, 16.25 + sign * 0.71, z, 0.036, 0.057, 5.424, 0xad9e89)
+        trim(x + 0.308, 16.25, z + sign * 2.693, 0.04, 1.43, 0.059, 0xb3a48f)
+      }
     }
   }
   for (const s of [-1, 1]) {
@@ -688,6 +788,10 @@ function makeLibrary(scene: THREE.Scene, m: Palette, blocks: Obstacle[], leaves:
       edge.rotateX(Math.atan2(rise * s, 7.99)).translate(8.18 + offset, 15 + rise / 2 + offset, 3.99 * s)
       b.geometry(m.solid, c, edge)
     }
+    for (let k = 0.172; k < 7.03; k += 0.314) {
+      const y = 15 + rise * (1 - k / 7.99) - 0.36
+      trim(8.28, y, s * k, 0.125, 0.13, 0.146, 0xe1dcd1)
+    }
     const roof = new THREE.BoxGeometry(8.56, 0.23, Math.hypot(8.01, rise))
     roof.rotateX(Math.atan2(rise * s, 8.01)).translate(4.06, 15 + rise / 2, 4 * s)
     b.geometry(m.solid, 0x606263, roof)
@@ -772,7 +876,9 @@ function stairs(scene: THREE.Scene, m: Palette, obstacles: Obstacle[]) {
       obstacles.push([start, u - 0.254, end, u + 0.254])
     }
   }
-  b.finish(scene, 'Library plaza · upper flight and twin side stairs')
+  const chairs = courtDetails(b, m, obstacles)
+  b.finish(scene, 'Library and Miller plazas · flights, walls and seating')
+  return chairs
 }
 
 // Clipped foundation plantings break up the long stone plinth. Reuse a single
@@ -815,6 +921,7 @@ function plantings(scene: THREE.Scene, height: Ground, obstacles: Obstacle[]) {
   for (const s of [-1, 1]) {
     for (const [x, z0, z1] of [
       [-209.4, 17, 36],
+      [-187.49, 7.36, 14.2],
       [-197, 7, 12],
       [-197, 18, 29],
     ]) {
@@ -832,6 +939,14 @@ function plantings(scene: THREE.Scene, height: Ground, obstacles: Obstacle[]) {
       }
     }
   }
+  for (let z = -9.302; z < 0.43; z += 0.466) {
+    const k = Math.sin(z * 18)
+    object.position.set(173.624 + 0.035 * k, 1.146 + 0.031 * k, z)
+    object.scale.set(0.522, 0.336 + 0.022 * k, 0.511)
+    object.updateMatrix()
+    bushes.push(object.matrix.clone())
+  }
+  obstacles.push([173.149, -9.68, 174.28, 0.647])
   const instances = new THREE.InstancedMesh(
     geo,
     new THREE.MeshLambertMaterial({ map: cover, vertexColors: true }),
@@ -990,7 +1105,7 @@ export function createArchitecture(scene: THREE.Scene, height: Ground) {
   const district = makeDistrict(scene, m, height, leaves)
   makeLibrary(scene, m, porch, leaves)
   leaves.finish()
-  stairs(scene, m, rails)
+  const chairs = stairs(scene, m, rails)
   plantings(scene, height, rails)
   sundial(scene, m, dialY)
   const sin = Math.sin(yaw),
@@ -1020,5 +1135,9 @@ export function createArchitecture(scene: THREE.Scene, height: Ground) {
     }
     return district.porches.surface(x, z) ?? terrainSurface(x, z)
   }
-  return { surface, blocked, doors: leaves.doors, update: m.update }
+  function update(seconds: number) {
+    m.update(seconds)
+    district.surfaces.update()
+  }
+  return { surface, blocked, doors: leaves.doors, chairs, update }
 }

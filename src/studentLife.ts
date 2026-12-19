@@ -125,6 +125,27 @@ const restSites = [
   lawn('North lawn', 18, -21, -Math.PI / 2),
 ]
 
+// Small study spots surveyed clear of the paved network, roots and fixtures.
+// Rotate breaks through several parts of the Mall.
+const quietSpots = [
+  lawn('North lawn', 17, -11, 0.58),
+  lawn('Library lawn', -190, 11.5, 1.26),
+  lawn('West lawn', -56, 19, 2.72),
+  lawn('East lawn', 147, -14, -0.72),
+  lawn('West lawn', -90, 6, 1.99),
+  lawn('North lawn', 49, -14, -0.36),
+  lawn('West lawn', -120, -6, 0.83),
+  lawn('South lawn', 7, 8, 2.12),
+  lawn('East lawn', 122, 4, -1.96),
+  lawn('Library lawn', -161, 8, -1.28),
+  lawn('South lawn', 31, 9, -2.87),
+  lawn('South lawn', 67, 6, -2.51),
+  lawn('North lawn', 77.6, -15.6, -0.8),
+  lawn('East lawn', 167, -19.4, -1.06),
+  lawn('West lawn', -27.6, 12, 2.77),
+  lawn('Library lawn', -177.4, -4.8, 1.21),
+]
+
 type Link = ReturnType<typeof walkNetwork>
 export function schoolDay(
   buildings: CampusBuilding[],
@@ -143,6 +164,9 @@ export function schoolDay(
   const buildingsByCode = new Map(halls.map((s) => [s.building!.code, s]))
   const study = halls.filter((s) => s !== library && s.building?.kind !== 'admin')
   const service = halls.filter((s) => s.building?.kind === 'admin')
+  const firstEmployee = 333
+  const firstVisitor = firstEmployee + halls.length
+  const period = studentCount - firstVisitor
   const lawnStops = restSites.slice()
   if (rim)
     lawnStops.push({
@@ -184,6 +208,27 @@ export function schoolDay(
     return result
   }
 
+  // Students without a scheduled class sometimes take the waterside path
+  // between east and west campus. Keep this optional route separate from
+  // shortest-path class commutes. Both halves use normal collision checks.
+  const south = { name: 'Fountain walk', x: 37.565, z: 0.426 }
+  const north = { name: 'Fountain walk', x: 37.163, z: -6.668 }
+  const walks = new Map<Site, Map<Site, Path>>()
+  function mallWalk(a: Site, b: Site) {
+    const direct = travel(a, b)
+    if (!direct || Math.min(a.x, b.x) > 18 || Math.max(a.x, b.x) < 56) return direct
+    const cached = walks.get(a)?.get(b)
+    if (cached) return cached
+    const across = a.z + b.z > 0 ? south : north
+    const first = travel(a, across),
+      last = travel(across, b)
+    if (!first || !last || first.length + last.length > direct.length + 105) return direct
+    const trip = path([...first.points, ...last.points.slice(1)])
+    if (!walks.has(a)) walks.set(a, new Map())
+    walks.get(a)!.set(b, trip)
+    return trip
+  }
+
   return (people: Student[], date: string, fair: boolean) => {
     const weekday = new Date(date + 'T12:00Z').getUTCDay()
     const week = weekday > 0 && weekday < 6 && !fallRecess(date)
@@ -208,6 +253,8 @@ export function schoolDay(
       const classAt = (k: number) =>
         study[(group * 7 + (mw || weekday === 5 ? 0 : 5) + k) % study.length] ?? library
       const lesson = registered.get(person.ticket)
+      const assignment = halls[person.ticket - firstEmployee]
+      const commute = week && !lesson && i >= 108 && !assignment ? mallWalk : travel
       const place = wave.get(person.ticket)
       const appointment = (hour: number, site: Site, action: Activity, meeting?: Meeting) => {
         if (site.building) {
@@ -238,14 +285,13 @@ export function schoolDay(
         }
         const prev = stops[stops.length - 1]
         if (prev) {
-          prev.travel = travel(prev.site, site)
+          prev.travel = commute(prev.site, site)
           const seconds = (prev.travel?.length ?? 0) / speed
           // Leave class as a wave. For an upcoming meeting, work backwards
           // from its time, allowing a few minutes for the indoor walk.
           const ends = prev.meeting ? prev.meeting.end * 60 : prev.scheduled + 50 * 60
           const slot = prev.meeting && place !== undefined ? 84 + place * 0.94 : 75 + rand() * 80
-          const earliest =
-            prev.action === 'in class' ? Math.max(prev.from + 30, ends + slot) : prev.from + 45
+          const earliest = prev.action === 'in class' ? Math.max(prev.from + 30, ends + slot) : prev.from + 45
           const lead =
             action !== 'in class'
               ? 0
@@ -277,7 +323,6 @@ export function schoolDay(
       const core = group % 4
       // One student employee per building on weekdays. Most stay near the
       // lobby between errands. They have a home trip and lunch like peers.
-      const assignment = halls[person.ticket - 333]
       if (assignment && week) {
         person.desk = assignment.building!.code
         appointment(8.2 + rand() * 0.5, assignment, 'waiting')
@@ -292,7 +337,43 @@ export function schoolDay(
         const offset = (((i * 17 + weekday * 7) % 36) + 0.7 * rand()) / 36
         const lunch = beyond[i % 3]
         const office = service[i % service.length] ?? library
-        if (week) {
+        if (week && fair && person.ticket >= firstVisitor) {
+          // These tickets follow no scheduled course or work shift. Keep
+          // home, study, lunch, errands and the evening library visit, with
+          // staggering outdoor breaks throughout the day.
+          const firstBreak = 9 * 60 + 46
+          const phase = (person.ticket - firstVisitor + daySeed * 19) % period
+          const east = buildingsByCode.get(i % 2 === 0 ? 'MMH' : 'SYM') ?? classAt(3)
+          const west = i % 2 === 0 ? library : classAt(2)
+          const jobs = i % 5 === 0 ? office : i % 3 ? library : east
+          const lunchSite = i % 2 === 0 ? stamp : southDining
+          appointment(8.18 + phase / 60, west, 'studying')
+          const visit = (part: number, site: Site, action: Activity) => {
+            // Sixteen minutes between bookings, including when one set
+            // of visits rolls into the next. The order remains stable
+            // after roster shuffles. Allow for walking at individual pace.
+            const slot = phase + part * period
+            const place = quietSpots[slot % quietSpots.length]
+            const start = (firstBreak + slot + 0.55 * rand()) * 60
+            const length = (part === 1 ? 11 : 7) * 60 + rand() * 180
+            const trip = commute(place, site)
+            if (trip && commute(stops.at(-1)!.site, place)) {
+              appointment(start / 3600, place, part === 1 ? 'taking a break' : 'reading')
+              appointment((start + length + trip.length / speed) / 3600, site, action)
+            } else appointment(start / 3600, site, action)
+          }
+          visit(0, east, 'studying')
+          visit(1, lunchSite, 'taking a break')
+          if (i % 3)
+            appointment(
+              (firstBreak + phase + period + 48 + rand() * 11) / 60,
+              buildingsByCode.get('ESJ') ?? library,
+              'reading',
+            )
+          visit(2, jobs, jobs === office ? 'waiting' : 'studying')
+          visit(3, i % 3 ? east : library, 'reading')
+          appointment(16.45 + offset * 1.84, stamp, 'taking a break')
+        } else if (week) {
           appointment(8 + offset * 1.73, i % 2 === 0 ? library : classAt(3), 'studying')
           appointment(
             9.8 + offset * 1.58,
@@ -411,7 +492,7 @@ export function schoolDay(
         const index = free < 0 ? until.length : free
         stop.seatIndex = index
         until[index] = stop.to
-        const room = stop.meeting && !stop.meeting.discussion ? stop.meeting.room : 'general'
+        const room = stop.meeting?.room ?? 'general'
         const occupied = spaces.get(room) ?? []
         const next = occupied.findIndex((t) => t <= stop.from)
         stop.roomIndex = next < 0 ? occupied.length : next

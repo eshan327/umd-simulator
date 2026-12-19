@@ -1,4 +1,4 @@
-import { type Masonry, type materials } from './archMesh'
+import type { Masonry, materials } from './archMesh'
 
 // Registration keyed by county shell, with a second band for the linked
 // halls sharing one shell. Bay pitches and trim are visual estimates.
@@ -27,7 +27,8 @@ register('MCK', 3.33, 3.81, 0xfff6ed, 0xe0ded5, 0.216, 'row')
 register('ADM', 3.58, 4.22, 0xffefe0, 0xf6f4e7, 0.228, 'key')
 register('JMZ', 3.24, 4.1, 0xeed5c7, 0xdad6c7, 0.225, 'key')
 register('HJP', 3.46, 4.21, 0xffe3d3, 0xeae6d9, 0.217, 'row')
-register('ESJ', 3.82, 4.51, 0xfde9dc, 0x474c52, 0.262, 'modern')
+register('ESJ', 3.46, 4.52, 0xfde9dc, 0xe6e5db, 0.237, 'row')
+register('ESJ-NEW', 3.63, 4.91, 0xf5e2d6, 0xdcded6, 0.289, 'modern')
 register('SYM', 3.12, 4.01, 0xeecfc0, 0xfff8e9, 0.211, 'flat')
 register('CHC', 3.61, 4.32, 0xf0d8c4, 0xf9f8ec, 0.223, 'key')
 register('KEY', 3.69, 3.98, 0xffe5d7, 0xe8e1cd, 0.218, 'key')
@@ -44,6 +45,7 @@ const shells: Record<number, string> = {
   457937: 'JMZ',
   458083: 'HJP',
   458092: 'ESJ',
+  458093: 'ESJ-NEW',
   458069: 'SYM',
   458090: 'CHC',
   458085: 'KEY',

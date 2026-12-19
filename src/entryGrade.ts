@@ -28,6 +28,7 @@ export const fronts: Facade[] = [
     ridge: 15.11,
     columns: 6,
     depth: 4.85,
+    steps: 16,
   },
   {
     code: 'KEY',
@@ -40,6 +41,7 @@ export const fronts: Facade[] = [
     ridge: 25.8,
     columns: 6,
     depth: 2.3,
+    steps: 13,
   },
   {
     code: 'WDS',
@@ -49,9 +51,10 @@ export const fronts: Facade[] = [
     angle: north,
     width: 13.49,
     eave: 17.5,
-    ridge: 19.7,
-    columns: 6,
+    ridge: 20.72,
+    columns: 4,
     depth: 2.34,
+    steps: 10,
   },
   {
     code: 'SYM',
@@ -64,6 +67,7 @@ export const fronts: Facade[] = [
     ridge: 18.5,
     columns: 6,
     depth: 1.9,
+    steps: 5,
   },
   {
     code: 'HJP',
@@ -72,14 +76,16 @@ export const fronts: Facade[] = [
     z: -88.9,
     angle: south,
     width: 10.64,
-    eave: 27,
+    eave: 23.91,
     ridge: 30.4,
     columns: 6,
     depth: 2.08,
+    steps: 5,
+    style: 'flat',
   },
   {
     code: 'JMZ',
-    name: 'JUAN RAMON JIMENEZ HALL',
+    name: 'JUAN RAMÓN JIMÉNEZ HALL',
     x: -198.1,
     z: -72.36,
     angle: south,
@@ -88,6 +94,8 @@ export const fronts: Facade[] = [
     ridge: 32.2,
     columns: 4,
     depth: 2.08,
+    steps: 11,
+    style: 'arcade',
   },
   {
     code: 'CHC',
@@ -101,7 +109,7 @@ export const fronts: Facade[] = [
     columns: 4,
     depth: 2.49,
     style: 'arcade',
-    steps: 9,
+    steps: 12,
   },
   {
     code: 'MMH',
@@ -111,9 +119,10 @@ export const fronts: Facade[] = [
     angle: north,
     width: 10.7,
     eave: 14.8,
-    ridge: 19.08,
+    ridge: 17.94,
     columns: 4,
     depth: 1.85,
+    steps: 11,
   },
   {
     code: 'ESJ',
@@ -127,6 +136,7 @@ export const fronts: Facade[] = [
     columns: 6,
     depth: 2.24,
     style: 'fluted',
+    steps: 8,
   },
   {
     code: 'TYD',
@@ -140,7 +150,7 @@ export const fronts: Facade[] = [
     columns: 4,
     depth: 2.22,
     style: 'flat',
-    steps: 5,
+    steps: 8,
   },
   {
     code: 'MIT',
@@ -154,7 +164,7 @@ export const fronts: Facade[] = [
     columns: 4,
     depth: 2.39,
     style: 'lintel',
-    steps: 3,
+    steps: 7,
   },
   {
     code: 'LEE',
@@ -165,10 +175,10 @@ export const fronts: Facade[] = [
     width: 12.41,
     eave: 11.14,
     ridge: 13.6,
-    columns: 6,
+    columns: 4,
     depth: 1.93,
     style: 'lintel',
-    steps: 3,
+    steps: 7,
   },
   {
     code: 'TLF',
@@ -182,6 +192,7 @@ export const fronts: Facade[] = [
     columns: 6,
     depth: 2.08,
     style: 'flat',
+    steps: 4,
   },
   {
     code: 'SKN',
@@ -194,7 +205,8 @@ export const fronts: Facade[] = [
     ridge: 27,
     columns: 6,
     depth: 2.06,
-    style: 'brick',
+    style: 'lintel',
+    steps: 4,
   },
   // The recessed wings are set back about two metres from the main south face.
   {
@@ -240,7 +252,9 @@ export function stairSection(entry: Facade, ground: (x: number, z: number) => nu
   const back = apron - depth,
     front = apron - 0.2
   const count = entry.steps ?? (miller ? 7 : 4),
-    run = 0.37 * count
+    landing = ['KEY', 'WDS', 'MMH'].includes(entry.code) ? 1.484 : 0,
+    splitAt = Math.round(count * (entry.code === 'KEY' ? 0.72 : 0.577)),
+    run = 0.37 * count + landing
   const stepEnd = apron + 0.44 + run
   const base = ground(x + c * stepEnd, z - s * stepEnd)
   const rise = 0.14,
@@ -259,6 +273,8 @@ export function stairSection(entry: Facade, ground: (x: number, z: number) => nu
     count,
     run,
     stepEnd,
+    landing,
+    splitAt,
     base,
     rise,
     upper,

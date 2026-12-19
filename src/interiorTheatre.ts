@@ -3,6 +3,7 @@ import { projection, type Lectern } from './lecture'
 import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
 import type { IndoorSeat } from './interiors'
+import { teachingWall, classroomCeiling, studioFloor } from './teachingDetails'
 import { seating } from './interiorSeating'
 import type { Hall } from './interiorProgram'
 
@@ -37,6 +38,8 @@ export function theatre(
   const round = hall.seats === 'round',
     mobile = hall.seats === 'mobile',
     group = hall.seats === 'group'
+  const esj = code === 'ESJ',
+    collaborative = esj && tiered
   const charcoal = 0x252a30,
     walnut = group ? 0x65554b : 0x855634,
     white = 0xf1f0e9
@@ -44,10 +47,20 @@ export function theatre(
     bottom = flat ? 0 : tiered ? -rows * 0.136 : tyd ? -1.91 : -ramp * 0.133
   const firstRow = tyd ? 1.66 : 1.584,
     step = tyd ? 0.865 : (ramp - firstRow - (mobile ? 0.53 : group ? 1.178 : 0.732)) / (rows - 1)
-  const grade = (z: number) =>
-    tiered
-      ? -0.136 * T.MathUtils.clamp(Math.floor((z - rear - firstRow) / step + 0.5) + 1, 0, rows)
-      : bottom * T.MathUtils.clamp((z - rear) / ramp, 0, 1)
+  // ESJ's collaborative tiers hold two rows apiece. A narrow intermediate
+  // tread occurs after the second desk, keeping each individual rise at 136 mm.
+  const breaks = Array.from({ length: rows }, (_, i) => {
+    const firstSeat = rear + firstRow
+    if (!collaborative || !i) return firstSeat + step * (i - 0.5)
+    const after = i % 2 ? i : i - 1
+    return firstSeat + after * step + (i % 2 ? 0.69 : 0.978)
+  })
+  const grade = (z: number) => {
+    if (!tiered) return bottom * T.MathUtils.clamp((z - rear) / ramp, 0, 1)
+    let level = 0
+    while (level < breaks.length && z >= breaks[level]) level++
+    return -0.136 * level
+  }
   const edge = width / 2,
     front = rear + depth
   const a = center - edge,
@@ -55,16 +68,30 @@ export function theatre(
   if (tiered) {
     let from = rear
     for (let k = 0; k <= rows; k++) {
-      const to = k === rows ? rear + ramp : rear + firstRow + step * (k - 0.5)
+      const to = k === rows ? rear + ramp : breaks[k]
       const y = -k * 0.136
-      b.box(rug, group ? 0x5b5956 : 0x7f7063, 0, y - 0.085, (from + to) / 2, width, 0.17, to - from, 2.272)
+      b.box(
+        rug,
+        collaborative ? 0x656a6c : code === 'KEY' ? 0x70655e : 0x756962,
+        0,
+        y - 0.085,
+        (from + to) / 2,
+        width,
+        0.17,
+        to - from,
+        2.272,
+      )
       b.box(metal, 0x97774d, 0, y - 0.01, to - 0.019, width, 0.025, 0.041)
+      if (collaborative) {
+        b.box(metal, 0xbaa064, 0, y - 0.055, to + 0.007, width, 0.092, 0.018)
+        b.box(plain, 0x454c50, 0, y - 0.087, to + 0.019, width, 0.044, 0.021)
+      }
       from = to
     }
   } else
     b.face(
-      rug,
-      round ? 0x787970 : tyd ? 0x746765 : 0x72716e,
+      mobile ? m.tile : rug,
+      code === 'WDS' ? 0xd2c6a8 : code === 'SYM' ? 0xb3a99c : round ? 0x787970 : tyd ? 0x746765 : 0x72716e,
       [
         [a, 0, rear],
         [a, bottom, rear + ramp],
@@ -74,13 +101,42 @@ export function theatre(
       undefined,
       2.43,
     )
-  b.box(rug, 0x6f6b66, center, bottom - 0.078, (front + rear + ramp) / 2, width, 0.156, depth - ramp, 2.43)
-  b.box(plain, white, center, h + 0.111, rear + depth / 2, width, 0.222, depth)
+  b.box(
+    mobile ? m.tile : rug,
+    code === 'WDS' ? 0xd2c6a8 : code === 'SYM' ? 0xb3a99c : 0x6f6b66,
+    center,
+    bottom - 0.078,
+    (front + rear + ramp) / 2,
+    width,
+    0.156,
+    depth - ramp,
+    2.43,
+  )
+  b.box(
+    esj ? plain : m.ceiling,
+    esj ? 0xf4f5f4 : white,
+    center,
+    h + 0.111,
+    rear + depth / 2,
+    width,
+    0.222,
+    depth,
+    2.44,
+  )
 
-  const skin = code === 'MMH' || code === 'SKN' ? 0xe9e5df : group ? 0xd0ccc7 : 0xf2ede4
+  const skin =
+    code === 'MMH' || code === 'SKN'
+      ? 0xe9e5df
+      : esj
+        ? 0xedeff0
+        : code === 'KEY'
+          ? 0xe6dac3
+          : code === 'HJP'
+            ? 0xe3dbd2
+            : 0xf2ede4
   const rail =
     code === 'JMZ'
-      ? 0x355675
+      ? 0xaa764e
       : code === 'HJP'
         ? 0xa82427
         : code === 'WDS'
@@ -95,16 +151,17 @@ export function theatre(
     const wall = (edge - 0.102) * s
     // West teaching rooms share the exterior wall. The two central auditoria
     // and the narrower ESJ east rooms face internal partitions on both sides.
-    const exposed = s === -1 && orientation === 1 && origin < 0
+    const exposed = orientation === 1 && ((s === -1 && origin < 0) || (s === 1 && hall.number === '2208'))
     block(wall, rear + depth / 2, 0.229, depth)
     if (exposed) {
       const n = tyd ? 6 : round ? 5 : Math.max(2, Math.round(depth / 3.96)),
         unit = depth / n
-      const sill = tyd ? 1.16 : 0.735,
-        head = h - 0.364
+      const sill = round ? 0.514 : tyd ? 1.16 : 0.735,
+        head = h - (round ? 0.143 : 0.364)
       for (let j = 0; j < n; j++) {
         const z = rear + (j + 0.5) * unit
-        const win = unit * (tyd ? 0.58 : 0.79)
+        const win = unit * (round ? 0.944 : code === 'WDS' ? 0.397 : tyd ? 0.58 : 0.79)
+        const divided = code === 'SYM' || code === 'KEY'
         const dark = tyd ? 0x686969 : 0xa5a39b
         b.box(plain, skin, wall, (bottom + sill) / 2, z, 0.216, sill - bottom, unit)
         b.box(plain, skin, wall, (h + head) / 2, z, 0.216, h - head, unit)
@@ -121,15 +178,60 @@ export function theatre(
           )
           b.box(metal, 0x4e5252, wall, (head + sill) / 2, z + (p * win) / 2, 0.139, head - sill, 0.053)
         }
-        m.windowPane(origin + wall, (head + sill) / 2, z, win, head - sill, Math.PI / 2)
+        const drop =
+          (head - sill) *
+          (round ? 0.046 : code === 'WDS' ? 0.713 : (tyd ? 0.29 : 0.19) + 0.109 * Math.sin(j * 7.91))
+        m.windowPane(origin + wall, (head + sill) / 2, z, win, head - sill, (-s * Math.PI) / 2, drop)
         for (const y of [sill, head]) b.box(metal, 0x4b5052, wall, y, z, 0.139, 0.074, win)
         if (head - sill > 2.26) b.box(metal, 0x4b5052, wall, head - 0.599, z, 0.104, 0.046, win)
         b.box(metal, 0x4b5052, wall, (head + sill) / 2, z, 0.139, head - sill, 0.055)
-        b.box(plain, 0xe4dcc5, wall + 0.05, sill, z, 0.397, 0.07, win + 0.233)
-        const cloth = (head - sill) * ((tyd ? 0.29 : 0.19) + 0.109 * Math.sin(j * 7.91))
-        b.box(metal, charcoal, wall + 0.106, head - 0.023, z, 0.115, 0.153, win + 0.083)
-        b.box(rug, dark, wall + 0.126, head - cloth / 2, z, 0.021, cloth, win - 0.028)
-        b.box(metal, 0x86827b, wall + 0.126, head - cloth, z, 0.047, 0.034, win - 0.018)
+        b.box(plain, 0xe4dcc5, wall - s * 0.05, sill, z, 0.397, 0.07, win + 0.233)
+        if (divided) {
+          const finish = 0xf1eee0
+          for (let k = -2; k <= 2; k++)
+            b.box(
+              plain,
+              finish,
+              wall + 0.092,
+              (head + sill) / 2,
+              z + k * win * 0.25,
+              0.066,
+              head - sill,
+              Math.abs(k) === 1 ? 0.024 : 0.064,
+            )
+          for (let k = 0; k <= 4; k++)
+            b.box(plain, finish, wall + 0.095, sill + (k * (head - sill)) / 4, z, 0.061, 0.039, win)
+        }
+        if (round || code === 'WDS') {
+          // Thin voile remains translucent to the live outdoor view.
+          const cloth = head - sill - 0.063
+          for (let k = 0; k < 3; k++)
+            b.box(
+              m.glass,
+              round ? 0xede7d9 : 0xd3b990,
+              wall + 0.111 + k * 0.014,
+              head - cloth / 2,
+              z,
+              0.01,
+              cloth,
+              win - 0.05,
+            )
+          b.box(metal, 0xa19786, wall + 0.127, head - cloth, z, 0.038, 0.035, win - 0.032)
+          for (let k = 0; k <= 14; k++)
+            b.box(
+              plain,
+              round ? 0xe1dfd8 : 0xc9b998,
+              wall + 0.15,
+              head - cloth / 2,
+              z + ((k - 7) * (win - 0.05)) / 14,
+              0.023,
+              cloth,
+              k % 2 ? 0.009 : 0.017,
+            )
+        }
+        b.box(metal, charcoal, wall - s * 0.106, head - 0.023, z, 0.115, 0.153, win + 0.083)
+        b.box(rug, dark, wall - s * 0.126, head - drop / 2, z, 0.021, drop, win - 0.028)
+        b.box(metal, 0x86827b, wall - s * 0.126, head - drop, z, 0.047, 0.034, win - 0.018)
       }
     } else b.box(plain, skin, wall, (bottom + h) / 2, rear + depth / 2, 0.205, h - bottom, depth)
     const exposedWall = wall - s * 0.117
@@ -151,7 +253,28 @@ export function theatre(
         )
       }
     }
-    if (!exposed) {
+    if (code === 'WDS') {
+      if (!exposed) {
+        b.box(plain, 0xb3bbb9, exposedWall, h / 2, rear + depth / 2, 0.038, h, depth)
+        for (let i = 0; i < 17; i++) {
+          const y = 0.208 * (i + 0.5)
+          for (let k = 0; k < 22; k++) {
+            const z = rear + ((k + 0.5 + (i % 2) * 0.5) * depth) / 22
+            if (z > front - 0.16) continue
+            b.box(
+              plain,
+              (k + 3 * i) % 5 ? 0xcbd0cc : 0xc5ccc8,
+              exposedWall - 0.024,
+              y,
+              z,
+              0.023,
+              0.201,
+              depth / 22 - 0.007,
+            )
+          }
+        }
+      }
+    } else if (!exposed && !esj) {
       const n = Math.round(depth / 2.5)
       for (let k = 0; k < n; k++) {
         const z = rear + ((k + 0.5) * depth) / n,
@@ -159,8 +282,40 @@ export function theatre(
         if (tyd) {
           b.box(plain, 0xddd9d0, exposedWall, y + 1.733, z, 0.053, 1.565, depth / n - 0.27)
           b.box(wood, 0x936449, exposedWall - s * 0.034, y + 1.029, z, 0.057, 0.046, depth / n - 0.239)
+        } else if (code === 'SKN' && s > 0) {
+          // Closed vertical louvers sit against the teaching core's blind wall.
+          const span = depth / n - 0.473
+          b.box(rug, 0x343638, exposedWall, y + 1.821, z, 0.057, 2.062, span)
+          b.box(metal, 0x717273, exposedWall - 0.062, y + 2.871, z, 0.134, 0.082, span + 0.034)
+          for (let i = 0; i < 15; i++) {
+            const dz = z + span * ((i + 0.5) / 15 - 0.5)
+            b.geometry(
+              rug,
+              i % 3 ? 0x56585c : 0x4c4e53,
+              new T.BoxGeometry(0.021, 2.036, span / 14.43)
+                .rotateY(0.44)
+                .translate(exposedWall - 0.078, y + 1.825, dz),
+            )
+          }
+        } else if (code === 'JMZ') {
+          b.box(plain, 0xebdeca, exposedWall, (y + h) * 0.5, z, 0.047, h - y, depth / n - 0.024)
+          b.box(wood, 0xae7347, exposedWall - s * 0.036, y + 0.48, z, 0.043, 0.95, depth / n - 0.025)
+          if (k % 2 === 1) {
+            b.box(metal, 0x775d48, exposedWall - s * 0.045, y + 2.184, z, 0.066, 0.496, 0.145)
+            b.box(lamp, 0xfff1cf, exposedWall - s * 0.095, y + 2.181, z, 0.047, 0.401, 0.072)
+          }
         } else {
-          b.box(rug, group ? 0x525558 : 0xd8d0bc, exposedWall, y + 1.812, z, 0.06, 1.224, depth / n - 0.213)
+          const acoustic: Record<string, number> = {
+            HJP: 0xc6c0b5,
+            KEY: 0xc6b8a8,
+            MMH: 0x52667d,
+            SYM: 0x763345,
+            SKN: 0xa3a6a5,
+            JMZ: 0xd1c2ac,
+            WDS: 0xb2a386,
+            TLF: 0xacb7b8,
+          }
+          b.box(rug, acoustic[code] ?? 0xd8d0bc, exposedWall, y + 1.812, z, 0.06, 1.224, depth / n - 0.213)
           b.box(
             wood,
             rail,
@@ -203,27 +358,7 @@ export function theatre(
       block(s * 2.074, rear + 0.21, 1.278, 0.163)
     }
   }
-  if (round) {
-    // Modular carpet tiles with alternating grain and offset light green threads.
-    for (let k = 0; k < 19; k++)
-      for (let j = 0; j < 20; j++) {
-        const x = ((k - 9) * (width - 0.53)) / 19,
-          z = rear + 0.21 + ((j + 0.5) * (depth - 0.53)) / 20
-        const stripe = (j + 3 * k) % 7
-        b.box(
-          rug,
-          [0x8a887e, 0x777772, 0x7a7d73, 0x73736d, 0x7c8175, 0x727573, 0x777771][stripe],
-          x,
-          0.002,
-          z,
-          (width - 0.53) / 19,
-          0.004,
-          (depth - 0.53) / 20,
-          1.11,
-        )
-        if (stripe === 1 || stripe === 3) b.box(rug, 0xb2bc85, x + 0.192, 0.006, z, 0.044, 0.003, 0.893)
-      }
-  }
+  if (round) studioFloor(b, m, width, depth, rear)
   const bank = seating(
     scene,
     b,
@@ -241,30 +376,52 @@ export function theatre(
     step,
     grade,
   )
-  // Flush T-grid, diffusers and alternating return-air grilles.
-  const nx = Math.round(width / (round ? 1.2 : 0.61)),
-    nz = Math.round(depth / 1.22)
-  const dx = width / nx,
-    dz = depth / nz
-  for (let k = 1; k < nx; k++)
-    b.box(metal, 0xbab7aa, -edge + k * dx, h - 0.006, rear + depth * 0.5, 0.014, 0.018, depth)
-  for (let j = 1; j < nz; j++) b.box(metal, 0xbab7aa, 0, h - 0.006, rear + j * dz, width, 0.018, 0.014)
-  for (let k = 1; k < nx; k += round ? 2 : 4) {
-    const x = -edge + (k + 0.5) * dx
-    for (let j = 1; j < nz; j += 3) {
-      const z = rear + (j + 0.5) * dz
-      const w = round ? 0.136 : 0.503
-      b.box(metal, 0xaba99f, x, h - 0.019, z, w + 0.074, 0.033, dz - 0.032)
-      if (!round && (k + j) % 7 === 0) {
-        b.box(plain, 0x6c6965, x, h - 0.036, z, w, 0.012, dz - 0.089)
-        for (let i = -6; i <= 6; i++) b.box(metal, 0xbcbcb7, x, h - 0.049, z + i * 0.084, w, 0.013, 0.031)
-      } else {
-        b.box(lamp, 0xf3f9ff, x, h - 0.039, z, w, 0.015, dz - 0.082)
-        if (round && j + 1 < nz) b.box(lamp, 0xf3f9ff, x, h - 0.039, z + dz, w, 0.015, dz + 0.086)
+  if (round) {
+    // The rear doorway into the classroom has a pair of wood leaves, held open.
+    for (const s of [-1, 1]) {
+      const x = s * 1.964,
+        z = rear + 0.184
+      b.box(wood, 0xba8658, x, 1.13, z, 1.166, 2.254, 0.052)
+      b.box(metal, 0x8d918a, x + s * 0.494, 1.074, z + 0.039, 0.114, 0.037, 0.083)
+      b.box(metal, 0x676c69, x - s * 0.365, 2.195, z + 0.041, 0.28, 0.071, 0.098)
+      b.box(metal, 0xa9a69a, x, 0.149, z + 0.027, 1.147, 0.248, 0.011)
+      block(x, z, 1.162, 0.066)
+    }
+  }
+  if (esj) classroomCeiling(b, m, width, depth, rear, h, collaborative)
+  else {
+    // Flush T-grid, diffusers and alternating return-air grilles.
+    const nx = Math.round(width / (round ? 1.2 : 0.61)),
+      nz = Math.round(depth / 1.22)
+    const dx = width / nx,
+      dz = depth / nz
+    for (let k = 1; k < nx; k++)
+      b.box(metal, 0xbab7aa, -edge + k * dx, h - 0.006, rear + depth * 0.5, 0.014, 0.018, depth)
+    for (let j = 1; j < nz; j++) b.box(metal, 0xbab7aa, 0, h - 0.006, rear + j * dz, width, 0.018, 0.014)
+    for (let k = 1; k < nx; k += round ? 2 : 4) {
+      const x = -edge + (k + 0.5) * dx
+      for (let j = 1; j < nz; j += 3) {
+        const z = rear + (j + 0.5) * dz
+        const w = round ? 0.136 : 0.503
+        b.box(metal, 0xaba99f, x, h - 0.019, z, w + 0.074, 0.033, dz - 0.032)
+        if (!round && (k + j) % 7 === 0) {
+          b.box(plain, 0x6c6965, x, h - 0.036, z, w, 0.012, dz - 0.089)
+          for (let i = -6; i <= 6; i++) b.box(metal, 0xbcbcb7, x, h - 0.049, z + i * 0.084, w, 0.013, 0.031)
+        } else {
+          b.box(lamp, 0xf3f9ff, x, h - 0.039, z, w, 0.015, dz - 0.082)
+          if (round && j + 1 < nz) b.box(lamp, 0xf3f9ff, x, h - 0.039, z + dz, w, 0.015, dz + 0.086)
+        }
       }
     }
   }
-  const raised = !(round || mobile || flat)
+  if (code === 'SKN') {
+    for (let k = 1; k < 6; k++) {
+      const z = rear + (k * depth) / 6
+      b.box(plain, 0xe4e1d7, 0, h - 0.182, z, width - 0.318, 0.363, 0.348)
+      b.box(plain, 0xd3cfc5, 0, h - 0.377, z, width - 0.331, 0.033, 0.363)
+    }
+  }
+  const raised = !(round || mobile || flat || code === 'JMZ')
   const stageDepth = tyd ? 1.87 : 1.72
   const stage = front - stageDepth
   const rise = raised ? 0.301 : 0
@@ -274,45 +431,83 @@ export function theatre(
     : group
       ? -3.042
       : round
-        ? -2.516
+        ? 0
         : mobile
           ? -edge + 1.054
-          : -Math.min(2.94, edge * 0.46)
+          : code === 'MMH'
+            ? -2.088
+            : -Math.min(2.94, edge * 0.46)
+  const deskW = round ? 0.938 : mobile ? 0.874 : tyd ? 1.485 : 1.178
+  const deskZ = round ? rear + 2.281 + 2 * 3.206 : front - (mobile ? 1.083 : 1.346)
   const lectern: Lectern = {
     x: origin + orientation * consoleX,
     y: teachingY,
-    z: orientation * (front - 0.71),
+    z: orientation * (round ? deskZ + 0.66 : front - 0.71),
     yaw: Math.PI + flip,
     course: '',
   }
   ;(scene.userData.lecterns ??= []).push(lectern)
   const projectionMaterial = m.screen(projection(code, hall.number, lectern))
-  function screen(x: number, y: number, z: number, w: number, h: number) {
-    b.face(
-      projectionMaterial,
-      0xffffff,
-      [
-        [x + w / 2, y - h / 2, z],
-        [x - w / 2, y - h / 2, z],
-        [x - w / 2, y + h / 2, z],
-        [x + w / 2, y + h / 2, z],
-      ],
-      [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ],
-    )
-  }
-
   if (raised) {
-    b.box(wood, 0x794629, 0, bottom + 0.136, front - stageDepth / 2, width - 0.37, 0.272, stageDepth)
-    b.box(wood, 0xc3925e, 0, bottom + 0.2865, front - stageDepth / 2, width - 0.351, 0.029, stageDepth)
-    b.box(wood, 0xae7851, 0, bottom + 0.076, stage - 0.162, 3.163, 0.152, 0.342)
-    for (let i = 0; i < 9; i++) {
-      b.box(wood, 0x825534, 0, teachingY + 0.002, stage + i * 0.202, width - 0.408, 0.004, 0.008)
-    }
+    const gray = code === 'HJP'
+    b.box(
+      gray ? plain : wood,
+      gray ? 0x666668 : 0x794629,
+      0,
+      bottom + 0.136,
+      front - stageDepth / 2,
+      width - 0.37,
+      0.272,
+      stageDepth,
+    )
+    b.box(
+      gray ? rug : wood,
+      gray ? 0x8c8b8b : 0xc3925e,
+      0,
+      bottom + 0.2865,
+      front - stageDepth / 2,
+      width - 0.351,
+      0.029,
+      stageDepth,
+    )
+    b.box(
+      gray ? plain : wood,
+      gray ? 0x747575 : 0xae7851,
+      0,
+      bottom + 0.076,
+      stage - 0.162,
+      3.163,
+      0.152,
+      0.342,
+    )
+    if (gray) {
+      const x = 1.613
+      for (const z of [stage - 0.269, stage + 0.044, stage + 0.751]) {
+        const foot = z < stage ? bottom : teachingY
+        b.rod(metal, 0x5c6164, [x, foot, z], [x, foot + 0.919, z], 0.032, 8)
+        b.rod(metal, 0x82888c, [x, foot, z], [x, foot + 0.036, z], 0.081, 8)
+      }
+      b.rod(
+        metal,
+        0x555d60,
+        [x, bottom + 0.919, stage - 0.269],
+        [x, teachingY + 0.919, stage + 0.044],
+        0.035,
+        8,
+      )
+      b.rod(
+        metal,
+        0x555d60,
+        [x, teachingY + 0.919, stage + 0.044],
+        [x, teachingY + 0.919, stage + 0.751],
+        0.035,
+        8,
+      )
+      block(x, stage + 0.261, 0.112, 1.118)
+    } else
+      for (let i = 0; i < 9; i++) {
+        b.box(wood, 0x825534, 0, teachingY + 0.002, stage + i * 0.202, width - 0.408, 0.004, 0.008)
+      }
     for (const [z, y] of [
       [stage - 0.329, 0.15],
       [stage, 0.299],
@@ -353,7 +548,7 @@ export function theatre(
     b.box(metal, 0x676865, 0, teachingY + 1.01, teaching - 0.174, 11.916, 0.047, 0.079)
     b.box(metal, 0xacada4, 0, h - 0.255, teaching - 0.145, 11.962, 0.112, 0.116)
     sign('EXIT', 0, 2.548, rear + 0.163, 0.335, 0.154, 0)
-  } else {
+  } else if (mobile && code !== 'WDS') {
     const wallWidth = Math.min(width - 0.752, w + Math.min(width * 0.4, 5.244))
     b.box(metal, 0x717571, 0, cy - 0.199, teaching - 0.118, wallWidth, 2.288, 0.081)
     b.box(plain, 0xe9ebdf, 0, cy - 0.199, teaching - 0.169, wallWidth - 0.068, 2.226, 0.035)
@@ -385,25 +580,61 @@ export function theatre(
       block(x, z, 1.995, 0.581)
     }
   }
-  // One presentation on the teaching surface. Secondary equipment is dark at idle.
-  const pz = rear + depth * 0.566
-  if (!tyd) b.box(metal, charcoal, 0, cy, teaching - 0.253, w + 0.071, w * 0.539 + 0.071, 0.038)
-  screen(0, cy, teaching - 0.302, w, w * 0.539)
-  const projectors = tyd || group || round ? [-1, 1] : [0]
-  for (const s of projectors) {
-    const x = s * (tyd ? 2.567 : 2.051)
-    b.box(metal, 0x767678, x, h - 0.207, pz, 0.047, 0.414, 0.047)
-    b.box(plain, white, x, h - 0.484, pz, 0.514, 0.164, 0.401)
-    b.rod(metal, charcoal, [x + 0.13, h - 0.488, pz + 0.198], [x + 0.13, h - 0.488, pz + 0.24], 0.055, 12)
-    b.rod(lamp, 0xb8dafe, [x + 0.13, h - 0.488, pz + 0.238], [x + 0.13, h - 0.488, pz + 0.246], 0.037, 12)
-    for (let k = 0; k < 8; k++)
-      b.box(metal, 0x646462, x - 0.184 + k * 0.023, h - 0.475, pz - 0.205, 0.013, 0.075, 0.015)
+  teachingWall(
+    b,
+    m,
+    code,
+    projectionMaterial,
+    width,
+    h,
+    rear,
+    teaching,
+    teachingY,
+    cy,
+    w,
+    round,
+    grade,
+    origin < 0 ? -1 : hall.number === '2208' ? 1 : 0,
+    hall.number,
+  )
+  if (code === 'MMH') {
+    const x = consoleX - 1.406
+    b.box(wood, 0x91573d, x, teachingY + 0.741, deskZ, 1.462, 0.053, 0.664)
+    for (const i of [-1, 1])
+      for (const k of [-1, 1])
+        b.box(metal, 0x343839, x + 0.61 * i, teachingY + 0.354, deskZ + 0.244 * k, 0.039, 0.714, 0.046)
+    block(x, deskZ, 1.462, 0.665)
   }
-  const deskW = mobile ? 0.874 : tyd ? 1.485 : 1.178,
-    deskZ = front - (mobile ? 1.083 : 1.346)
   b.box(wood, walnut, consoleX, teachingY + 0.479, deskZ, deskW - 0.082, 0.959, 0.436)
   b.box(metal, charcoal, consoleX, teachingY + 0.985, deskZ, deskW, 0.064, 0.562)
   block(consoleX, deskZ, deskW, 0.562)
+  b.box(metal, 0x515552, consoleX, teachingY + 0.054, deskZ, deskW - 0.054, 0.106, 0.478)
+  b.box(metal, 0x373a3c, consoleX, teachingY + 0.48, deskZ - 0.222, deskW - 0.184, 0.63, 0.026)
+  for (let k = 0; k < 7; k++) {
+    const y = teachingY + 0.704 - k * 0.075
+    b.box(metal, k === 0 ? 0x64686a : 0x242627, consoleX, y, deskZ - 0.242, deskW - 0.22, 0.059, 0.023)
+    if (k < 3)
+      b.box(
+        lamp,
+        k === 1 ? 0x81b9d7 : 0xb4c690,
+        consoleX - deskW * 0.24,
+        y,
+        deskZ - 0.255,
+        0.013,
+        0.009,
+        0.007,
+      )
+  }
+  const mic = consoleX + deskW * 0.415
+  b.rod(metal, charcoal, [mic, teachingY + 1.018, deskZ], [mic, teachingY + 1.355, deskZ + 0.054], 0.008, 5)
+  b.rod(
+    metal,
+    charcoal,
+    [mic, teachingY + 1.355, deskZ + 0.054],
+    [mic - 0.092, teachingY + 1.398, deskZ + 0.146],
+    0.014,
+    6,
+  )
   for (const k of tyd ? [-1, 1] : [0]) {
     const x = consoleX + k * 0.278
     b.box(metal, charcoal, x, teachingY + 1.105, deskZ, 0.039, 0.201, 0.056)

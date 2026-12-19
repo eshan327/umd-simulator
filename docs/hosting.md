@@ -10,15 +10,33 @@ The workflow publishes **only `dist/`**. It excludes the source study directory,
 
 ### Check a release locally
 
+Use Node.js 24 to match the GitHub Pages workflow.
+
 ```sh
 npm ci
 npm test
 npm run build
 node scripts/check-static.mjs
-npm run preview -- --host 127.0.0.1 --port 4181 --strictPort
 ```
 
-[The static check](../scripts/check-static.mjs) reports the current file count, total uncompressed size and largest file. It checks required files, unintended directories and size limits for compatibility with the optional Wrangler target. The Pages workflow runs these build checks. Browser checks run separately.
+[The static check](../scripts/check-static.mjs) verifies the index, error page, headers file and three audio files. It rejects unintended directories and files over the optional Wrangler target’s size limit. It reports the file count, total uncompressed size and largest file.
+
+Before publishing, verify the assets and notices separately. These local commands for macOS or Linux compare the release with the source assets and check both modified character models against the local SHA-256 digests in their credits. Each model should report `OK`. The original publisher digests identify the files before mesh processing.
+
+```sh
+diff -qr public/assets dist/assets
+cmp public/credits.txt dist/credits.txt
+(
+  cd dist/assets/people || exit 1
+  awk '/^[[:alnum:]-]+\.glb$/ {name=$0} /^Local SHA-256 / {print $3 "  " name}' CREDITS.txt | shasum -a 256 -c -
+)
+```
+
+The asset comparison and browser tests run separately from the Pages workflow. Start the local preview after checking the files.
+
+```sh
+npm run preview -- --host 127.0.0.1 --port 4181 --strictPort
+```
 
 Open [the preview](http://127.0.0.1:4181/) in desktop Chrome. From another terminal, run the [browser and district suites](../README.md#verification) against that preview.
 
@@ -29,7 +47,8 @@ After a successful publish, check the workflow’s deployment URL in a fresh Chr
 1. Confirm that the fountain, trees, skyline and students load. Check the browser network panel for missing scripts, textures or character models.
 2. Choose **B → McKeldin Library → Travel to entrance**, press **E**, change floors with **B** and try **T → Date & weather → Rain → ✓**. Check the indoor sound and the transition back outside.
 3. Use **C → Copy view link** on an indoor floor. Open the link in a second tab and verify the building, floor, lighting and camera. The part after `#view=` encodes the view. Local comparison images and conversations stay out of the link.
-4. Open a missing path under `/umd-simulator/` and confirm the **Return to McKeldin Mall** link brings you back to the game.
+4. Open **Settings & controls → Data & credits** and confirm the release notices load under the project URL.
+5. Open a missing path under `/umd-simulator/` and confirm the **Return to McKeldin Mall** link brings you back to the game.
 
 If a release fails, check which workflow step failed before retrying. For a regression in a published build, revert the responsible change on `main` and verify the next deployment.
 

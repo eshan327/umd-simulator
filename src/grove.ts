@@ -1,4 +1,5 @@
 import { approach } from './approach'
+import { gardens } from './gardens'
 import { placeParking } from './parking'
 import { crossingSigns } from './streets'
 import * as T from 'three'
@@ -293,7 +294,20 @@ export function grove(
   const near = (x: number, z: number, r: number) =>
     fringeBlocked(x, z, r) || blockers.some((v) => (v.x - x) ** 2 + (v.z - z) ** 2 < (v.r + r) ** 2)
   const clear = (x: number, z: number, r: number) => {
-    if (thresholds.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < (r + 3) ** 2)) return false
+    if (
+      thresholds.some((b) => {
+        const dx = x - b.x,
+          dz = z - b.z
+        if (dx * dx + dz * dz < (r + 3) ** 2) return true
+        if (r < 1) return false
+        // Canopy polygons straddle the stairs on the Mall. The photographs
+        // show branches over the walks, but trunks beside the porticos.
+        const reach = dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)
+        const lateral = Math.abs(dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw))
+        return reach > 0 && reach < 22 && lateral < 6.2 + r
+      })
+    )
+      return false
     if (land.paved(x, z) || building(x, z, r) || near(x, z, r)) return false
     for (let i = 0; i < 8; i++) {
       const a = (PI * i) / 4
@@ -308,13 +322,7 @@ export function grove(
       ring.forEach(([x, n], i) => (i ? area.lineTo(x, -n) : area.moveTo(x, -n)))
       area.closePath()
     }
-  function plant(
-    x: number,
-    z: number,
-    scale: number,
-    height = scale * (0.91 + rng() * 0.15),
-    flush = rng(),
-  ) {
+  function plant(x: number, z: number, scale: number, height = scale * (0.91 + rng() * 0.15), flush = rng()) {
     trees.push({ x, z, scale, height, flush })
     blockers.push({ x, z, r: 0.66 * scale })
     land.shade(x, z, 1.82 * scale, 0.82)
@@ -346,8 +354,7 @@ export function grove(
   for (let i = 0; i < 540; i++) {
     const x = -276 + rng() * 572,
       z = -112 + 224 * rng()
-    if (Math.abs(z) < 44 || !canvas.isPointInPath(area, x, z) || near(x, z, 12) || !clear(x, z, 1.3))
-      continue
+    if (Math.abs(z) < 44 || !canvas.isPointInPath(area, x, z) || near(x, z, 12) || !clear(x, z, 1.3)) continue
     plant(x, z, 0.66 + rng() * 0.46)
   }
   // Lower trees and understory edging the plaza close the gap behind the
@@ -402,8 +409,7 @@ export function grove(
     }
   }
   for (const side of [-1, 1]) {
-    for (const x of [-155, -123, -91, -58, -25, 10, 43, 76, 109, 142])
-      lamp(x, side * 54 - x * 0.0145 - 1.7)
+    for (const x of [-155, -123, -91, -58, -25, 10, 43, 76, 109, 142]) lamp(x, side * 54 - x * 0.0145 - 1.7)
     lamp(-192, side * 16.73)
     lamp(-193, side * 35.4)
     lamp(173, side * 16.6 - 4.8)
@@ -460,6 +466,8 @@ export function grove(
       streetCells(scene, row)
     }
   }
+  const beds = gardens(land, clear, blockers)
+  for (const group of [beds.shrubs, beds.stems]) if (group.count) streetCells(scene, group)
   // Agent paths issue many short clearance checks. Index static poles and
   // trunks by the cells touched by a person walking past them.
   const cells = new Map<number, Trunk[]>()
@@ -489,6 +497,7 @@ export function grove(
     blocked,
     update(seconds: number, camera?: T.PerspectiveCamera, quality = 2) {
       glow.emissiveIntensity = 0.09 + 4.5 * weather.night
+      beds.update()
       oaks(seconds, camera)
       scatter(seconds, camera)
     },

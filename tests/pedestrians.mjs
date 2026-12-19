@@ -102,8 +102,7 @@ function verify() {
   for (const path of paths)
     for (let d = 0; d < path.length; d += 0.29) {
       const p = sample(path, d)
-      if (blocked(p.x, p.z, 0.16))
-        errors.add('collision near ' + Math.round(p.x) + ',' + Math.round(p.z))
+      if (blocked(p.x, p.z, 0.16)) errors.add('collision near ' + Math.round(p.x) + ',' + Math.round(p.z))
     }
   daily(people, '2026-10-14', true)
   const building = buildings.find((b) => b.code === 'TYD')
@@ -113,7 +112,10 @@ function verify() {
     rowSteps = 0
   const climbing = new Set()
   for (const floor of [building.entryFloor, 'G']) {
-    const room = Object.assign(createInterior(building, floor), { building, floor })
+    const room = Object.assign(createInterior(building, floor), {
+      building,
+      floor,
+    })
     if (floor === 'G') {
       const cohort = at(people, 13.3 * 3600, room, camera).filter(
         (p) => p.course === 'GVPT170' && p.activity === 'in class',
@@ -178,13 +180,23 @@ function verify() {
   ]) {
     daily(people, date, true)
     const b = buildings.find((b) => b.code === code)
-    const room = Object.assign(createInterior(b, floor), { building: b, floor })
+    const room = Object.assign(createInterior(b, floor), {
+      building: b,
+      floor,
+    })
     const list = at(people, minute * 60, room, camera)
     const group = list.filter((p) => p.course === course && p.activity === 'in class')
     const seats = list.map((p) => p.seat).filter(Boolean)
     if (new Set(seats).size !== seats.length) errors.add('shared seat for ' + course)
     if (group.length !== count) errors.add(course + ': expected ' + count + ', saw ' + group.length)
     if (!group.every((p) => p.seat)) errors.add(course + ': missing a seat')
+    for (const p of group) {
+      const meeting = p.person.stops.find((t) => t.meeting?.course === course)?.meeting
+      if (!meeting || !p.seat) continue
+      const assigned = p.seat.room ?? room.zone(p.x, p.z)
+      if (assigned !== meeting.room)
+        errors.add(course + ' expected ' + meeting.room + ' in ' + code + ', got ' + assigned)
+    }
     if (course === 'ECON200' && !group.every((p) => room.zone(p.x, p.z) === 'Lecture hall'))
       errors.add('ECON200 outside lecture hall')
     if (course === 'GVPT170' && group.some((p) => room.zone(p.x, p.z) === 'Lecture hall'))
@@ -216,7 +228,10 @@ test('student routes clear real outdoor objects and both floors of the Tydings c
     const page = await browser.newPage()
     await page.route('**/*', (route) =>
       route.request().resourceType() === 'document'
-        ? route.fulfill({ body: '<!doctype html><body></body>', contentType: 'text/html' })
+        ? route.fulfill({
+            body: '<!doctype html><body></body>',
+            contentType: 'text/html',
+          })
         : route.abort(),
     )
     await page.goto('http://campus.test/')

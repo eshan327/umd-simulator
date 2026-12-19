@@ -9,7 +9,9 @@ import { bakeCrowd, crowdLayer } from './studentCrowd'
 import { bodyTime, studyPeriod } from './studentAnimation'
 import { journeys } from './studentTime'
 import { companions } from './studentRiders'
-import { headShape } from './studentAccessories'
+import { headShape, spectacles } from './studentAccessories'
+import { personalMaterial, portrait } from './studentMaterials'
+import { studyKit } from './studentDesks'
 import { walkNetwork, type Point, type Blocked } from './studentPaths'
 import { positions, type Motion, type Interior } from './studentMotion'
 import { asset } from './assets'
@@ -51,7 +53,9 @@ async function loadFigures(renderer?: THREE.WebGLRenderer) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(textures)
   try {
     const figures = await Promise.all(
-      ['casual-walker', 'hiker'].map(async (name) => {
+      // These rigs have an extra material-region attribute. Content hashes
+      // prevent a cached earlier mesh from being paired with a new shader.
+      ['casual-walker-b8b59a44', 'hiker-f6c853f4'].map(async (name) => {
         const gltf = await loader.loadAsync(asset('people/' + name + '.glb'))
         // The first key is at frame 1, not frame 0. Remove the leading hold on each loop.
         for (const clip of gltf.animations) {
@@ -71,38 +75,16 @@ async function loadFigures(renderer?: THREE.WebGLRenderer) {
   }
 }
 
-// The two GLBs use the same normalized coordinates in their bind pose. Tint
-// fabric only, fading to the original texture at the wrists, neck and waist.
-function wardrobe(root: THREE.Object3D, tint: number, tone: number) {
-  const dye = new THREE.Color(tint)
-  const skin = new THREE.Color(tone)
+function wardrobe(root: THREE.Object3D, look: ReturnType<typeof portrait>) {
   root.traverse((obj) => {
     if (!(obj instanceof THREE.SkinnedMesh)) return
     obj.castShadow = obj.receiveShadow = true
     obj.boundingSphere = new THREE.Sphere(new V(0, 0.83, 0), 1.26)
-    const original = obj.geometry as THREE.BufferGeometry
-    const g = new THREE.BufferGeometry()
-    g.setIndex(original.index)
-    for (const [name, attribute] of Object.entries(original.attributes)) g.setAttribute(name, attribute)
-    const p = g.attributes.position
-    const colors = new THREE.BufferAttribute(new Uint8Array(3 * p.count), 3, true)
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i)
-      const exposed = Math.max(
-        smoothstep(y, 0.693, 0.734),
-        smoothstep(Math.abs(p.getX(i)), 0.629, 0.674),
-      )
-      const mask = (1 - exposed) * smoothstep(y, -0.093, -0.012)
-      colors.setXYZ(
-        i,
-        1 + mask * (dye.r - 1) + exposed * (skin.r - 1),
-        1 + mask * (dye.g - 1) + exposed * (skin.g - 1),
-        1 + mask * (dye.b - 1) + exposed * (skin.b - 1),
-      )
-    }
-    obj.geometry = g.setAttribute('color', colors)
-    obj.material = obj.material.clone()
-    obj.material.vertexColors = true
+    const material = (obj.material = obj.material.clone() as THREE.MeshStandardMaterial)
+    const jacket = obj.name.includes('hiker')
+    material.normalScale.setScalar(0.54)
+    material.onBeforeCompile = (s) => personalMaterial(s, jacket, look)
+    material.customProgramCacheKey = () => (jacket ? 'field-jacket' : 'campus-hoodie')
   })
 }
 
@@ -121,21 +103,18 @@ function prop(name: string, create: () => THREE.Mesh) {
 // Merge the parts of each prop into a single draw call.
 function accessory() {
   const parts: THREE.BufferGeometry[] = []
-  function piece(
-    w: number,
-    h: number,
-    d: number,
-    x: number,
-    y: number,
-    z: number,
-    hex: number,
-    turn = 0,
-  ) {
-    const box = new RoundedBoxGeometry(w, h, d, 1, 0.055).rotateZ(turn).translate(x, y, z)
+  function part(box: THREE.BufferGeometry, hex: number) {
     const c = new THREE.Color(hex)
     const attr = new THREE.BufferAttribute(new Float32Array(box.attributes.position.count * 3), 3)
     for (let i = 0; i < attr.count; i++) attr.setXYZ(i, c.r, c.g, c.b)
     parts.push(box.setAttribute('color', attr))
+  }
+  function piece(w: number, h: number, d: number, x: number, y: number, z: number, hex: number, turn = 0) {
+    const box =
+      Math.min(w, h, d) < 0.017
+        ? new THREE.BoxGeometry(w, h, d).toNonIndexed()
+        : new RoundedBoxGeometry(w, h, d, 1, 0.055)
+    part(box.rotateZ(turn).translate(x, y, z), hex)
   }
   function finish() {
     const mesh = new THREE.Mesh(
@@ -145,18 +124,56 @@ function accessory() {
     mesh.castShadow = mesh.receiveShadow = true
     return mesh
   }
-  return { piece, finish }
+  return { piece, finish, part }
 }
 
 function dayPack(color: number) {
-  const { piece, finish } = accessory()
-  piece(0.32, 0.445, 0.165, 0, 0.012, -0.19, color)
-  piece(0.284, 0.185, 0.065, 0, -0.087, -0.286, color)
-  piece(0.268, 0.009, 0.02, 0, -0.027, -0.315, 0x25262c)
-  piece(0.055, 0.04, 0.012, 0, 0.108, -0.27, 0xd3b884)
+  const { piece, finish, part } = accessory()
+  const shell = new RoundedBoxGeometry(0.322, 0.425, 0.171, 2, 0.071)
+  const pos = shell.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const k = THREE.MathUtils.smoothstep(pos.getY(i), 0.09, 0.22)
+    pos.setX(i, pos.getX(i) * (1 - k * 0.14))
+    pos.setZ(i, pos.getZ(i) + k * 0.013)
+  }
+  part(shell.translate(0, -0.003, -0.183), color)
+  piece(0.276, 0.143, 0.052, 0, -0.086, -0.28, color)
+  piece(0.237, 0.008, 0.012, 0, -0.053, -0.307, 0x292731)
+  piece(0.042, 0.031, 0.005, 0, 0.091, -0.269, 0xac8d5e, Math.PI / 4)
+  piece(0.011, 0.024, 0.007, 0.093, -0.061, -0.315, 0xb5b1a7, 0.3)
   for (const side of [-1, 1]) {
-    piece(0.047, 0.038, 0.285, side * 0.113, 0.235, 0.002, 0x25262c)
-    piece(0.041, 0.41, 0.042, side * 0.126, 0.04, 0.135, 0x25262c, side * 0.09)
+    // Padded loops follow the curve of the shoulder into the webbing.
+    const points = [
+      [0.107, 0.16, -0.143],
+      [0.114, 0.233, -0.055],
+      [0.117, 0.249, 0.027],
+      [0.122, 0.219, 0.106],
+      [0.129, 0.152, 0.147],
+      [0.122, 0.061, 0.167],
+      [0.121, -0.018, 0.165],
+      [0.136, -0.109, 0.14],
+      [0.154, -0.152, 0.101],
+      [0.181, -0.178, -0.019],
+      [0.135, -0.184, -0.166],
+    ]
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new V(x * side, y, z)))
+    const band = new THREE.TubeGeometry(curve, 16, 1, 6, false)
+    const p = band.attributes.position
+    for (let i = 0; i <= 16; i++) {
+      const c = curve.getPointAt(i / 16)
+      for (let j = i * 7; j < i * 7 + 7; j++) {
+        const wide = i < 12 ? 0.025 : 0.014
+        p.setXYZ(
+          j,
+          c.x + (p.getX(j) - c.x) * wide,
+          c.y + (p.getY(j) - c.y) * 0.011,
+          c.z + (p.getZ(j) - c.z) * 0.011,
+        )
+      }
+    }
+    band.computeVertexNormals()
+    part(band.toNonIndexed(), 0x302f31)
+    piece(0.027, 0.007, 0.012, 0.121 * side, 0.042, 0.17, 0x606066)
   }
 
   return finish()
@@ -176,9 +193,18 @@ function paperback() {
   return book
 }
 
-function figure(model: GLTF, tint: number, scale: number, pack?: number, tone = 0xffffff) {
+function figure(
+  model: GLTF,
+  tint: number,
+  scale: number,
+  pack?: number,
+  tone = 0xffffff,
+  hair = 0x432821,
+  id = 0,
+) {
   const body = clone(model.scene)
-  wardrobe(body, tint, tone)
+  const appearance = portrait(tint, tone, hair, id)
+  wardrobe(body, appearance)
   const bone = (name: string) => body.getObjectByName(name)!
   if (pack) bone('chest').add(prop('pack/' + pack, () => dayPack(pack)))
   const mixer = new THREE.AnimationMixer(body)
@@ -188,7 +214,7 @@ function figure(model: GLTF, tint: number, scale: number, pack?: number, tone = 
   root.name = 'Student'
   root.scale.setScalar(scale)
   root.add(body)
-  return { root, mixer, bone, play }
+  return { root, mixer, bone, play, expression: appearance.expression }
 }
 
 // Aim the local long axis while retaining the roll of the original joint.
@@ -201,7 +227,7 @@ function sit(person: ReturnType<typeof figure>, lawn: boolean, reading = !lawn, 
     standing = hips.position.y
   const joints = [bone('spine')]
   for (const suffix of ['_L', '_R']) {
-    for (const prefix of ['thigh', 'calf', 'foot', 'upperarm', 'forearm'])
+    for (const prefix of ['thigh', 'calf', 'foot', 'upperarm', 'forearm', 'hand'])
       joints.push(bone(prefix + suffix))
   }
   const upright = joints.map((j) => j.quaternion.clone())
@@ -219,15 +245,19 @@ function sit(person: ReturnType<typeof figure>, lawn: boolean, reading = !lawn, 
     const suffix = side > 0 ? '_L' : '_R'
     const raised = lawn && !reading && side > 0
     pose('thigh' + suffix, 0.14 * side, lawn ? (raised ? 0.69 : 0.23) : 0.04, 1)
-    pose(
-      'calf' + suffix,
-      -0.05 * side,
-      lawn ? (raised ? -0.8 : -0.3) : -1,
-      lawn ? 1 : 0.14 + side * 0.13,
-    )
+    pose('calf' + suffix, -0.05 * side, lawn ? (raised ? -0.8 : -0.3) : -1, lawn ? 1 : 0.14 + side * 0.13)
     pose('foot' + suffix, 0.14 * side, lawn ? -0.08 : -0.7, 1)
-    pose('upperarm' + suffix, 0.14 * side, -1, raised ? 0.92 : 0.53)
-    pose('forearm' + suffix, -0.32 * side, raised ? -0.17 : -0.65, 1)
+    pose('upperarm' + suffix, 0.08 * side, -1, attentive ? -0.28 : raised ? 0.92 : 0.53)
+    pose(
+      'forearm' + suffix,
+      attentive ? (side > 0 ? -0.25 : 0.63) : -0.32 * side,
+      attentive ? -0.43 : raised ? -0.17 : -0.65,
+      1,
+    )
+    if (attentive) {
+      pose('hand' + suffix, side > 0 ? -0.4 : 0.8, -0.2, 1)
+      bone('hand' + suffix).rotateY(side * 1.35)
+    }
   }
   const seated = joints.map((j) => j.quaternion.clone())
   const book = reading && !attentive ? prop('book', paperback) : null
@@ -281,13 +311,27 @@ function armPose(person: Person, upper: THREE.Vector3, lower: THREE.Vector3, sid
     const world = joint.getWorldQuaternion(new THREE.Quaternion())
     const axis = new V(0, 1, 0).applyQuaternion(world)
     world.premultiply(new THREE.Quaternion().setFromUnitVectors(axis, (i ? lower : upper).normalize()))
-    joint.quaternion.copy(
-      joint.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world),
-    )
+    joint.quaternion.copy(joint.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world))
     return joint.quaternion.clone()
   })
   joints.forEach((j, i) => j.quaternion.copy(reset[i]))
   return poses
+}
+
+// The original idle loop shifts the head by less than two centimetres.
+// Keep the feet planted while shifting weight and adjusting one sleeve.
+// Sample this same movement for the crowd atlas and for close skeletons.
+function waitingPose(actor: Person) {
+  const spine = actor.bone('spine')
+  const left = ['upperarm_L', 'forearm_L', 'hand_L'].map(actor.bone)
+  const cuff = armPose(actor, new V(0.18, -1, 0.22), new V(-0.84, 0.41, 0.67), 'L')
+  return (u: number) => {
+    const phase = u * 2 * Math.PI
+    spine.rotateZ(0.079 * Math.sin(phase))
+    spine.rotateX(0.046 * Math.sin(phase * 2))
+    const weight = 0.78 * smoothstep(Math.sin(phase), 0.36, 1)
+    left.forEach((arm, i) => arm.quaternion.slerp(cuff[i], weight))
+  }
 }
 
 function makeUmbrella(color: number) {
@@ -354,9 +398,7 @@ function umbrella(person: Person, color: number) {
   )
   const open = fingers.map((j) => j.quaternion.clone())
   const grip = open.map((q, i) =>
-    q
-      .clone()
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), [-0.66, -0.81, -0.53][i % 3])),
+    q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), [-0.66, -0.81, -0.53][i % 3])),
   )
   const unposed = arm.map((j) => j.quaternion.clone())
   return (t: number, outside: boolean) => {
@@ -378,11 +420,7 @@ function umbrella(person: Person, color: number) {
 }
 
 const fairWeather = () =>
-  weather.wet < 0.1 &&
-  weather.rain < 0.1 &&
-  weather.winter < 0.5 &&
-  weather.snow < 0.1 &&
-  weather.day > 0.59
+  weather.wet < 0.1 && weather.rain < 0.1 && weather.winter < 0.5 && weather.snow < 0.1 && weather.day > 0.59
 
 function discGame(
   man: GLTF,
@@ -435,9 +473,7 @@ function discGame(
       if (camera && age >= 0 && age < 2.5) {
         const u = smoothstep(age, 0, 0.24) * (1 - smoothstep(age, 1.55, 2.45))
         const facing = Math.atan2(camera.position.x - x, camera.position.z - z) - root.rotation.y
-        head.rotateY(
-          THREE.MathUtils.clamp(Math.atan2(Math.sin(facing), Math.cos(facing)), -0.86, 0.86) * u,
-        )
+        head.rotateY(THREE.MathUtils.clamp(Math.atan2(Math.sin(facing), Math.cos(facing)), -0.86, 0.86) * u)
         head.rotateX(0.15 * u * Math.sin(age * 7))
       }
       arm.forEach((j, k) => j.quaternion.copy(ready[k]).slerp(wind[k], windUp).slerp(reach[k], action))
@@ -514,29 +550,40 @@ function outfit(person: Student) {
   const i = person.index
   const random = seeded(i * 461 + 45)
   const colors = [
-    0xf2d09a, 0xeaa2a2, 0x74a8e2, 0x86c6b4, 0xf97c60, 0xaca6e2, 0xbad9ea, 0xffffff, 0x7f8fac, 0xffc24e,
-    0xa6b078,
+    0xd7c393, 0x8c353e, 0x4e6f9c, 0x628579, 0xc65333, 0x8c81a4, 0x839eb5, 0xe5e2d9, 0x454d5d, 0xd2983f,
+    0x49694a, 0x333132, 0x222a39, 0xa4a09c, 0xc9c8bd, 0x86202c, 0x303637,
   ]
-  const tones = [0xffffff, 0xf8d8bd, 0xffe0ce, 0xb6826c, 0x98624d, 0xffebde, 0xb79081, 0xdaaa8c]
+  const tones = [0xf2e9df, 0xe1cabb, 0xffe7d9, 0xb68c79, 0x8c6350, 0xf3e2d9, 0xb79788, 0xd5b497]
   const fabric = [0x932135, 0x2e4667, 0xba8536, 0x316562, 0x382d40, 0x4c5369, 0x2c2f36, 0x474139]
   const choose = (arr: number[]) => arr[Math.floor(random() * arr.length)]
   const profile = seeded(13531 + i * 79)()
   const style =
-    profile < 0.45
+    profile < 0.21
       ? 0
-      : profile < 0.59
+      : profile < 0.31
         ? 1
-        : profile < 0.68
+        : profile < 0.37
           ? 2
-          : profile < 0.8
+          : profile < 0.56
             ? 3
-            : profile < 0.88
+            : profile < 0.64
               ? 4
-              : 5
-  const hair = [0x2e201b, 0x42241c, 0x1b1513, 0x351e15, 0x764329, 0x56331e, 0x211a17]
+              : profile < 0.73
+                ? 5
+                : profile < 0.86
+                  ? 6
+                  : profile < 0.93
+                    ? 7
+                    : 8
+  const hair = [
+    0x34251d, 0x4d3022, 0x272322, 0x42322c, 0x94693f, 0x653720, 0x2d2420, 0x201d1b, 0xb99667, 0x4d3528,
+    0x201d1c,
+  ]
+  const hairColor = hair[(i * 13) % hair.length]
   return {
     style,
-    visibleColor: style <= 2 ? fabric[(i * 19) % fabric.length] : hair[(i * 13) % hair.length],
+    hairColor,
+    visibleColor: style === 1 || style === 2 ? fabric[(i * 19) % fabric.length] : hairColor,
     build: 0.88 + ((i * 17) % 19) * 0.013,
     scale: i === 6 ? 1.015 : i === 7 ? 0.995 : 0.92 + random() * 0.145,
     tint: i === 6 ? 0x98c1ed : i === 7 ? 0xff914f : choose(colors),
@@ -552,10 +599,10 @@ function headphones() {
   for (const side of [-1, 1]) {
     piece(0.035, 0.08, 0.063, 0.091 * side, 0.058, 0, 0x323238)
     piece(0.028, 0.057, 0.052, 0.107 * side, 0.057, 0, 0xc2b8ad)
-    piece(0.013, 0.093, 0.021, 0.088 * side, 0.125, 0, 0x25252a, 0.15 * side)
-    piece(0.016, 0.084, 0.021, 0.056 * side, 0.181, 0, 0x25252a, 0.96 * side)
+    piece(0.013, 0.082, 0.021, 0.088 * side, 0.114, 0, 0x25252a, 0.15 * side)
+    piece(0.012, 0.078, 0.021, 0.056 * side, 0.169, 0, 0x25252a, 0.92 * side)
   }
-  piece(0.066, 0.012, 0.021, 0, 0.202, 0, 0x26252b)
+  piece(0.066, 0.012, 0.021, 0, 0.192, 0, 0x26252b)
   return finish()
 }
 
@@ -568,6 +615,8 @@ function studentRig(models: GLTF[], person: Student, pose: Pose, shadow: THREE.M
     look.scale,
     seated ? undefined : look.pack,
     look.tone,
+    look.hairColor,
+    person.index,
   )
   const { root, bone, mixer, play } = avatar
   root.scale.x *= look.build
@@ -575,13 +624,17 @@ function studentRig(models: GLTF[], person: Student, pose: Pose, shadow: THREE.M
   if (look.style) {
     const headwear = headShape(look.style).clone()
     headwear.material = headwear.material.clone()
+    headwear.material.onBeforeCompile = headShape(look.style).material.onBeforeCompile
     headwear.material.color.setHex(look.visibleColor)
     headMaterial = headwear.material
     bone('head').add(headwear)
   } else if (person.index % 7 === 5) bone('head').add(prop('headphones', headphones))
+  if ((person.index * 13) % 19 < 5) bone('head').add(prop('spectacles', spectacles))
   const lawn = pose === 'grass' || pose === 'reading on grass'
-  const read = pose === 'desk' || pose === 'reading on grass'
-  const sitPose = seated ? sit(avatar, lawn, read, pose === 'desk' && person.index % 3 !== 0) : null
+  const read = pose === 'desk' || pose === 'reading on grass' || pose === 'lecture'
+  const sitPose = seated
+    ? sit(avatar, lawn, read, pose === 'lecture' || (pose === 'desk' && person.index % 3 !== 0))
+    : null
   const bag = seated && look.pack ? prop('pack/' + look.pack, () => dayPack(look.pack!)) : null
   if (bag) {
     bag.scale.setScalar(0.81)
@@ -599,10 +652,27 @@ function studentRig(models: GLTF[], person: Student, pose: Pose, shadow: THREE.M
   root.name = person.name
   root.userData.studentId = person.id
   root.add(shade)
+  const idle = !seated ? waitingPose(avatar) : undefined
+  let idleDuration = 1
   let lastMode = ''
   const up = new V(0, 1, 0),
     normal = new V()
   const phase = person.index * 5.412
+  // A tall student and a short student share the same physical tablet.
+  // Solve the last few centimetres of reach at close range by rotating the
+  // forearm toward the keyboard, keeping the elbow on the upper arm.
+  const reach =
+    pose === 'lecture'
+      ? ['_L', '_R'].map((s) => ({
+          arm: bone('forearm' + s),
+          finger: bone('middle_03' + s),
+        }))
+      : []
+  const pivot = new V(),
+    direction = new V(),
+    goal = new V(),
+    rotation = new THREE.Quaternion(),
+    parentRotation = new THREE.Quaternion()
   function update(
     position: Motion,
     t: number,
@@ -632,32 +702,72 @@ function studentRig(models: GLTF[], person: Student, pose: Pose, shadow: THREE.M
       } else shade.quaternion.identity()
     }
     const time = bodyTime(t, person.index)
+    const period = 3.1 + (person.index % 15) * 0.143
+    const lid = (time + 0.3) % period
+    const smile = greeting >= 0 ? smoothstep(greeting, 0, 0.32) * (1 - smoothstep(greeting, 1.8, 3)) : 0
+    // A brief eye movement precedes a turn. Paper and screens draw the
+    // eyes down slightly, even when the listener lifts their chin.
+    const lookAside = Math.tanh(4 * Math.sin(time * 1.51)) * 0.00108 * (1 - smile)
+    avatar.expression.set(
+      1 - smoothstep(Math.abs(lid - 0.099), 0.009, 0.095),
+      smile,
+      lookAside,
+      (read ? -0.0011 : 0) + 0.00044 * Math.sin(time * 1.86),
+    )
     head.quaternion.copy(lookStart)
     leftArm.forEach((j, i) => j.quaternion.copy(neutral[i]))
     if (sitPose) sitPose(time, blend)
     else {
       const moving = Number.isFinite(gait)
-      const mode = moving ? 'walk' : 'idle'
+      const mode = moving ? 'walk' : 'look_around'
       if (mode !== lastMode) {
         mixer.stopAllAction()
-        play(mode)
+        idleDuration = play(mode).getClip().duration
         lastMode = mode
       }
       mixer.setTime(moving ? phase + gait / (1.3 * look.scale) : time * 0.77)
-      head.rotateY((moving ? 0.13 : 0.39) * Math.sin(0.78 * time) * Math.cos(0.43 * time))
+      if (!moving) idle!(((time * 0.77) % idleDuration) / idleDuration)
+      head.rotateY((moving ? 0.13 : 0.08) * Math.sin(0.78 * time) * Math.cos(0.43 * time))
       head.rotateX(0.054 * Math.sin(time * 1.29))
       rain?.(t + phase, room === null)
     }
-    if (greeting >= 0 && greeting < 2.6) {
-      const weight = smoothstep(greeting, 0, 0.24) * (1 - smoothstep(greeting, 1.64, 2.55))
+    if (reach.length && blend > 0.94 && d < 4.5) {
+      const y0 = root.getWorldPosition(goal).y + 0.267
+      const follow = (1 - smoothstep(d, 3.3, 4.5)) * smoothstep(blend, 0.94, 1)
+      for (const { arm, finger } of reach) {
+        arm.getWorldPosition(pivot)
+        finger.getWorldPosition(direction).sub(pivot)
+        const gap = y0 - pivot.y - direction.y
+        if (gap < 0) continue
+        goal.copy(direction)
+        goal.y += gap * follow
+        rotation.setFromUnitVectors(direction.normalize(), goal.normalize())
+        arm.parent!.getWorldQuaternion(parentRotation)
+        rotation.multiply(parentRotation).premultiply(parentRotation.invert())
+        arm.quaternion.premultiply(rotation)
+      }
+    }
+    const talking = greeting >= 0 && greeting < 3.7
+    const glance =
+      !seated && !Number.isFinite(gait)
+        ? (1 - smoothstep(d, 0.77, 1.74)) * smoothstep(Math.cos(time * 0.86), -0.48, 0.33)
+        : 0
+    if (talking || glance > 0) {
+      const weight = talking ? smoothstep(greeting, 0, 0.32) * (1 - smoothstep(greeting, 2.8, 3.7)) : 0
       const face = Math.atan2(camera.position.x - x, camera.position.z - z) - yaw
       const turn = Math.atan2(Math.sin(face), Math.cos(face))
-      head.rotateY(THREE.MathUtils.clamp(turn, -0.89, 0.89) * weight)
-      head.rotateX(weight * (0.14 * Math.sin(greeting * 6.3) - (seated ? 0.35 : 0)))
+      const bodyTurn =
+        seated || Number.isFinite(gait)
+          ? 0
+          : THREE.MathUtils.clamp(turn * 0.57, -1.25, 1.25) * Math.max(weight, 0.32 * glance)
+      root.rotation.y += bodyTurn
+      head.rotateY(THREE.MathUtils.clamp(turn - bodyTurn, -0.98, 0.98) * Math.max(weight, glance * 0.78))
+      if (talking) head.rotateX(weight * (0.094 * Math.sin(greeting * 6.3) - (seated ? 0.35 : 0)))
       // In a crowded cab, nod instead of swinging an arm into another face.
-      if (!seated && d > 1.55) {
-        leftArm.forEach((j, i) => j.quaternion.slerp(wave[i], weight))
-        leftArm[2].rotateZ(0.26 * weight * Math.sin(13 * greeting))
+      if (talking && !seated && d > 1.55) {
+        const hello = weight * (1 - smoothstep(greeting, 1.14, 1.84))
+        leftArm.forEach((j, i) => j.quaternion.slerp(wave[i], hello))
+        leftArm[2].rotateZ(0.26 * hello * Math.sin(13 * greeting))
       }
     }
     // Animated skeletons and contact shadows remain expensive in a second
@@ -675,13 +785,9 @@ function studentRig(models: GLTF[], person: Student, pose: Pose, shadow: THREE.M
     headMaterial?.dispose()
     root.traverse((child) => {
       if (!(child instanceof THREE.SkinnedMesh)) return
-      // The body buffers and maps are shared across all poses. Only the
-      // personal color attribute, skeleton texture and material belong here.
-      child.geometry.setIndex(null)
-      for (const name of Object.keys(child.geometry.attributes))
-        if (name !== 'color') child.geometry.deleteAttribute(name)
+      // Skinned bodies now share the source geometry. Only the skeleton
+      // and the per-student material belong to this rig.
       child.skeleton.dispose()
-      child.geometry.dispose()
       child.material.dispose()
     })
   }
@@ -733,9 +839,7 @@ function instructor(models: GLTF[], course: string, shadow: THREE.Mesh) {
     head.rotateY(gazeAngle * (1 - notes))
     head.rotateX(0.3 * notes + 0.04 * Math.sin(time * 3.5))
     hands[0](
-      smoothstep(Math.sin(time * 0.91), -0.05, 0.78) *
-        (0.61 + 0.17 * Math.sin(time * 4.7)) *
-        (1 - notes),
+      smoothstep(Math.sin(time * 0.91), -0.05, 0.78) * (0.61 + 0.17 * Math.sin(time * 4.7)) * (1 - notes),
     )
     hands[1](
       smoothstep(Math.cos(time * 1.17), 0.17, 0.93) * (0.78 + 0.16 * Math.sin(time * 3.8)) * (1 - notes),
@@ -744,7 +848,7 @@ function instructor(models: GLTF[], course: string, shadow: THREE.Mesh) {
   return { root, update }
 }
 
-type Pose = 'standing' | 'desk' | 'grass' | 'reading on grass' | 'seat'
+type Pose = 'standing' | 'desk' | 'grass' | 'reading on grass' | 'seat' | 'lecture'
 type Rig = ReturnType<typeof studentRig>
 
 export function createStudents(
@@ -757,6 +861,7 @@ export function createStudents(
   group.name = 'Campus life'
   group.visible = false
   scene.add(group)
+  const kit = studyKit(group)
   const street = new THREE.Group(),
     riders = new THREE.Group(),
     stairPeople = new THREE.Group(),
@@ -767,6 +872,9 @@ export function createStudents(
   const clock = journeys(),
     passengers = companions(clock)
   const exteriorCamera = new THREE.PerspectiveCamera()
+  const throughCamera = new THREE.PerspectiveCamera()
+  let campusPortal: Threshold | null = null
+  let previewKit: ReturnType<typeof studyKit> | undefined
   let thresholds: Threshold[] = []
   let occupied: Seat[] = []
   const passing = new Set<string>()
@@ -790,7 +898,12 @@ export function createStudents(
   let planKey = ''
   const rigs = new Map<string, Rig>()
   const active = new Set<Rig>()
-  const stride = people.map(() => ({ last: -Infinity, distance: 0, gait: NaN, yaw: 0 }))
+  const stride = people.map(() => ({
+    last: -Infinity,
+    distance: 0,
+    gait: NaN,
+    yaw: 0,
+  }))
   const faculty = new Map<string, ReturnType<typeof instructor>>()
   const neighbors: Classmate[] = []
   const greetings = new Map<string, number>()
@@ -802,7 +915,7 @@ export function createStudents(
       const assets = await Promise.all(
         loaded.map((model) => {
           const actor = figure(model, 0xffffff, 1)
-          return bakeCrowd(actor, () => sit(actor, false, true, true))
+          return bakeCrowd(actor, () => sit(actor, false, true, true), waitingPose(actor))
         }),
       )
       const pack = dayPack(0xffffff)
@@ -841,7 +954,15 @@ export function createStudents(
     daily = undefined
     planKey = ''
   }
-  function portals(next: Interior | null, stairs?: THREE.Scene) {
+  function portals(
+    preview: Interior | null,
+    stairs?: THREE.Scene,
+    door?: Threshold | null,
+    adjacent?: Interior | null,
+  ) {
+    campusPortal = door ?? null
+    // When inside, reuse the lobby layer for an adjoining floor or hallway.
+    const next = room ? (adjacent ?? null) : preview
     previewRoom = next
     if (next && lobby.parent !== next.scene) next.scene.add(lobby)
     if (!next) lobby.removeFromParent()
@@ -913,19 +1034,24 @@ export function createStudents(
       group.visible = false
       return
     }
-    const lecterns: Lectern[] | undefined = room?.scene.userData.lecterns
-    if (lecterns)
+    function lecturers(level: Interior | null, parent: THREE.Group) {
+      if (!level) return
+      const lecterns: Lectern[] | undefined = level.scene.userData.lecterns
+      if (!lecterns) return
       for (const [i, spot] of lecterns.entries()) {
         if (!spot.course) continue
-        const key = i + '/' + spot.course
+        const key = level.building.code + '/' + level.floor + '/' + i + '/' + spot.course
         let actor = faculty.get(key)
         if (!actor) {
-          actor = instructor(models, spot.course, shadow)
+          actor = instructor(models!, spot.course, shadow)
           faculty.set(key, actor)
-          group.add(actor.root)
         }
+        if (actor.root.parent !== parent) parent.add(actor.root)
         actor.update(spot, t)
       }
+    }
+    lecturers(room, group)
+    lecturers(previewRoom, lobby)
     const fair = fairWeather()
     const date = preview ? previewDate : climate.date
     const key = date + '/' + fair
@@ -945,7 +1071,11 @@ export function createStudents(
     stairPeople.visible = true
     if (room) {
       const b = room.building
-      const door = thresholds.find((d) => d.code === b.code && d.floor === b.entryFloor) ?? b
+      const door =
+        campusPortal ??
+        thresholds.find((d) => d.code === b.code && d.floor === room!.floor) ??
+        thresholds.find((d) => d.code === b.code && d.floor === b.entryFloor) ??
+        b
       const c = Math.cos(door.yaw),
         s = Math.sin(door.yaw),
         x = camera.position.x,
@@ -964,6 +1094,7 @@ export function createStudents(
         passing.add(door.code + '/' + door.floor)
     }
     outsideCrowd?.start()
+    kit.start()
     crowd?.start()
     lobbyCrowd?.start()
     for (const rig of active) rig.root.visible = false
@@ -983,18 +1114,21 @@ export function createStudents(
       const surface = inside?.surface ?? height
       const step = stride[person.index]
       const dt = t - step.last
-      const facing = inside?.building.yaw ?? 0
+      const facing =
+        inside && inside.building.code === campusPortal?.code ? campusPortal.yaw : (inside?.building.yaw ?? 0)
       const raw = !climate.cycle || preview ? NaN : p.gait
       if (dt > 0 && dt < 0.32) {
         const delta = p.yaw + facing - step.yaw
-        p.yaw =
-          step.yaw - facing + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 13))
+        p.yaw = step.yaw - facing + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 13))
         if (Number.isFinite(raw) && Number.isFinite(step.gait)) {
           // Door, stairs and room paths each start counting at zero.
           const ds = raw - step.distance
           p.gait = step.gait + (Math.abs(ds) > dt * 4 ? dt * person.speed : ds)
         } else p.gait = raw
       } else p.gait = raw
+      // A fixed campus clock (for example during a benchmark) can leave
+      // an otherwise valid route at the very same metre across frames.
+      if (dt > 0 && dt < 0.32 && raw === step.distance) p.gait = NaN
       step.last = t
       step.yaw = p.yaw + facing
       step.gait = p.gait
@@ -1003,14 +1137,16 @@ export function createStudents(
         ? activity === 'reading'
           ? 'reading on grass'
           : 'grass'
-        : seat
-          ? activity === 'reading' ||
-            activity === 'studying' ||
-            activity === 'in class' ||
-            ((activity === 'waiting' || activity === 'leaving class') && course)
-            ? 'desk'
-            : 'seat'
-          : 'standing'
+        : seat?.room === '0130' && seat.row
+          ? 'lecture'
+          : seat
+            ? activity === 'reading' ||
+              activity === 'studying' ||
+              activity === 'in class' ||
+              ((activity === 'waiting' || activity === 'leaving class') && course)
+              ? 'desk'
+              : 'seat'
+            : 'standing'
       const previous = rigs.get(person.id + '/' + pose)
       const retained = previous && active.has(previous)
       const detailed = inside ? (retained ? 6.25 : 5) : retained ? 18 : 15
@@ -1038,24 +1174,49 @@ export function createStudents(
         actor(person, pose, parent).update(p, t, d, view, inside, surface, quality, greeting)
       }
     }
-    if (previewRoom && !room && lobbyCrowd) {
+    if (previewRoom && lobbyCrowd) {
       const portal = previewRoom
       const b = portal.building
-      const door = thresholds.find((d) => d.code === b.code && d.floor === portal.floor) ?? b
-      const c = Math.cos(door.yaw),
-        s = Math.sin(door.yaw),
-        x = camera.position.x - door.x,
-        z = camera.position.z - door.z
-      exteriorCamera.position.set(x * c - z * s, 0, (portal.bridge ?? 0) + z * c + x * s)
-      lobby.visible = true
-      const peopleInside = positionAt(people, now, portal, exteriorCamera, null, clock)
-      for (const p of peopleInside) {
-        if (p.inStairs) continue
-        if (Math.abs(p.x) < 1.5 && Math.abs(p.z - (portal.bridge ?? 0)) < 2.3)
-          passing.add(b.code + '/' + portal.floor)
-        const d = Math.hypot(p.x - exteriorCamera.position.x, p.z - exteriorCamera.position.z)
-        show(p, d, exteriorCamera, portal, lobby, lobbyCrowd)
+      const { x, y, z } = camera.position
+      if (!room) {
+        const door =
+          campusPortal ?? thresholds.find((d) => d.code === b.code && d.floor === portal.floor) ?? b
+        const c = Math.cos(door.yaw),
+          s = Math.sin(door.yaw)
+        throughCamera.position.set(
+          (x - door.x) * c - (z - door.z) * s,
+          y,
+          (portal.bridge ?? 0) + (z - door.z) * c + (x - door.x) * s,
+        )
+      } else if (room.building.code === b.code) {
+        // Align the adjacent landing with the open well, as in portals.draw.
+        throughCamera.position.set(
+          x + (room.aisle ?? 0) - (portal.aisle ?? 0),
+          y,
+          z + (portal.zCore ?? 0) - (room.zCore ?? 0),
+        )
+      } else {
+        // Connected Key / Taliaferro back walls face in opposite directions.
+        throughCamera.position.set(-x, y, -z - ((portal.depth ?? 0) + (room.depth ?? 0)) / 2)
       }
+      lobby.visible = true
+      const peopleInside = positionAt(people, now, portal, throughCamera, null, clock)
+      const here = room ? new Set(poses.map((p) => p.person.index)) : undefined
+      previewKit?.start()
+      for (const p of peopleInside) {
+        // The open stairwell and occupied elevator each own a single rig.
+        if (p.inStairs || here?.has(p.person.index)) continue
+        if (!room && Math.abs(p.x) < 1.5 && Math.abs(p.z - (portal.bridge ?? 0)) < 2.3)
+          passing.add(b.code + '/' + portal.floor)
+        if (p.seat) {
+          p.seat.occupied = true
+          occupied.push(p.seat)
+          if (p.seat.room === '0130') (previewKit ??= studyKit(lobby)).add(p)
+        }
+        const d = Math.hypot(p.x - throughCamera.position.x, p.z - throughCamera.position.z)
+        show(p, d, throughCamera, portal, lobby, lobbyCrowd)
+      }
+      previewKit?.finish()
     }
     if (room && outsideCrowd) {
       street.visible = true
@@ -1074,6 +1235,7 @@ export function createStudents(
       const { person, x, z, seat, activity, destination, course } = p
       const d = Math.hypot(camera.position.x - x, camera.position.z - z)
       if (seat) {
+        kit.add(p)
         seat.occupied = true
         occupied.push(seat)
       }
@@ -1098,6 +1260,7 @@ export function createStudents(
       show(p, d, camera, room, parent, crowd, riding)
     }
     crowd?.finish()
+    kit.finish()
     outsideCrowd?.finish()
     lobbyCrowd?.finish()
     for (const rig of active)

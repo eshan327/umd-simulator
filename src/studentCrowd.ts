@@ -2,7 +2,8 @@ import * as T from 'three'
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js'
 import { studentCount } from './studentLife'
 import type { Motion } from './studentMotion'
-import { headShape } from './studentAccessories'
+import { headShape, styles } from './studentAccessories'
+import { personalMaterial } from './studentMaterials'
 import {
   bodyTime,
   cycle,
@@ -26,6 +27,7 @@ type Look = {
   build: number
   style: number
   visibleColor: number
+  hairColor: number
 }
 type Actor = {
   root: T.Group
@@ -40,7 +42,7 @@ const color = new T.Color()
 // Store the pose of each joint, not a copy of each vertex. Both GLBs use the
 // same skin transforms as the near rig. Baking once keeps work independent
 // of the number of people sitting in a lecture or crossing the entrance.
-export async function bakeCrowd(actor: Actor, sit: () => Sample) {
+export async function bakeCrowd(actor: Actor, sit: () => Sample, idle: (phase: number) => void) {
   let body!: T.SkinnedMesh
   actor.root.traverse((o) => {
     if (o instanceof T.SkinnedMesh) body = o
@@ -68,13 +70,15 @@ export async function bakeCrowd(actor: Actor, sit: () => Sample) {
     actor.mixer.stopAllAction()
     const duration = actor.play(clip).getClip().duration
     for (let i = 0; i <= count; i++) {
-      actor.mixer.setTime(((i % count) * duration) / count)
+      const phase = (i % count) / count
+      actor.mixer.setTime(phase * duration)
+      if (clip === 'look_around') idle(phase)
       record()
     }
     return duration
   }
   const stepTime = cycle('walk', steps)
-  const idleTime = cycle('idle', idles)
+  const idleTime = cycle('look_around', idles)
   actor.mixer.stopAllAction()
   const seated = sit()
   for (let i = 0; i < lowering; i++) {
@@ -99,6 +103,7 @@ export async function bakeCrowd(actor: Actor, sit: () => Sample) {
   const material = (body.material as T.MeshStandardMaterial).clone()
   material.vertexColors = false
   material.side = T.FrontSide
+  const jacket = body.name.includes('hiker')
   material.onBeforeCompile = (shader) => {
     shader.uniforms.poseAtlas = { value: poses }
     shader.vertexShader = shader.vertexShader
@@ -108,10 +113,7 @@ export async function bakeCrowd(actor: Actor, sit: () => Sample) {
         #include <common>
         attribute vec4 skinIndex;
         attribute vec4 skinWeight;
-        attribute vec4 clothing;
-        attribute vec3 complexion;
         uniform highp sampler2D poseAtlas;
-        varying vec3 clothColor;
         mat4 jointFor(float bone) {
           vec2 texel=1./vec2(textureSize(poseAtlas,0));
           vec2 p=vec2(bone*4.+.5,clothing.w+.5);
@@ -130,16 +132,11 @@ export async function bakeCrowd(actor: Actor, sit: () => Sample) {
         if (skinWeight.z > 0.) pose += skinWeight.z * jointFor(skinIndex.z);
         if (skinWeight.w > 0.) pose += skinWeight.w * jointFor(skinIndex.w);
         objectNormal=mat3(pose)*objectNormal;
-        float skin=max(smoothstep(.693,.734,position.y),smoothstep(.629,.674,abs(position.x)));
-        clothColor = mix(mix(vec3(1.),clothing.rgb,smoothstep(-.093,-.012,position.y)),complexion,skin);
       `,
       )
-      .replace('#include <begin_vertex>', 'vec3 transformed=(pose*vec4(position,1.)).xyz;')
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 clothColor;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= clothColor;')
+    personalMaterial(shader, jacket)
   }
-  material.customProgramCacheKey = () => 'campus-crowd'
+  material.customProgramCacheKey = () => (jacket ? 'campus-jacket-crowd' : 'campus-hoodie-crowd')
   const g = body.geometry
   let indices = g.index!
   if (MeshoptSimplifier.supported) {
@@ -151,18 +148,34 @@ export async function bakeCrowd(actor: Actor, sit: () => Sample) {
       positions[3 * i + 1] = vertex.getY(i)
       positions[3 * i + 2] = vertex.getZ(i)
     }
-    const [compact] = MeshoptSimplifier.simplify(
-      Uint32Array.from(indices.array),
-      positions,
-      3,
-      7602,
-      0.013,
-    )
+    const [compact] = MeshoptSimplifier.simplify(Uint32Array.from(indices.array), positions, 3, 6600, 0.018)
     indices = new T.BufferAttribute(Uint16Array.from(compact), 1)
   }
   return { g, indices, material, stepTime, idleTime, bags, heads }
 }
 type CrowdAsset = Awaited<ReturnType<typeof bakeCrowd>>
+
+// Use the same locks, bun and brim in a crowd. A small position tolerance
+// removes hidden and nearly coplanar triangles. The three scene layers
+// share the reduced indices and the near mesh's vertex attributes.
+const hats = new WeakMap<T.BufferGeometry, T.BufferGeometry>()
+function crowdHair(source: T.BufferGeometry) {
+  if (!MeshoptSimplifier.supported || !source.index) return source
+  const prior = hats.get(source)
+  if (prior) return prior
+  const [index] = MeshoptSimplifier.simplify(
+    Uint32Array.from(source.index.array),
+    source.attributes.position.array as Float32Array,
+    3,
+    1368,
+    0.009,
+  )
+  const g = new T.BufferGeometry()
+  for (const [name, a] of Object.entries(source.attributes)) g.setAttribute(name, a)
+  g.setIndex(new T.BufferAttribute(Uint16Array.from(index), 1))
+  hats.set(source, g)
+  return g
+}
 
 function instances(geometry: T.BufferGeometry, material: T.Material | T.Material[]) {
   const mesh = new T.InstancedMesh(geometry, material, studentCount)
@@ -174,16 +187,15 @@ function instances(geometry: T.BufferGeometry, material: T.Material | T.Material
 }
 export function crowdLayer(parent: T.Group, assets: CrowdAsset[], pack: T.Mesh, shadow: T.Mesh) {
   const packs = instances(pack.geometry, pack.material)
-  const headwear = [1, 2, 3, 4, 5].map((n) => {
+  const headwear = styles.map((n) => {
     const source = headShape(n)
-    return instances(source.geometry, source.material)
+    return instances(crowdHair(source.geometry), source.material)
   })
   const matrix = new T.Matrix4()
   const shade = instances(shadow.geometry, shadow.material)
   const groups = assets.map((asset) => {
     const g = new T.BufferGeometry()
-    for (const [name, a] of Object.entries(asset.g.attributes))
-      if (name !== 'color') g.setAttribute(name, a)
+    for (const [name, a] of Object.entries(asset.g.attributes)) if (name !== 'color') g.setAttribute(name, a)
     g.setIndex(asset.indices)
     const clothing = new T.InstancedBufferAttribute(new Float32Array(studentCount * 4), 4).setUsage(
       T.DynamicDrawUsage,
@@ -193,8 +205,12 @@ export function crowdLayer(parent: T.Group, assets: CrowdAsset[], pack: T.Mesh, 
     )
     g.setAttribute('clothing', clothing)
     g.setAttribute('complexion', skin)
+    const fibers = new T.InstancedBufferAttribute(new Float32Array(studentCount * 4), 4).setUsage(
+      T.DynamicDrawUsage,
+    )
+    g.setAttribute('fibers', fibers)
     const mesh = instances(g, asset.material)
-    return { ...asset, mesh, clothing, skin }
+    return { ...asset, mesh, clothing, skin, fibers }
   })
   const meshes = [...groups.map((g) => g.mesh), packs, shade, ...headwear]
   parent.add(...meshes)
@@ -229,6 +245,8 @@ export function crowdLayer(parent: T.Group, assets: CrowdAsset[], pack: T.Mesh, 
       a.clothing.setXYZW(i, color.r, color.g, color.b, pose)
       color.setHex(look.tone)
       a.skin.setXYZ(i, color.r, color.g, color.b)
+      color.setHex(look.hairColor)
+      a.fibers.setXYZW(i, color.r, color.g, color.b, p.person.index + 1)
       const s = look.scale
       template.makeRotationY(p.yaw)
       template.elements[0] *= s * look.build
@@ -247,13 +265,13 @@ export function crowdLayer(parent: T.Group, assets: CrowdAsset[], pack: T.Mesh, 
         packs.setColorAt(packs.count, color.setHex(look.pack))
         packs.setMatrixAt(packs.count++, attached(a.bags, pose))
       }
-      if (!p.seat && close)
-        shade.setMatrixAt(shade.count++, template.makeTranslation(p.x, y + 0.035, p.z))
+      if (!p.seat && close) shade.setMatrixAt(shade.count++, template.makeTranslation(p.x, y + 0.035, p.z))
     },
     finish() {
       for (const group of groups)
         if (group.mesh.count) {
           group.skin.needsUpdate = true
+          group.fibers.needsUpdate = true
           group.clothing.needsUpdate = true
         }
       for (const mesh of meshes) {

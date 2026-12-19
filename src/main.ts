@@ -68,7 +68,7 @@ function start() {
   const updateEnvironment = environment(scene, sun, hemi, renderer, lamps)
   const pool = createFountain(scene, ground)
   const reserved = pool.seats.find((s) => s.z < -5 && Math.abs(s.x - 52.48) < 0.5)
-  const seats = [...pool.seats.filter((s) => s !== reserved), ...details.seats]
+  const seats = [...pool.seats.filter((s) => s !== reserved), ...details.seats, ...arch.chairs]
   const students = createStudents(scene, ground, reserved, renderer)
   students.setDoors(arch.doors)
   let figuresReady = false
@@ -76,10 +76,7 @@ function start() {
   const sounds = new Soundscape(pool.falls, land.paved)
   const player = new Walker(
     (x, z, r) =>
-      pool.inside(x, z, r) ||
-      details.blocked(x, z, r) ||
-      arch.blocked(x, z, r) ||
-      trees.blocked(x, z, r),
+      pool.inside(x, z, r) || details.blocked(x, z, r) || arch.blocked(x, z, r) || trees.blocked(x, z, r),
     seats,
   )
   students.setNavigation(player.blocked, land.paved)
@@ -125,8 +122,7 @@ function start() {
       if (!walking) clear()
       students.setInterior(room)
       chat.end()
-      if (walking && Boolean(room) !== document.body.classList.contains('inside'))
-        sounds.door(!!room)
+      if (walking && Boolean(room) !== document.body.classList.contains('inside')) sounds.door(!!room)
       views.cancel()
       snap = dirtyShadows = true
       prevHUD = 0
@@ -157,7 +153,7 @@ function start() {
       h = suite ? 900 : innerHeight
     canvas.style.objectFit = suite ? 'contain' : 'fill'
     const maxPixels = auto.auto
-      ? [1.65e6, 2.65e6, 3.36e6][auto.level]
+      ? [1.65e6, 2.65e6, auto.retina ? 4.16e6 : 3.36e6][auto.level]
       : [1e6, 1.5e6, 2.1e6, Infinity][pixels]
     const scale = Math.min(suite ? 2 : devicePixelRatio, Math.sqrt(maxPixels / (w * h)))
     const W = Math.max(1, Math.floor(w * scale)),
@@ -256,7 +252,7 @@ function start() {
     el('reveal').hidden = !test.hidden
     el('stats').hidden = test.hidden || !input('meter').checked
     notify('')
-    const r = success ? test.finish() : null
+    const r = success ? { ...test.finish(), endHour: climate.hour } : null
     const summary = el('summary')
     if (suite) {
       if (r) suite.reports.push(r)
@@ -284,27 +280,16 @@ function start() {
       const rows = table.createTBody()
       reports.forEach((v, i) => {
         const row = rows.insertRow()
-        for (const n of [
-          runs[i],
-          v.fps,
-          v.p95Ms,
-          v.p99Ms,
-          v.worstMs,
-          v.worstAtMs / 1000,
-          v.over50,
-        ]) {
+        for (const n of [runs[i], v.fps, v.p95Ms, v.p99Ms, v.worstMs, v.worstAtMs / 1000, v.over50]) {
           row.insertCell().textContent = typeof n === 'number' ? String(+n.toFixed(2)) : n
         }
       })
       summary.replaceChildren(table)
       const changes = reports[3].phases.map(
-        (p) => ['Low', 'Balanced', 'High'][p.level] + ' ' + Math.floor(p.time) + 's',
+        (p) => ['Low', 'Balanced', 'High', 'High + Retina'][p.level] + ' ' + Math.floor(p.time) + 's',
       )
       el('results').querySelector('p')!.textContent =
-        'Frame times in ms · 1833 × 1145 · Loaded in ' +
-        readyMs +
-        ' ms · Auto ' +
-        changes.join(' → ')
+        'Frame times in ms · 1440 × 900 viewport · Loaded in ' + readyMs + ' ms · Auto ' + changes.join(' → ')
     } else {
       if (!r) {
         notify('Test canceled')
@@ -330,11 +315,7 @@ function start() {
     if (!lastReport) return
     const a = document.createElement('a')
     a.download =
-      'mckeldin-' +
-      (Array.isArray(lastReport) ? 'comparison' : lastReport.mode) +
-      '-' +
-      Date.now() +
-      '.json'
+      'mckeldin-' + (Array.isArray(lastReport) ? 'comparison' : lastReport.mode) + '-' + Date.now() + '.json'
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(lastReport, null, 2)], {
         type: 'application/json',
@@ -417,11 +398,7 @@ function start() {
     }
     const seat = reachableSeat()
     if (!player.seat && !seat) return
-    if (
-      !player.seat &&
-      seat &&
-      students.nearby().some((p) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.5)
-    ) {
+    if (!player.seat && seat && students.nearby().some((p) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.5)) {
       notify('Someone is sitting here.')
       return
     }
@@ -582,12 +559,13 @@ function start() {
     if (bench) {
       const t = bench.time(now)
       Object.assign(player, testPose(bench.mode, t, testSeat))
+      campus.updateDoors(dt, students.atDoor)
       if (bench.mode === 'walk' && (stepDistance += 1.45 * dt) > 0.74) {
         stepDistance = 0
         sounds.step(land.paved(player.x, player.z), false)
       }
-      if (auto.auto && bench.phases.at(-1)?.level !== auto.level)
-        bench.phases.push({ time: t, level: auto.level })
+      const rung = auto.retina ? 3 : auto.level
+      if (auto.auto && bench.phases.at(-1)?.level !== rung) bench.phases.push({ time: t, level: rung })
       const text =
         (suite ? suite.reports.length + 1 + ' / 6 · ' : '') +
         (bench.mode === 'walk' ? 'Walking' : 'Seated') +
@@ -597,7 +575,7 @@ function start() {
       if (el('notice').textContent !== text) notify(text, 0)
     } else if (views.photo && !menu.open) {
       views.move(dt)
-      campus.observe()
+      campus.updateDoors(dt, students.atDoor)
     } else if (!menu.open) {
       accum += dt
       const forward = getKey('KeyW', 'ArrowUp') - getKey('KeyS', 'ArrowDown')
@@ -624,11 +602,7 @@ function start() {
       clear()
     }
     const { x, z, yaw, pitch, seat } = player
-    const goal = views.photo
-      ? surface(x, z) + value('altitude')
-      : seat
-        ? seat.y + 0.78
-        : surface(x, z) + 1.65
+    const goal = views.photo ? surface(x, z) + value('altitude') : seat ? seat.y + 0.78 : surface(x, z) + 1.65
     eye =
       snap || (input('reduced').checked && campus.core !== 'stairs')
         ? goal
@@ -652,33 +626,24 @@ function start() {
     }
     if (room && campus.portal) toCampus(worldCamera, camera, room, campus.portal)
     const outdoor = room ? worldCamera : camera
-    updateEnvironment(
-      elapsed,
-      seconds,
-      outdoor,
-      readyMs > 0 && !bench && !menu.open && !views.preview,
-    )
+    // The performance route moves the camera while its menu is open. Walkers
+    // sample distance from campus time, so pausing it locks them mid-stride.
+    updateEnvironment(elapsed, seconds, outdoor, readyMs > 0 && (!!bench || !menu.open) && !views.preview)
     students.setPlayerSeat(seat)
     students.ride(campus.ride)
-    students.portals(campus.preview, campus.shaft?.shell)
+    students.portals(
+      campus.preview,
+      campus.shaft?.shell,
+      campus.portal,
+      campus.core ? campus.landing : campus.linked,
+    )
     students.update(seconds, camera, auto.auto ? auto.level : 2)
     sounds.elevator(campus.ride?.phase)
-    sounds.update(
-      x,
-      eye,
-      z,
-      yaw,
-      clock,
-      students.nearby(),
-      room,
-      entryDistance,
-      room ? campus.portal : null,
-    )
+    sounds.update(x, eye, z, yaw, clock, students.nearby(), room, entryDistance, room ? campus.portal : null)
     if (room) {
       room.update(seconds, camera)
       const closed = !isOpen(room.building, climate.date, climate.hour)
-      if (closed && !closedNotice)
-        notify(room.building.name + ' has closed. Please use the main exit.')
+      if (closed && !closedNotice) notify(room.building.name + ' has closed. Please use the main exit.')
       closedNotice = closed
     }
     land.update(seconds, outdoor, auto.auto ? auto.level : 2)
@@ -745,11 +710,12 @@ function start() {
           ? 'Sit down'
           : bronze
             ? 'Touch the bronze for luck'
-            : near && details.seats.includes(near)
-              ? 'Sit on the bench'
-              : 'Sit on the edge'
-    if (!el('stats').hidden)
-      el('stats').textContent = rate + ' FPS · ' + canvas.width + ' × ' + canvas.height
+            : near && arch.chairs.includes(near)
+              ? 'Sit in the chair'
+              : near && details.seats.includes(near)
+                ? 'Sit on the bench'
+                : 'Sit on the edge'
+    if (!el('stats').hidden) el('stats').textContent = rate + ' FPS · ' + canvas.width + ' × ' + canvas.height
   }
   function frame(now: number) {
     if (ready && (views.preview || ui.paused() || (menu.open && !bench && !dirtyShadows))) {

@@ -93,10 +93,7 @@ export function explore(
   const format = (hour: number) => {
     const t = Math.floor(hour * 60 + 1e-6) % 1440
     return (
-      (Math.floor(t / 60) % 12 || 12) +
-      ':' +
-      String(t % 60).padStart(2, '0') +
-      (t >= 720 ? ' PM' : ' AM')
+      (Math.floor(t / 60) % 12 || 12) + ':' + String(t % 60).padStart(2, '0') + (t >= 720 ? ' PM' : ' AM')
     )
   }
   const showValue = (id: string, str: string) =>
@@ -113,11 +110,8 @@ export function explore(
     input('season').value = climate.season
     showValue('hour', format(climate.hour))
     el('day').textContent = dayFormat.format(new Date(climate.date + 'T12:00Z'))
-    const rewind =
-      climate.date < live.date || (climate.date === live.date && climate.hour < live.hour)
-    el('timeHint').textContent = rewind
-      ? 'Rewinding resets events.'
-      : 'Paused at ' + format(live.hour)
+    const rewind = climate.date < live.date || (climate.date === live.date && climate.hour < live.hour)
+    el('timeHint').textContent = rewind ? 'Rewinding resets events.' : 'Paused at ' + format(live.hour)
     const room = campus.room
     const end =
       room &&
@@ -131,10 +125,7 @@ export function explore(
     el('nextClass').textContent = end ? 'Class ends ' + format(end.end / 60) : 'Next class change'
 
     times.forEach((b) =>
-      b.setAttribute(
-        'aria-pressed',
-        String(Math.abs(Number(b.dataset.hour) - climate.hour) < 0.02),
-      ),
+      b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.hour) - climate.hour) < 0.02)),
     )
     skies.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sky === climate.sky)))
     showValue('altitude', +value('altitude').toFixed(2) + ' m')
@@ -212,13 +203,7 @@ export function explore(
       date > '2099-12-31'
     )
       return
-    if (
-      climate === live ||
-      addDay(date, 0) !== date ||
-      !Number.isFinite(hour) ||
-      hour < 0 ||
-      hour >= 24
-    )
+    if (climate === live || addDay(date, 0) !== date || !Number.isFinite(hour) || hour < 0 || hour >= 24)
       return
     climate.date = date
     climate.hour = hour
@@ -411,12 +396,7 @@ export function explore(
     if (!legacy) values.shift()
     // The original back-row camera was framed in the wider Tydings shell.
     // Anchor that saved view at the equivalent cross-aisle in the refitted hall.
-    if (
-      legacy &&
-      values[11] === 'TYD' &&
-      values[12] === 'G' &&
-      Math.abs(Number(values[0]) + 21.25) < 0.06
-    ) {
+    if (legacy && values[11] === 'TYD' && values[12] === 'G' && Math.abs(Number(values[0]) + 21.25) < 0.06) {
       values[0] = '-17.976'
       values[1] = '4.08'
     }
@@ -456,7 +436,10 @@ export function explore(
     }
     students.timeJump('share')
     open(true)
-    if (campus.room && !player.clear(x, z)) {
+    // A link can start on the far side of the elevator or stairwell.
+    // The movement guard assumes a step from the current landing and can
+    // reject an otherwise clear room across the building at the same Z.
+    if (campus.room && campus.room.blocked(x, z, 0.26)) {
       notify('Showing the nearest landing.')
       return
     }

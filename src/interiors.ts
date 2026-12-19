@@ -1,10 +1,14 @@
 import { theatre } from './interiorTheatre'
+import { teachingFit, meetingFit } from './teachingFit'
+import { classroom, sideClassroom } from './teachingRows'
+import { huddle } from './huddle'
 import * as T from 'three'
 import { Masonry } from './archMesh'
 import type { CampusBuilding } from './campus'
 import { weather } from './conditions'
 import type { Seat } from './world'
 import { hallDetails } from './interiorFeatures'
+import { entryInteriors } from './entryInteriors'
 import { furnishings } from './interiorFurniture'
 import { interiorMaterials } from './interiorMaterials'
 import { program, roomSpan } from './interiorProgram'
@@ -32,6 +36,26 @@ type Rect = { x: number; z: number; w: number; d: number }
 type Point = { x: number; z: number }
 const ink = 0x253039,
   ivory = 0xf3ecdd
+// Visible blinds in the room photographs. The proportions are estimates of
+// the typical deployment, not live readings. All leave a view through the sash.
+const shades: Record<string, number> = {
+  'JMZ 0103': 0.31,
+  'JMZ 0118': 0.27,
+  'JMZ 1104': 0.32,
+  'JMZ 1120': 0.37,
+  'JMZ 2122': 0.38,
+  'JMZ 2123': 0.44,
+  'JMZ 2206': 0.35,
+  'JMZ 3120': 0.35,
+  'KEY 0117': 0.38,
+  'ESJ 1215': 0.36,
+  'SKN 1112': 0.43,
+  'SKN 1115': 0.32,
+  'SYM 0209': 0.41,
+  'TYD 0111': 0.38,
+  'TYD 2102': 0.31,
+  'WDS 1127': 0.32,
+}
 const inside = (q: Rect, x: number, z: number, r = 0) =>
   Math.abs(q.x - x) < q.w * 0.5 + r && Math.abs(q.z - z) < q.d * 0.5 + r
 // These original local-coordinate rooms represent public destinations. Keep their geometry,
@@ -51,17 +75,18 @@ export function createInterior(building: CampusBuilding, floor: string) {
   const { modern, wood: timber } = theme
   const polished = building.code === 'ADM' || building.code === 'KEY'
   const commons = building.code === 'ESJ'
-  const walls = polished ? 0xe9dfd1 : commons ? 0xf7f5ee : library ? 0xece9db : 0xe8e6de
+  const miller = building.code === 'ADM'
+  const walls = polished ? 0xe9dfd1 : commons ? 0xf7f5ee : library ? 0xece9db : modern ? 0xe2e4e1 : 0xe3ddcd
   const casing = polished ? 0x6d4936 : commons ? 0x444a4c : library ? 0x6d716a : modern ? 0x586065 : 0x978e7f
   // Representative finishes by wing. These values are deliberately independent
   // of the room names and the floor's furniture random seed.
   const finishes: Record<string, [number, number, number]> = {
     // hallway tile, joint spacing in metres, fixture temperature tint
     MCK: [0xcac6ba, 0.61, 0xfff4e1],
-    ADM: [0xc6b9a3, 0.91, 0xffeedb],
+    ADM: [0xe1dec7, 0.64, 0xffeedb],
     JMZ: [0xbeb3a5, 0.305, 0xfff5e4],
-    HJP: [0xb4b6b3, 0.76, 0xeff6ff],
-    ESJ: [0xb4b4b0, 1.22, 0xf2faff],
+    HJP: [0x74797a, 0.76, 0xeff6ff],
+    ESJ: [0xd4ccc2, 1.22, 0xf2faff],
     SYM: [0xa8aa99, 0.305, 0xfff4dd],
     CHC: [0xabb1b5, 0.61, 0xf2f8ff],
     KEY: [0xb8aa97, 0.76, 0xfff0dd],
@@ -94,7 +119,7 @@ export function createInterior(building: CampusBuilding, floor: string) {
   const flank = twinWings ? 3.22 : 0
   const openEntry = terrace || entry || loft || (commons && floor === 'G')
   const pier = 1.84
-  const sill = below ? h - 1.345 : index === 0 && !entry ? 1.07 : 0.71
+  const normalSill = below ? h - 1.345 : index === 0 && !entry ? 1.07 : 0.71
   const b = new Masonry()
   const m = interiorMaterials(
     b,
@@ -109,7 +134,8 @@ export function createInterior(building: CampusBuilding, floor: string) {
     bridge,
     openEntry ? 0 : aisle - pier,
     !link && !auditorium && !twinWings,
-    sill,
+    normalSill,
+    building.code,
   )
   const { plain, wood, tile, rug, metal, glass, sign, shadow, lamp } = m
   const obstacles: Rect[] = [],
@@ -118,7 +144,7 @@ export function createInterior(building: CampusBuilding, floor: string) {
   const block = (x: number, z: number, w: number, d: number) => obstacles.push({ x, z, w, d })
   const marker = (x: number, z: number, w: number, d: number, label: string) =>
     markers.push({ x, z, w, d, label })
-  const fit = furnishings(b, m, theme, block, seats, seed + index * 17, h)
+  const fit = furnishings(b, m, theme, block, seats, seed + index * 17, h, floor)
   const point = (x: number, z: number) => ({ x, z })
   const transitions: IndoorTransition[] = []
   const lobby = entry ? building.name : floor === 'Loft' ? name : 'Floor ' + floor
@@ -132,7 +158,7 @@ export function createInterior(building: CampusBuilding, floor: string) {
   // Different floor finishes distinguish each wing from the shared circulation route.
   const slab = (x: number, z: number, w: number, d: number) => {
     b.box(tile, floorTone, x, -0.13, z, w, 0.26, d, joint * 4)
-    b.box(m.ceiling, 0xebe9e4, x, h + 0.09, z, w, 0.18, d, 2.44)
+    b.box((commons || miller) && x === 0 ? plain : m.ceiling, 0xebe9e4, x, h + 0.09, z, w, 0.18, d, 2.44)
   }
   // Tile each wing separately. Sloped rooms provide their own mesh from the
   // entrance threshold down to the stage, with no flat surface through the seating.
@@ -146,9 +172,14 @@ export function createInterior(building: CampusBuilding, floor: string) {
     if (attached && flank) slab(s * (aisle + flank / 2), (cross + D) / 2, flank, depth)
   }
   // Prefabricated window bays allow long views across the tree line from each wing.
-  function windowRun(x: number, z: number, length: number, angle: number) {
+  function windowRun(x: number, z: number, length: number, angle: number, number?: string) {
     const wall = new Masonry(),
       n = m.bays(length, x === 0 || z === 0)
+    const code = building.code
+    const roomId = code + ' ' + number
+    const shade = shades[roomId]
+    const short = floor === 'G' && ['WDS', 'TLF', 'JMZ'].includes(code) && Math.abs(x) > aisle
+    const sill = short ? h - (code === 'TLF' ? 1.35 : 1.641) : normalSill
     const head = h - 0.445,
       winH = head - sill
     for (let i = 0; i < n; i++) {
@@ -172,6 +203,14 @@ export function createInterior(building: CampusBuilding, floor: string) {
         )
         wall.box(metal, trim, center + t * width * 0.5, sill + winH / 2, 0.038, 0.079, winH, 0.153)
       }
+      const roll = 0.106 * Math.sin(center * 2.35 + index)
+      const cloth = below
+        ? 0
+        : shade
+          ? winH * (shade + roll * 0.66)
+          : i % 3 === (index + seed) % 3
+            ? 0.246 + roll
+            : 0
       m.windowPane(
         x + center * Math.cos(angle),
         (sill + head) / 2,
@@ -179,24 +218,49 @@ export function createInterior(building: CampusBuilding, floor: string) {
         width,
         winH,
         angle,
+        cloth,
       )
       // Recessed stop beads and the underside of the lintel show at grazing angles.
       for (const y of [sill, head]) wall.box(metal, trim, center, y, 0.028, width, 0.072, 0.144)
       wall.box(plain, modern ? 0xd0cfc8 : 0xe2dbca, center, sill, 0.061, width + 0.22, 0.074, 0.35)
       wall.box(plain, modern ? 0x817f7b : 0xb7a996, center, sill - 0.059, 0.116, width + 0.129, 0.053, 0.071)
       wall.box(metal, trim, center, sill + winH * 0.5, 0.032, 0.058, winH, 0.113)
-      if (!below) wall.box(metal, trim, center, head - 0.56, 0.02, width, 0.062, 0.106)
-      if (!modern && !below) {
+      if (!below && !short) wall.box(metal, trim, center, head - 0.56, 0.02, width, 0.062, 0.106)
+      if (!modern && !below && !short) {
         const bars = winH < 2.25 ? 1 : 2
         for (let k = 1; k <= bars; k++)
           wall.box(metal, trim, center, sill + ((winH - 0.56) * k) / (bars + 1), 0.016, width, 0.036, 0.067)
         for (const side of [-1, 1])
           wall.box(metal, trim, center + side * width * 0.25, sill + winH * 0.5, 0.01, 0.038, winH, 0.068)
       }
-      if (!below && i % 3 === (index + seed) % 3) {
-        const cloth = 0.14 + 0.106 * (1 + Math.sin(center * 2.35 + index))
-        wall.box(rug, 0xe3dfcf, center, head - cloth / 2, 0.118, width, cloth, 0.033)
-        wall.box(metal, 0x98958b, center, head - cloth, 0.129, width, 0.021, 0.039)
+      if (
+        !modern &&
+        ['SYM', 'SKN'].includes(code) &&
+        Math.abs(x) > aisle &&
+        Math.abs(z) === D &&
+        i % 2 === 0
+      ) {
+        const span = Math.min(1.63, width - 0.074)
+        wall.box(plain, 0xd6d1bf, center, 0.28, 0.172, span, 0.557, 0.139)
+        for (let k = 0; k < 7; k++)
+          wall.box(metal, 0x776e64, center, 0.322 + 0.027 * k, 0.245, span - 0.15, 0.011, 0.009)
+        wall.box(metal, 0xe5decd, center, 0.561, 0.186, span + 0.029, 0.035, 0.173)
+      }
+      if (cloth) {
+        const linen = roomId === 'KEY 0117' ? 0x43474a : 0xe3dfcf
+        wall.box(rug, linen, center, head - cloth / 2, 0.141, width, cloth, 0.018)
+        wall.box(metal, 0x98958b, center, head - cloth, 0.145, width, 0.023, 0.039)
+        if (shade) {
+          wall.box(metal, 0xdad6c6, center, head + 0.021, 0.161, width + 0.122, 0.112, 0.091)
+          const cord = center + width / 2 + 0.035
+          const fall = Math.min(winH - 0.146, 1.47)
+          for (const t of [-1, 1])
+            wall.box(plain, 0xa79e8e, cord + t * 0.01, head - fall / 2, 0.161, 0.005, fall, 0.005)
+          wall.box(plain, 0xc6bfaf, cord, head - fall, 0.16, 0.031, 0.06, 0.018)
+          if (roomId === 'JMZ 0118')
+            for (let y = 0.052; y < cloth; y += 0.045)
+              wall.box(plain, 0xb9b7ae, center, head - y, 0.153, width, 0.008, 0.014)
+        }
       }
       wall.box(plain, ink, center, 0.079, 0.115, gap, 0.16, 0.035)
     }
@@ -217,13 +281,6 @@ export function createInterior(building: CampusBuilding, floor: string) {
       if (elbow && side === 1 && end < 0) continue
       const yaw = end > 0 ? Math.PI : 0
       if (flank) windowRun(side * (aisle + flank / 2), end * D, flank, yaw)
-      // Lecture walls enclose their own wing. Avoid extra window openings
-      // behind a teaching wall or an opaque acoustic panel.
-      if (end > 0 && wing) continue
-      for (let col = 0; col < columns; col++) {
-        const center = side * (aisle + flank + (col + 0.5) * roomWidth)
-        windowRun(center, end * D, roomWidth, yaw)
-      }
     }
   }
   // A window at the landing identifies floors with no exterior doorway.
@@ -250,7 +307,13 @@ export function createInterior(building: CampusBuilding, floor: string) {
     b.box(plain, ivory, 0, 2.684, bridge - 0.152, 0.363, 0.183, 0.078)
     sign('EXIT', 0, 2.684, bridge - 0.196, 0.337, 0.158, Math.PI)
   }
-  transitions.push({ kind: 'exit', x: 0, z: bridge - 0.729, label: exitLabel, yaw: Math.PI })
+  transitions.push({
+    kind: 'exit',
+    x: 0,
+    z: bridge - 0.729,
+    label: exitLabel,
+    yaw: Math.PI,
+  })
   if (openEntry && !terrace) {
     const w = commons ? 3.09 : library ? 2.76 : 2.2 + (seed % 4) * 0.19,
       d = commons ? 1.83 : 0.88 + (seed % 3) * 0.18
@@ -299,7 +362,13 @@ export function createInterior(building: CampusBuilding, floor: string) {
       b.box(metal, ink, edge + a * 0.068, head + 0.025, zCore, 0.167, 0.056, 2.87)
       if (a === 1) {
         block(edge + 0.8, zCore, 1.849, 2.88)
-        transitions.push({ kind: 'lift', label: 'Elevator', x: edge - 0.923, z: zCore, yaw: 0.606 })
+        transitions.push({
+          kind: 'lift',
+          label: 'Elevator',
+          x: edge - 0.923,
+          z: zCore,
+          yaw: 0.606,
+        })
       } else {
         for (const dz of [-1.187, 1.187]) block(stairStart - 0.822, zCore + dz, 2.02, 0.087)
         transitions.push({
@@ -359,11 +428,12 @@ export function createInterior(building: CampusBuilding, floor: string) {
     door: boolean,
     glazed: boolean,
     title: string,
+    freeSide = 0,
   ) {
     const a = new Masonry(),
       opening = door ? (glazed ? 3.45 : 2.79) : 0
     const side = (length - opening) * 0.5
-    const lintel = Math.min(h - 0.22, 2.75)
+    const lintel = Math.min(h - 0.22, commons ? 3.11 : modern ? 2.48 : 2.31)
     function wall(u: number, w: number) {
       if (glazed && w > 1.26) {
         a.box(plain, ivory, u, 0.392, 0, w, 0.784, 0.179)
@@ -378,8 +448,34 @@ export function createInterior(building: CampusBuilding, floor: string) {
       } else {
         a.box(plain, walls, u, lintel / 2, 0, w, lintel, 0.18)
         if (polished) {
-          a.box(wood, 0x6b4836, u, 0.416, 0.097, w, 0.832, 0.029)
-          a.box(wood, 0x80573e, u, 0.879, 0.099, w, 0.051, 0.064)
+          a.box(wood, miller ? 0xf6e5c2 : 0x6b4836, u, 0.416, 0.097, w, 0.832, 0.029)
+          a.box(wood, miller ? 0xf9eccd : 0x80573e, u, 0.879, 0.099, w, 0.051, 0.064)
+          const count = Math.max(1, Math.round(w / 0.907))
+          for (let p = 0; p < count; p++) {
+            const mid = u + ((p + 0.5) / count - 0.5) * w
+            for (const k of [-1, 1]) {
+              a.box(
+                plain,
+                miller ? 0xe2ceab : 0x8c6749,
+                mid + (k * (w / count - 0.18)) / 2,
+                0.461,
+                0.117,
+                0.031,
+                0.524,
+                0.025,
+              )
+              a.box(
+                plain,
+                miller ? 0xe2ceab : 0x8c6749,
+                mid,
+                0.461 + k * 0.254,
+                0.117,
+                w / count - 0.18,
+                0.032,
+                0.025,
+              )
+            }
+          }
         }
         if (w > 2.65 && Math.sin(u + x * 4.15 + z * 1.238) > 0.41) {
           const frame = modern ? ink : timber
@@ -401,12 +497,71 @@ export function createInterior(building: CampusBuilding, floor: string) {
       if (door) a.box(plain, casing, k * opening * 0.5, lintel / 2, 0, 0.177, lintel, 0.33)
     }
     a.box(plain, walls, 0, (h + lintel) / 2, 0, length, h - lintel, 0.2)
-    a.box(plain, casing, 0, lintel - 0.053, 0.032, length, 0.126, 0.26)
+    if (door) {
+      a.box(plain, casing, 0, lintel - 0.053, 0.032, opening + 0.19, 0.126, 0.26)
+      const leaf = glazed ? 0.615 : 0.498
+      for (const s of [-1, 1]) {
+        if (s === freeSide) continue
+        const u = s * (opening - leaf) * 0.5
+        const frame = glazed ? metal : wood,
+          color = glazed ? 0x656a69 : timber
+        const panel = building.code === 'WDS' && ['1127', '1131'].includes(title)
+        const vented = building.code === 'JMZ' && ['1226', '3203'].includes(title)
+        if (panel)
+          for (let j = 0; j < 3; j++) {
+            const y = [0.412, 1.053, 1.792][j],
+              height = [0.402, 0.665, 0.583][j]
+            a.box(wood, color, u, y, 0, leaf - 0.099, height + 0.14, 0.09)
+            for (const k of [-1, 1]) {
+              a.box(wood, 0x94643b, u + k * 0.134, y, 0, 0.032, height, 0.12)
+              a.box(wood, 0x94643b, u, y + k * (height / 2 - 0.012), 0, 0.292, 0.03, 0.12)
+            }
+          }
+        if (vented) {
+          a.box(metal, 0x4b4035, u, 0.513, 0, leaf - 0.16, 0.443, 0.112)
+          for (let k = 0; k < 14; k++) a.box(wood, timber, u, 0.314 + k * 0.031, 0, leaf - 0.18, 0.018, 0.142)
+        }
+        for (const hand of [-1, 1]) {
+          a.box(metal, 0x8a857a, u - s * 0.146, 1.016, hand * 0.065, 0.081, 0.208, 0.041)
+          a.rod(
+            metal,
+            0xb6b3a4,
+            [u - s * 0.143, 1.052, hand * 0.096],
+            [u + s * 0.031, 1.052, hand * 0.096],
+            0.017,
+            7,
+          )
+        }
+        for (const p of [-1, 1])
+          a.box(frame, color, u + (p * (leaf - 0.081)) / 2, lintel / 2, 0, 0.082, lintel, 0.089)
+        a.box(frame, color, u, lintel - 0.17, 0, leaf, 0.18, 0.091)
+        a.box(frame, color, u, glazed ? 0.111 : 0.476, 0, leaf, glazed ? 0.222 : 0.953, 0.092)
+        if (!panel)
+          a.box(
+            glass,
+            0xe6ebf0,
+            u,
+            (lintel + (glazed ? -0.04 : 0.692)) / 2,
+            0,
+            leaf - 0.161,
+            lintel - (glazed ? 0.481 : 1.211),
+            0.019,
+          )
+        a.box(metal, 0x818381, u, 0.153, 0.052, leaf - 0.074, 0.174, 0.017)
+        block(
+          x + Math.cos(angle) * u,
+          z - Math.sin(angle) * u,
+          angle % Math.PI === 0 ? leaf : 0.113,
+          angle % Math.PI === 0 ? 0.113 : leaf,
+        )
+      }
+      a.box(metal, 0x9e9e96, 0, 0.009, 0, opening, 0.011, 0.143)
+    }
     // Restrict identification to numbered rooms. Keep the small latch-side
     // plate and tactile strip below eye level.
-    const number = title.match(/^B?\d{4}\b/)?.[0]
+    const number = title.match(/^B?\d{4}[A-Z]?\b/)?.[0]
     if (door && number) {
-      const u = opening * 0.5 + 0.259
+      const u = (freeSide ? -freeSide : 1) * (opening * 0.5 + 0.259)
       a.box(metal, ink, u, 1.415, 0.133, 0.217, 0.177, 0.073)
       sign(
         number,
@@ -438,10 +593,9 @@ export function createInterior(building: CampusBuilding, floor: string) {
             const remaining = roomWidth * columns - w
             if (remaining > 0.01) {
               const u = k * (W - remaining * 0.5)
-              slab(u, cross + depth * 0.5, remaining, depth)
+              // Keep the outside of a shorter wing open. Capping this strip
+              // on all sides used to put a blind wall behind theatre glazing.
               b.box(plain, ivory, u, h * 0.5, cross, remaining, h, 0.218)
-              b.box(plain, ivory, u, h * 0.5, D, remaining, h, 0.218)
-              b.box(plain, ivory, k * W, h * 0.5, (D + cross) * 0.5, 0.218, h, depth)
               block(u, cross + depth * 0.5, remaining, depth)
             }
             stages.push(theatre(scene, b, m, seats, block, x, cross, w, depth, h, hall, building.code))
@@ -463,13 +617,29 @@ export function createInterior(building: CampusBuilding, floor: string) {
           room = rooms[nr % rooms.length]
         const x = k * (aisle + flank + roomWidth * (j + 0.5)),
           z = s * (cross + depth * 0.5)
-        const glazed = modern || ['lounge', 'portico', 'cafe', 'computer'].includes(room.style)
-        marker(x, z, roomWidth, depth, room.title)
+        // Use the actual destination at this point along the wall. The large
+        // lecture halls above already supply their own exterior openings.
+        windowRun(x, s * D, roomWidth, s > 0 ? Math.PI : 0, room.teaching?.number)
+        const glazed =
+          commons ||
+          (modern && ['lounge', 'studio', 'service'].includes(room.style)) ||
+          ['portico', 'cafe'].includes(room.style)
+        const size = room.teaching
+          ? teachingFit(room.teaching, roomWidth, depth, building.code)
+          : meetingFit(room.title, roomWidth, depth)
+        if (size) {
+          const mid = x + (k * size.returnWidth) / 2
+          marker(mid, s * (cross + size.inset + size.d / 2), size.w, size.d, room.title)
+        } else if (room.title === 'Huddle rooms') {
+          huddle(b, m, seats, block, marker, x, roomWidth, depth, cross, h)
+          marker(x, z, 2.15, depth, room.title)
+        } else marker(x, z, roomWidth, depth, room.title)
         const open =
           openStudy && (s < 0 || room.style === 'stack' || (floor === '4' && room.style === 'reading'))
-        if (!open) partition(x, s * cross, roomWidth, s === 1 ? Math.PI : 0, true, glazed, room.title)
+        if (!open && !size)
+          partition(x, s * cross, roomWidth, s === 1 ? Math.PI : 0, true, glazed, room.title)
         if (j === 0 && !open) {
-          const sideDoor = !(auditorium && s < 0) && room.style !== 'fan' && (s !== 1 || depth >= 11.4)
+          const sideDoor = !(auditorium && s < 0) && !size && (s !== 1 || depth >= 11.4)
           partition(
             k * (aisle + flank),
             z,
@@ -481,6 +651,126 @@ export function createInterior(building: CampusBuilding, floor: string) {
           )
         } else if (j > 0 && !open)
           partition(k * (aisle + flank + roomWidth * j), z, depth, (-k * Math.PI) / 2, false, false, '')
+        if (room.title === 'Huddle rooms') continue
+        if (size) {
+          // Keep the room against the windows. A shorter room leaves a
+          // recessed doorway and study space on the corridor side.
+          const { w, d, inset, returnWidth: extra } = size
+          const rear = cross + inset
+          const mid = x + k * extra * 0.5
+          const insideEdge = x - k * roomWidth * 0.5
+          const edge = insideEdge + k * extra
+          const at = (a: number) => s * (cross + a)
+          // Stop a perpendicular wall before the sash, even on recessed
+          // doorways. The existing steel post carries the glazing edge.
+          const reveal = j === columns - 1 && inset > 0.055 ? 0.179 : 0
+          if (size.across) {
+            // The side entrance opens onto the transverse aisle behind the
+            // last row. The door casing stops before the external sash.
+            const span = 2.957
+            const u = mid + k * (w / 2 - reveal - span / 2)
+            partition(u, s * rear, span, s === 1 ? Math.PI : 0, true, false, room.title, -s * k)
+            const remaining = w - reveal - span
+            if (remaining > 0)
+              partition(
+                edge + (k * remaining) / 2,
+                s * rear,
+                remaining,
+                s === 1 ? Math.PI : 0,
+                false,
+                false,
+                '',
+              )
+          } else
+            partition(
+              mid - (k * reveal) / 2,
+              s * rear,
+              w - reveal,
+              s === 1 ? Math.PI : 0,
+              true,
+              glazed,
+              room.title,
+            )
+          if (reveal) b.box(metal, casing, x + k * (roomWidth / 2 - 0.208), h / 2, s * rear, 0.167, h, 0.189)
+          if (extra > 0.015) {
+            const clear = d - 0.279
+            const u = insideEdge + (k * extra) / 2
+            const t = s * (rear + clear / 2)
+            if (extra < 1.3) {
+              // A narrow end return is solid, rather than a blind passage.
+              b.box(plain, walls, u, h * 0.5, t, extra, h, clear)
+              block(u, t, extra, clear)
+              b.box(wood, timber, u, 1.138, s * (rear - 0.037), extra, 2.276, 0.064)
+            } else {
+              partition(edge, t, clear, (-k * Math.PI) / 2, false, commons, '')
+              const width = Math.min(1.974, extra - 0.69)
+              // Recessed file storage and a counter under the side windows.
+              const a = s * (D - 0.492)
+              b.box(wood, timber, u, 0.425, a, width, 0.85, 0.553)
+              b.box(plain, 0xd8d3bd, u, 0.874, a, width + 0.032, 0.048, 0.609)
+              for (const hand of [-1, 1]) {
+                b.box(
+                  plain,
+                  0x8c8175,
+                  u + hand * width * 0.247,
+                  0.441,
+                  a - s * 0.282,
+                  width * 0.484,
+                  0.746,
+                  0.015,
+                )
+                b.box(metal, ink, u + hand * 0.08, 0.757, a - s * 0.313, 0.067, 0.026, 0.055)
+              }
+              block(u, a, width, 0.61)
+              if (extra > 3.27) {
+                const pad = insideEdge + k * (extra - 0.425)
+                fit.bench(pad, s * (rear + d * 0.44), Math.min(5, Math.floor((d - 2.5) / 0.64)))
+              } else if (extra > 2.07) fit.plant(u, s * (D - 1.375), 0.94)
+            }
+          }
+          if (inset > 2.82) {
+            const side = x + k * (roomWidth / 2 - 0.493)
+            const spot = at(inset * 0.474)
+            const length = Math.min(3.75, inset - 1.51)
+            if (inset > 4.32) {
+              fit.bench(side, spot, Math.min(6, Math.floor(length / 0.633)))
+              if (inset > 5.3) {
+                const u = insideEdge + k * 1.21
+                fit.table(u, at(inset * 0.454), Number(room.title.slice(-1)) % 2 ? 'light' : 'desk', s)
+                if (inset > 7.13) fit.plant(side, at(inset - 0.783), 0.96)
+              }
+            } else {
+              const u = insideEdge + k * 0.368
+              b.box(m.plain, 0xcfc6b0, u, 0.465, spot, 0.468, 0.901, length)
+              b.box(wood, timber, u, 0.935, spot, 0.5, 0.053, length + 0.052)
+              block(u, spot, 0.506, length + 0.052)
+            }
+          }
+          if (!room.teaching) {
+            b.box(rug, 0x777572, mid, 0.002, s * (rear + d / 2), w - 0.2, 0.008, d - 0.242, 1.84)
+            fit.decorate(room, mid, s, w, d, rear)
+          } else if (size.across)
+            sideClassroom(scene, b, m, seats, block, mid, s, rear, h, building.code, room.teaching, size)
+          else
+            classroom(
+              scene,
+              b,
+              m,
+              seats,
+              block,
+              fit.tiers,
+              mid,
+              s,
+              w,
+              d,
+              rear,
+              h,
+              building.code,
+              room.teaching,
+              size,
+            )
+          continue
+        }
         b.box(
           room.style === 'cafe' ? tile : rug,
           room.style === 'cafe' ? 0xb6a994 : modern ? 0x7a7974 : 0x838984,
@@ -588,7 +878,13 @@ export function createInterior(building: CampusBuilding, floor: string) {
   } else if (library && floor === '2') {
     fit.table(-3.697, D - 6.592, 'computer')
   }
-  if (!twinWings && !auditorium) marker(0, -D + 2.26, 2 * aisle, 4.42, 'Lounge')
+  if (commons && floor === '2') {
+    for (const side of [-1, 1]) {
+      fit.table(2.67 * side, -D + 6.252, 'desk')
+      fit.table(2.67 * side, -D + 9.704, 'desk')
+    }
+    marker(0, -D + 6.4, 2 * aisle, 12.7, '2311 · Chemistry study')
+  } else if (!twinWings && !auditorium) marker(0, -D + 2.26, 2 * aisle, 4.42, 'Lounge')
   marker(0, -0.523, 2 * aisle, 3.09, name)
 
   // Edge courses stop at each cross corridor. Their small height offsets
@@ -681,13 +977,15 @@ export function createInterior(building: CampusBuilding, floor: string) {
       } else {
         b.box(plain, walls, x, h * 0.5, z, 0.547, h, 0.547)
         b.box(plain, polished ? 0x675042 : 0x6a6b64, x, 0.071, z, 0.572, 0.142, 0.572)
-        if (polished) b.box(wood, 0x755945, x, 0.444, z, 0.565, 0.637, 0.565)
+        if (polished) b.box(wood, miller ? 0xf1dfc1 : 0x755945, x, 0.444, z, 0.565, 0.637, 0.565)
       }
       block(x, z, 0.578, 0.578)
       shadow(x, z, 0.926, 0.907)
     }
   }
   hallDetails(b, m, fit, building, layout, aisle, cross, D)
+  entryInteriors(b, m, building.code, layout, aisle, cross, bridge, block, seats)
+  m.bakeLight(obstacles)
   b.finish(scene, building.code + ' · ' + floor)
   const ambient = new T.HemisphereLight(0xfff6e8, 0xdad5c8, 1.48)
   const key = new T.DirectionalLight(0xffeed9, 1.36)

@@ -1,6 +1,7 @@
 import { chromium, webkit } from 'playwright'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { slowestSecond } from './frameRate.mjs'
+import assert from 'node:assert/strict'
 const wk = process.argv.includes('--webkit')
 const browser = await (wk ? webkit : chromium).launch(
   wk ? { headless: false } : { channel: 'chrome', headless: false },
@@ -23,9 +24,7 @@ try {
   await page.waitForTimeout(3000)
   await page.keyboard.press('Escape')
   await page.click('#options')
-  for (const [i, config] of (process.env.RUNS || 'walk,walk,walk,auto,seat,sky')
-    .split(',')
-    .entries()) {
+  for (const [i, config] of (process.env.RUNS || 'walk,walk,walk,auto,seat,sky').split(',').entries()) {
     await page.click('[data-tab="video"]')
     const manual = config !== 'auto' && config !== 'autoseat'
     await page.selectOption('#quality', manual ? 'manual' : 'auto')
@@ -53,6 +52,12 @@ try {
       browserVersion: browser.version(),
     }
     writeFileSync(record + '-' + (i + 1) + '-' + config + '.json', JSON.stringify(result))
+    // The clock drives travel and gait. Water can appear animated while
+    // every walker in the scene is frozen if only renderer time advances.
+    if (result.climate.cycle) {
+      const elapsed = ((result.endHour - result.climate.hour + 24) % 24) * 3600
+      assert.ok(Math.abs(elapsed - result.durationMs / 1000) < 1, 'campus time stopped during benchmark')
+    }
     const { intervalsMs, ...stats } = result
     stats.slowestSecond = slowestSecond(intervalsMs)
     console.log(JSON.stringify(stats))

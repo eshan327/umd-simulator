@@ -23,10 +23,7 @@ export function elevation(x: number, z: number) {
   // Lidar catches the raised stone coping along the channel. Fit the two
   // drain aprons to the adjacent paving, then blend back into the survey.
   const east = x > 36
-  const edge = Math.max(
-    Math.abs(x - (east ? 74.11 : -0.53)) - 1.66,
-    Math.abs(z + (east ? 3.68 : 2.6)) - 3.33,
-  )
+  const edge = Math.max(Math.abs(x - (east ? 74.11 : -0.53)) - 1.66, Math.abs(z + (east ? 3.68 : 2.6)) - 3.33)
   if (edge >= 1.4) return sample
   const f = Math.max(0, edge / 1.4)
   const slab = east ? 2.54 : 5.103
@@ -135,7 +132,13 @@ export class Walker {
   }
   toggleSeat() {
     const s = this.seat
-    if (s) return this.place({ x: s.standX, z: s.standZ, yaw: this.yaw, pitch: -0.07 })
+    if (s)
+      return this.place({
+        x: s.standX,
+        z: s.standZ,
+        yaw: this.yaw,
+        pitch: -0.07,
+      })
     const q = this.nearby()
     if (!q) return false
     this.stop()
@@ -176,6 +179,10 @@ export class Walker {
 }
 export class Adaptive {
   level = 2
+  // Spend sustained spare time on Retina resolution only. Do not change
+  // population, shader variants, shadows or scene detail above high.
+  retina = false
+  private hold = 0
   auto = true
   private window = 0
   private frames = 0
@@ -190,18 +197,27 @@ export class Adaptive {
     this.frames++
     if (this.window < 1000) return false
     const mean = this.window / this.frames
+    if (this.hold > 0) this.hold--
     // Leave room for denser views. Two slow seconds degrade detail, or
     // one if we're already below 30. A sustained 50+ FPS can restore it.
     this.slow = mean > 32.9 ? 2 : mean > 27.8 ? this.slow + 1 : 0
-    this.fast = mean < 19.8 ? this.fast + 1 : 0
+    this.fast = mean < (this.level === 2 ? 21.5 : 19.8) ? this.fast + 1 : 0
     this.window = this.frames = 0
     if (this.slow >= 2 && this.level > 0) {
-      this.level--
+      if (this.retina) {
+        this.retina = false
+        this.hold = 45
+      } else this.level--
       this.reset()
       return true
     }
     if (this.fast >= 12 && this.level < 2) {
       this.level++
+      this.reset()
+      return true
+    }
+    if (!this.hold && this.fast >= 9 && this.level === 2 && !this.retina) {
+      this.retina = true
       this.reset()
       return true
     }

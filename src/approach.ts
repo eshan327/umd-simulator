@@ -12,7 +12,7 @@ export function registerSurface(fn: LandSampler | undefined) {
 export function terrainSurface(x: number, z: number) {
   // Treads have their own smooth walking pitch. The underlying land is
   // deliberately set below the steps to keep its triangles out of sight.
-  if (nearStairs(x, z)) return approach(x, z)
+  if (nearStairs(x, z) || onWestFlight(x, z)) return approach(x, z)
   if (nearChannel(x, z)) {
     const y = approach(x, z)
     const weight = smooth((Math.abs(z + 2.606 + 0.01447 * (x + 0.247)) - 4.578) / 0.59)
@@ -96,6 +96,36 @@ function smooth(x: number) {
   const f = Math.min(1, Math.max(0, x))
   return f * f * (3 - 2 * f)
 }
+// The survey changes 5.5 m in about two grid cells at the west side
+// of ESJ. Tie the upper walk to the lower courtyard via two runs along
+// the retaining wall. Each run is 16 treads, with a level landing between.
+export const westFlight = {
+  top: 9.99,
+  bottom: 4.49,
+  start: -12.86,
+  mid: -6.46,
+  restart: -5.06,
+  end: 1.34,
+  z: -121.31,
+  half: 1.636,
+}
+function onWestFlight(x: number, z: number) {
+  const f = westFlight
+  return x > f.start - 0.763 && x < f.end + 0.763 && Math.abs(z - f.z) < f.half + 0.25
+}
+function westGrade(x: number, z: number, raw: number, render: boolean) {
+  const f = westFlight
+  const u = z - f.z
+  const run = Math.min(6.4, Math.max(0, x - f.start)) + Math.min(6.4, Math.max(0, x - f.restart))
+  const distance = Math.max(f.start - x, x - f.end)
+  const inset = render ? 0.18 * (1 - smooth((distance + 0.027) / 0.243)) : 0
+  const surface = f.top + ((f.bottom - f.top) * run) / 12.8 - inset
+  const lip = 1 - smooth((u + f.half + 0.458) / 0.245)
+  const along = 1 - smooth(Math.max(-x - 14.06, x - 3.547) / 3.97)
+  const across = 1 - smooth(Math.max(-u - 4.138, u - f.half - 0.244) / 2.79)
+  const deck = surface + (f.top - surface) * lip
+  return raw + (deck - raw) * along * across
+}
 export function nearStairs(x: number, z: number) {
   return x >= -193 && x <= -173 && Math.abs(z) < 18
 }
@@ -103,6 +133,7 @@ export function nearStairs(x: number, z: number) {
 // crossfall across the two ends of the landing resolves the prior 64 cm lip.
 export function approach(x: number, z: number, render = false) {
   const surveyed = elevation(x, z)
+  if (x > -18.1 && x < 7.55 && z > -128.32 && z < -116.63) return westGrade(x, z, surveyed, render)
   if (nearChannel(x, z)) return channelGrade(x, z, surveyed, render)
   if (!nearStairs(x, z)) return pad(x, z, surveyed)
   const a = flights[0],
@@ -147,6 +178,8 @@ export function refineApproach(pos: number[], original: number[], vertex: (x: nu
     if (cache[i] !== undefined) return cache[i]
     const x = pos[3 * i],
       z = pos[3 * i + 2]
+    if (x > -15.5 && x < 4.9 && z > -125.4 && z < -118.6)
+      return (cache[i] = Math.abs(z + 123.29) < 0.86 ? 3.2 : 1.1)
     if (nearStairs(x, z)) return (cache[i] = 1)
     if (nearChannel(x, z)) {
       const d = Math.abs(z + 2.606 + 0.01447 * (x + 0.247))

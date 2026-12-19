@@ -24,6 +24,9 @@ import {
   tread,
 } from './basinGrade'
 
+// On-axis riser in the last pool, visible in the east-end photographs.
+const riser = 69.37
+
 function randomStream() {
   let seed = 64327
   return () => {
@@ -82,21 +85,35 @@ export function granite() {
   const size = 512,
     data = new Uint8ClampedArray(size * size * 4),
     random = randomStream()
-  // Warm granite with dark mineral grains on three scales.
+  // Granite inclusions cluster in a lighter matrix. Retain a slower
+  // mineral field in the alpha channel for stains and wet reflections.
+  const wash = Float32Array.from({ length: 16 * 16 }, () => random())
+  const smooth = (x: number) => x * x * (3 - 2 * x)
+  const lerp = THREE.MathUtils.lerp
+  const at = (x: number, y: number) => wash[(y % 16) * 16 + (x % 16)]
+  const coarse = (x: number, y: number) => {
+    const i = x >> 5,
+      j = y >> 5,
+      dx = smooth((x & 31) / 32),
+      dy = smooth((y & 31) / 32)
+    return lerp(lerp(at(i, j), at(i + 1, j), dx), lerp(at(i, j + 1), at(i + 1, j + 1), dx), dy)
+  }
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       const p = (y * size + x) * 4
-      const grain = random()
+      const vein = coarse(x, y)
+      const grain = random() + 0.102 * (vein - 0.5)
       const m =
-        x > 0 && random() < 0.35
+        x > 0 && random() < 0.326
           ? data[p - 4]
-          : y > 0 && random() < 0.29
+          : y > 0 && random() < 0.345
             ? data[p - size * 4]
-            : 177 + random() * 60 - (grain < 0.09 ? 120 : grain < 0.32 ? 56 : 0)
+            : 181 + random() * 53 + (vein - 0.5) * 17 - (grain < 0.092 ? 109 : grain < 0.323 ? 47 : 0)
       data[p] = m
-      data[p + 1] = m - 3
-      data[p + 2] = m - 7
-      data[p + 3] = 255
+      const oxide = grain < 0.151 ? 8 : 0
+      data[p + 1] = m - 2 - oxide * 0.47
+      data[p + 2] = m - 6 - oxide
+      data[p + 3] = 17 + vein * 218
     }
   const texture = new THREE.DataTexture(new Uint8Array(data.buffer), size, size)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
@@ -217,6 +234,15 @@ const waterFragment = /* glsl */ `
     vec4 b=texture2D(normalField,p.yx*vec2(.32,.252)+vec2(.017,-.033)*time);
     vec4 fine=texture2D(normalField,p*.94-vec2(.188,.059)*time);
     vec2 slopes=(a.rg+b.gr-1.)*.082+(fine.gr-.5)*(.043*taper+.245*plume);
+    // Wind crosses the broad waves on the long axis of each pool.
+    float breeze=sin(dot(p,vec2(4.1,6.3))-time*1.82+1.37*b.b);
+    slopes+=vec2(.006,.009)*breeze*(.36+a.b);
+    vec2 radial=p-vec2(${riser},0.);
+    float outlet=length(radial);
+    if(outlet<2.4){
+      float wake=sin(outlet*32.-time*9.2+.82*fine.b)*exp(-outlet*1.83);
+      slopes+=.031*wake*radial/(outlet+.01)*taper;
+    }
     // A spreading train of ripples. The ends of the linear source form
     // circular waves radiating around the two sides of the spillway.
     vec2 fromLip=vec2(bounds.x-impact,p.y-clamp(p.y,-throat,throat));
@@ -250,9 +276,9 @@ const waterFragment = /* glsl */ `
     float clarity=1.-smoothstep(.1,.78,max(width.x,width.y));
     float grout=max(seam.x,seam.y);
     float variation=hash(floor(tile));
-    vec3 bed=vec3(.018,.045,.055)*(1.+((variation-.5)*.35-.23*grout)*clarity);
-    float caustics=1.-smoothstep(.005,.095,abs(a.b-b.b-.04));
-    bed+=vec3(.010,.031,.035)*caustics*clarity*sunStrength;
+    vec3 bed=vec3(.017,.053,.045)*(1.+((variation-.5)*.42-.32*grout)*clarity);
+    float caustics=1.-smoothstep(.004,.086,abs(a.b-b.b-.045+.093*(fine.b-.5)));
+    bed+=vec3(.012,.027,.023)*caustics*clarity*sunStrength*(.18+.68*b.b);
     float shadowShift=.52/max(.21,sunDir.y);
     float bankSun=min(halfWidth-abs(p.y+sunDir.z*shadowShift),min(xMin+sunDir.x*shadowShift,bounds.y-sunDir.x*shadowShift));
     bed*=1.-.50*sunStrength*(1.-smoothstep(-.055,.094,bankSun));
@@ -275,7 +301,11 @@ const waterFragment = /* glsl */ `
     float reach=(halfWidth-sign(r.z)*p.y)/max(abs(r.z),.0001);
     float darkEdge=1.-smoothstep(.084,.175,r.y*reach);
     env=mix(env,vec3(.037,.043,.047)*(.1+day),darkEdge*.78);
-    vec3 color=mix(bed,env*.82,fresnel);
+    env=mix(env,vec3(dot(env,vec3(.2126,.7152,.0722))),.116);
+    vec3 color=mix(bed,env*vec3(.799,.825,.747),fresnel);
+    color*=.54+.46*smoothstep(.047,.182,outlet);
+    float meniscus=1.-smoothstep(.002,.011+fwidth(bank),abs(bank-.012));
+    color+=horizon*.123*meniscus*taper;
     float glint=max(0.,dot(r,sunDir));
     color+=vec3(1.,.83,.52)*sunStrength*(pow(glint,155.)*.48+pow(glint,1520.)*7.);
     color*=.48+.52*smoothstep(.0,.18,bank);
@@ -287,7 +317,10 @@ const waterFragment = /* glsl */ `
     float foam=exp(-15.2*wake)*(.10+eddy.b*.91+fine.b*.59+fine.a*.75);
     foam+=plume*max(0.,eddy.b+.43*fine.a-.89);
     foam+=.19*exp(-8.*abs(wake-.1-.04*eddy.b))*channel*smoothstep(.31,.94,fine.b);
-    float whites=channel*smoothstep(.26,.78,foam);
+    // The edges of a sheet entrain air in short, meandering windrows.
+    float streak=exp(-5.3*abs(wake-.154*eddy.b-.071*fine.r));
+    foam+=.26*streak*smoothstep(.28,.84,fine.r+.29*eddy.g);
+    float whites=channel*smoothstep(.245,.81,foam);
     vec3 froth=vec3(.71,.79,.81)*(.47+.54*eddy.b+.53*fine.a)*(.053+.81*day);
     color=mix(color,froth,whites);
     float sparkle=smoothstep(.77,.96,eddy.b+.24*a.b)*pow(fine.a,7.);
@@ -326,6 +359,7 @@ const fallVertex = /* glsl */ `
     flow=uv;
     vec3 pos=position;
     pos.x+=.007*uv.y*(sin(29.*pos.z+time*3.4)+.67*sin(57.*pos.z-4.*time));
+    pos.z+=.008*uv.y*uv.y*sin(31.*pos.z+time*2.4-uv.y*5.1);
     worldPos=(modelMatrix*vec4(pos,1.)).xyz;
     gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
   }
@@ -338,8 +372,9 @@ const fallFragment = /* glsl */ `
     float offset=flow.x+floor(worldPos.x*.1)*.193;
     float t=flow.y;
     vec4 pour=texture2D(normalField,vec2(offset*.24+.005*sin(time*2.6),t*.114-time*.081));
-    vec4 grain=texture2D(normalField,vec2(offset*.84,t*.33-time*.92));
-    vec4 threads=texture2D(normalField,vec2(offset*3.47+grain.r*.046,t*.53-time*1.49));
+    float fold=offset+.011*sin(time*2.19+offset*13.7-2.3*t)+.036*(pour.r-.5)*t;
+    vec4 grain=texture2D(normalField,vec2(fold*.77,t*.29-time*.86));
+    vec4 threads=texture2D(normalField,vec2(fold*2.81+grain.r*.02,t*.39-time*1.14));
     vec4 mist=texture2D(normalField,vec2(offset*2.52,t*1.76-time*2.12));
     float base=smoothstep(.918,1.,t+.056*(mist.b-.5));
     float lip=1.-smoothstep(.0,.175,t);
@@ -350,16 +385,17 @@ const fallFragment = /* glsl */ `
     float facing=abs(dot(normal,view));
     float ribbons=smoothstep(.2,.92,grain.b*.36+pour.b*.55+threads.b*.34);
     vec3 sky=mix(horizon,zenith,smoothstep(.01,.51,r.y));
-    vec3 c=mix(vec3(.009,.017,.027)*(.081+day),sky*.43,
-              (.08+.28*ribbons+.27*pow(1.-facing,2.))*
-              (.175+.825*smoothstep(-.07,.28,r.y)));
+    float ridge=smoothstep(.38,.85,threads.r*.4+grain.b*.6)*smoothstep(.31,.77,pour.b);
+    vec3 c=mix(vec3(.007,.019,.019)*(.081+day),sky*.53,
+              (.044+.23*ribbons+.41*ridge+.27*pow(1.-facing,2.))*
+              (.17+.83*smoothstep(-.07,.28,r.y)));
     float spark=pow(threads.b,6.)*pow(grain.b,2.)+.38*pow(mist.a,7.)*t;
-    c+=vec3(.76,.88,1.)*(.011+.045*ribbons+.47*spark+.27*base*mist.a)*(.07+.93*day);
+    c+=vec3(.91,.976,1.)*(.005+.018*ribbons+.22*ridge+.295*spark+.31*base*mist.a)*(.07+.93*day);
     c+=vec3(1.,.92,.79)*sunStrength*pow(max(0.,dot(r,sunDir)),122.)*3.8;
     float stria=smoothstep(.18,.76,pour.b*.39+threads.r*.32+grain.b*.51);
-    c=mix(c,horizon*.73,lip*(.49+grain.b*.49));
+    c=mix(c,horizon*.83,lip*(.58+grain.b*.38));
     c*=.62+.38*smoothstep(.0,.072,throat-abs(flow.x));
-    float alpha=clamp(.27+.23*stria+.15*ribbons+.31*base+.52*lip+.42*spark,.26,.97);
+    float alpha=clamp(.27+.23*stria+.15*ribbons+.31*base+.52*lip+.34*spark+.27*ridge,.26,.97);
     alpha*=1.-.41*smoothstep(.68,.94,t)*(1.-stria)*(1.-base);
     float fog=length(cameraPosition-worldPos)*haze;
     float wallLight=mod(flow.x+.493,.986)-.493;
@@ -422,7 +458,7 @@ function makeSpray(time: { value: number }, day: { value: number }) {
 function addInscriptions(parent: THREE.Group) {
   const canvas = document.createElement('canvas')
   canvas.width = 1536
-  canvas.height = 640
+  canvas.height = 1024
   const ctx = canvas.getContext('2d')!
   ctx.font = '156px Georgia, serif'
   ctx.textAlign = 'center'
@@ -435,6 +471,29 @@ function addInscriptions(parent: THREE.Group) {
     ctx.fillStyle = 'rgba(40,33,30,.89)'
     ctx.fillText(word, x, y)
   })
+  // A simple Greek monogram in concentric rings, oriented toward
+  // the library from the east. Share the atlas and the material.
+  ctx.save()
+  ctx.translate(768, 834)
+  ctx.lineWidth = 3.5
+  for (const v of [2, 0]) {
+    ctx.strokeStyle = ctx.fillStyle = v ? 'rgba(251,242,225,.88)' : 'rgba(51,46,41,.87)'
+    for (const r of [102, 111, 135, 145]) {
+      ctx.beginPath()
+      ctx.arc(v, v, r, 0, 2 * Math.PI)
+      ctx.stroke()
+    }
+    ctx.font = '78px Georgia, serif'
+    ctx.fillText('ΟΔΚ', v, v + 4)
+    for (const side of [-1, 1]) {
+      ctx.strokeRect(v - 24, v + side * 160 - 11, 48, 22)
+      ctx.beginPath()
+      ctx.moveTo(v - 64, v + side * 43)
+      ctx.lineTo(v + 64, v + side * 43)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = 8
@@ -446,13 +505,61 @@ function addInscriptions(parent: THREE.Group) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   })
-  const text = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.645), ink)
-  text.rotation.order = 'YXZ'
-  text.rotation.x = -Math.PI / 2
-  text.rotation.y = -Math.PI / 2
-  text.position.set(endCap / 2, levels[0] + freeboard + 0.001, 0)
+  const seal = (east: boolean) => {
+    const g = new THREE.PlaneGeometry(1.55, east ? 0.562 : 0.645)
+    const uv = g.attributes.uv
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i)
+      uv.setXY(i, east ? 0.167 + u * 0.666 : u, east ? v * 0.368 : 0.375 + v * 0.625)
+    }
+    g.rotateX(-Math.PI / 2).rotateY(east ? Math.PI / 2 : -Math.PI / 2)
+    return g.translate(east ? edges[5] - endCap / 2 : endCap / 2, levels[east ? 4 : 0] + freeboard + 0.001, 0)
+  }
+  const text = new THREE.Mesh(mergeGeometries([seal(false), seal(true)]), ink)
   text.receiveShadow = true
   parent.add(text)
+  // The two rectangular memorial inserts and the dark riser share
+  // a single bronze batch. Leave the individual names unrepresented.
+  const parts: THREE.BufferGeometry[] = []
+  function metal(g: THREE.BufferGeometry, tint: number, x: number, y: number, z: number) {
+    const mesh = g.index ? g.toNonIndexed() : g
+    const c = new THREE.Color(tint),
+      colors = new Float32Array(mesh.attributes.position.count * 3)
+    for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i)
+    mesh.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    parts.push(mesh.translate(x, y, z))
+  }
+  for (const x of [edges[5] - 1.117, edges[5] - 1.793]) {
+    const z = half - stone / 2,
+      y = levels[4] + freeboard
+    metal(new RoundedBoxGeometry(0.559, 0.012, 0.336, 1, 0.005), 0x745f4d, x, y + 0.005, z)
+    metal(new THREE.BoxGeometry(0.542, 0.004, 0.318), 0x4d463e, x, y + 0.013, z)
+    metal(new THREE.BoxGeometry(0.517, 0.003, 0.295), 0x756250, x, y + 0.016, z)
+    for (const sign of [-1, 1])
+      for (const side of [-1, 1]) {
+        metal(
+          new THREE.CylinderGeometry(0.004, 0.007, 0.004, 6),
+          0xc8b298,
+          x + 0.245 * sign,
+          y + 0.019,
+          z + 0.133 * side,
+        )
+      }
+  }
+  metal(new THREE.CylinderGeometry(0.051, 0.055, 0.214, 20), 0x433d35, riser, levels[4] + 0.017, 0)
+  metal(new THREE.CylinderGeometry(0.057, 0.054, 0.018, 20), 0x796254, riser, levels[4] + 0.128, 0)
+  metal(new THREE.CylinderGeometry(0.044, 0.044, 0.004, 20), 0x161a18, riser, levels[4] + 0.137, 0)
+  const hardware = new THREE.Mesh(
+    mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.479,
+      metalness: 0.388,
+    }),
+  )
+  hardware.castShadow = hardware.receiveShadow = true
+  parent.add(hardware)
 }
 
 function addStone(parent: THREE.Group, snow: { value: number }) {
@@ -469,6 +576,7 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
     shade: number,
     bevel = 0,
     followGrade = false,
+    incline = 0,
   ) => {
     const g = bevel
       ? new RoundedBoxGeometry(w, h, d, 1, bevel)
@@ -485,6 +593,7 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
       const ny = Math.abs(normal.getY(i)),
         nx = Math.abs(normal.getX(i))
       uv.setXY(i, (nx > 0.65 ? pz : px) + t, (ny > 0.65 ? pz : py) + t)
+      if (incline) position.setY(i, py - incline * px)
       const base = tint * (0.54 + 0.46 * (py / h + 0.5))
       nosing.push(followGrade ? w * 0.5 - px + Math.max(-py + h * 0.5, 0) * 12 : 1)
       const wetEdge = 1 - 0.27 * THREE.MathUtils.smoothstep(wet + 0.035 - Math.abs(pz + z), 0, 0.034)
@@ -493,6 +602,7 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
         position.setY(i, py + pavement(x))
       }
     }
+    if (incline) g.computeVertexNormals()
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
     g.setAttribute('nosing', new THREE.Float32BufferAttribute(nosing, 1))
     g.translate(x, top - h / 2, z)
@@ -540,8 +650,17 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
             0.006,
             true,
           )
-        masonry(x, 0.009, side * (half + 1.905), tread, 0.3, 0.158, 0.65, 0.004, true)
       }
+      // In photographs the raised cheek continues down beside the
+      // treads as a single piece of stone with a short square heel.
+      const curb = side * (half + 1.936)
+      const pitch = (levels[i - 1] - levels[i]) / (5 * tread)
+      const centerY = pavement(start)
+      masonry(start, centerY + 0.098, curb, tread * 5 + 0.031, 0.49, 0.204, 0.777, 0.008, false, pitch)
+      masonry(start, centerY + 0.131, curb, tread * 5 + 0.051, 0.046, 0.221, 0.922, 0.007, false, pitch)
+      masonry(start - 0.856, pavement(start - 0.788) + 0.123, curb, 0.173, 0.446, 0.228, 0.75, 0.006)
+      masonry(start - 0.861, pavement(start - 0.788) + 0.145, curb, 0.188, 0.039, 0.239, 0.936, 0.005)
+      masonry(start + 0.841, pavement(start + 0.797) + 0.09, curb, 0.144, 0.321, 0.208, 0.836, 0.008)
     }
     if (i > 0) {
       masonry(start - 0.091, levels[i - 1] - 0.027, 0, 0.182, 1, 2 * throat + 0.105, 0.185)
@@ -581,9 +700,10 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
       )
     shader.fragmentShader =
       'varying vec3 vStone; varying float lipDistance; varying float topFace;uniform float accumulation,saturated;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
           #include <color_fragment>
           float width=max(fwidth(lipDistance),.001);
           float strip=1.-smoothstep(.006-width*.48,.009+width*.48,abs(lipDistance-.031));
@@ -593,7 +713,11 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
           float fleck=texture2D(map,vMapUv*.27+vec2(vStone.x*.078,.16)).r;
           float vein=texture2D(map,vec2(vStone.x*.031+vStone.y*.057,vStone.z*.052)).r;
           float plume=1.-smoothstep(.08,.61,min(min(abs(vStone.x-14.78),abs(vStone.x-29.43)),min(abs(vStone.x-44.15),abs(vStone.x-58.60))));
-          float stain=(.837+.18*fleck+.144*vein)*(1.-.07*plume);
+          float wash=texture2D(map,vec2(vStone.x*.213+vStone.y*.017,vStone.z*.1+vStone.y*.132)).a;
+          float stain=(.81+.155*fleck+.126*vein+.129*wash)*(1.-.055*plume);
+          // Tool grooves under each nosing, softened with aggregate.
+          float heel=1.-smoothstep(.0,.072+width,abs(lipDistance-.31));
+          stain*=1.-.109*heel*topFace;
           float waterline=1.-smoothstep(.0,.091,inward+fleck*.027);
           float splash=max(waterline,saturated);
           diffuseColor.rgb*=stain*(1.-.19*splash);
@@ -606,7 +730,14 @@ function addStone(parent: THREE.Group, snow: { value: number }) {
           vec3 blanket=vec3(.82,.897,1.)*(.67+.46*diffuseColor.r);
           diffuseColor.rgb=mix(diffuseColor.rgb,blanket,topFace*accumulation*.83);
         `,
-      )
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.071*(vein-.4)+.047*wash-.221*splash,.135,.79);
+    `,
+        )
   }
   mat.userData.saturation = wetStone
   // A recessed glazed face is visible behind each transparent sheet.

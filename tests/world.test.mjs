@@ -63,6 +63,26 @@ test('seating resists drift and blocked travel, standing preserves the view head
   assert.equal(w.seat, null)
   assert.equal(w.nearby(), undefined)
 })
+test('retina headroom is earned, yielded before detail, and does not oscillate', () => {
+  const q = new Adaptive()
+  const seconds = (ms, n) => {
+    for (let i = 0; i < Math.ceil(1000 / ms) * n; i++) q.sample(ms)
+  }
+  seconds(20, 8)
+  assert.equal(q.retina, false)
+  seconds(20, 1)
+  assert.equal(q.retina, true)
+  seconds(25, 5)
+  assert.equal(q.retina, true)
+  seconds(35, 1)
+  assert.equal(q.retina, false)
+  assert.equal(q.level, 2)
+  seconds(17, 44)
+  assert.equal(q.retina, false)
+  seconds(17, 1)
+  assert.equal(q.retina, true)
+})
+
 test('quality ignores isolated stalls and recovers more slowly than it degrades', () => {
   const q = new Adaptive()
   const tick = (ms, count) => {

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { buildings, hours } from '../src/campus.ts'
 import { roster, schoolDay } from '../src/studentLife.ts'
 import { positions } from '../src/studentMotion.ts'
@@ -33,6 +35,25 @@ test('fractional walking and seated poses interpolate across loop seams for ever
 
 const free = () => false
 const network = walkNetwork(free, () => true)
+test('student assets are versioned, credited and include the shared garment regions', () => {
+  const dir = new URL('../public/assets/people/', import.meta.url)
+  const credits = readFileSync(new URL('CREDITS.txt', dir), 'utf8')
+  const src = readFileSync(new URL('../src/students.ts', import.meta.url), 'utf8')
+  const files = readdirSync(dir).filter((file) => file.endsWith('.glb'))
+  assert.equal(files.length, 2)
+  for (const name of files) {
+    const buffer = readFileSync(new URL(name, dir))
+    const hash = createHash('sha256').update(buffer).digest('hex')
+    assert.ok(name.endsWith('-' + hash.slice(0, 8) + '.glb'))
+    assert.ok(credits.includes(name) && credits.includes(hash))
+    assert.ok(src.includes(name.slice(0, -4)))
+    const gltf = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)))
+    const m = gltf.meshes[0].primitives[0]
+    assert.ok(gltf.accessors[m.indices].count <= 30000)
+    assert.equal(gltf.accessors[m.attributes._SURFACE].count, gltf.accessors[m.attributes.POSITION].count)
+    assert.ok(gltf.animations.some((a) => a.name === 'walk'))
+  }
+})
 const day = schoolDay(buildings, undefined, network)
 const camera = { position: { x: 500, z: 500 } }
 const tyd = buildings.find((b) => b.code === 'TYD')
@@ -59,14 +80,7 @@ test('fictional identities and friendships persist across dates, with valid sche
   const ids = people.map((p) => [p.id, p.name, p.friend])
   assert.equal(new Set(people.map((p) => p.name)).size, people.length)
   assert.equal(new Set(people.map((p) => p.id)).size, people.length)
-  for (const date of [
-    '2026-10-12',
-    '2026-10-14',
-    '2026-10-15',
-    '2026-10-16',
-    '2026-10-17',
-    '2026-10-18',
-  ]) {
+  for (const date of ['2026-10-12', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18']) {
     day(people, date, true)
     assert.deepEqual(
       people.map((p) => [p.id, p.name, p.friend]),
@@ -76,8 +90,7 @@ test('fictional identities and friendships persist across dates, with valid sche
     for (const person of people) {
       assert.ok(
         people.some(
-          (p) =>
-            p.group === person.group && p.name.startsWith(person.friend + ' ') && person.id !== p.id,
+          (p) => p.group === person.group && p.name.startsWith(person.friend + ' ') && person.id !== p.id,
         ),
       )
       assert.ok(person.stops[0].site.remote)
@@ -95,9 +108,7 @@ test('fictional identities and friendships persist across dates, with valid sche
         const [start, end] = hours(b, date)
         assert.ok(s.from >= start * 3600 && s.to <= end * 3600)
         if (s.action === 'in class') {
-          assert.ok(
-            s.from < s.scheduled + (s.course === 'GVPT170' ? 106 : 0) && s.to >= s.scheduled + 3000,
-          )
+          assert.ok(s.from < s.scheduled + (s.course === 'GVPT170' ? 106 : 0) && s.to >= s.scheduled + 3000)
           assert.notEqual(b.kind, 'admin')
         }
         const key = [b.id, s.floor, s.seatIndex].join('/')
@@ -236,9 +247,7 @@ test('attendance is stable after reordering, includes tardy arrivals and dispers
     day(students, '2026-10-14', true)
     return students
       .flatMap((p) =>
-        p.stops
-          .filter((s) => s.course === 'GVPT170')
-          .map((s) => [p.id, s.meeting.section, s.from, s.to]),
+        p.stops.filter((s) => s.course === 'GVPT170').map((s) => [p.id, s.meeting.section, s.from, s.to]),
       )
       .sort()
   }
@@ -290,7 +299,13 @@ test('a shared car has bounded capacity and preserves IDs, altitude and an overf
     passengers: [],
   }
   const poses = () =>
-    people.map((person, i) => ({ person, x: 0.2 * i, z: -4, transfer: 'lift', floor: 'G' }))
+    people.map((person, i) => ({
+      person,
+      x: 0.2 * i,
+      z: -4,
+      transfer: 'lift',
+      floor: 'G',
+    }))
   clock.advance('2026-10-14', 120)
   riders.ride(car)
   riders.update(poses(), room, 120)
@@ -336,9 +351,85 @@ test('selected courses only run on instructional days in fall 2026', () => {
 test('a 75-minute seminar keeps its group until the public end time', () => {
   const people = roster(),
     at = positions(free)
-  const room = { ...fakeFloor('G'), building: buildings.find((b) => b.code === 'SKN') }
+  const room = {
+    ...fakeFloor('G'),
+    building: buildings.find((b) => b.code === 'SKN'),
+  }
   day(people, '2026-10-14', true)
   const group = (minute) => at(people, minute * 60, room, camera).filter((p) => p.course === 'HIST254')
   assert.equal(group(14 * 60 + 68).filter((p) => p.activity === 'in class').length, 9)
   assert.equal(group(15 * 60 + 22).length, 0)
+})
+
+test('mid-class walks and reading breaks keep the Mall active without new identities or missed classes', (t) => {
+  const blocked = (x, z, r) => x > -0.4 - r && x < 74.3 + r && z > -6 - r && z < -0.85 + r
+  const schedule = schoolDay(
+    buildings,
+    undefined,
+    walkNetwork(blocked, () => true),
+    blocked,
+  )
+  const people = roster(),
+    at = positions(blocked)
+  const near = (p) => p.x > -18 && p.x < 92 && Math.abs(p.z + 3.5) < 22
+  const inBounds = (p) => Math.abs(p.x) < 310 && p.z > -190 && p.z < 170
+  const onMall = (p) => p.x > -205 && p.x < 199 && Math.abs(p.z) < 53
+  const walking = (p) => Number.isFinite(p.gait)
+  const sampleMinutes = [620, 680, 740, 801, 860, 915]
+  assert.equal(people.length, 432)
+  for (const date of ['2026-10-14', '2026-10-15', '2026-10-16', '2026-10-19', '2026-10-20']) {
+    schedule(people, date, true)
+    const courses = () =>
+      people.flatMap((p) => p.stops.filter((s) => s.meeting).map((s) => [p.id, s.course, s.from, s.to]))
+    const before = courses()
+    const book = new Map()
+    for (const person of people)
+      for (const s of person.stops) {
+        if (s.site.building || s.site.remote || person.index < 108) continue
+        assert.ok(!person.desk && !person.stops.some((t) => t.meeting))
+        const key = s.site.x + '/' + s.site.z
+        const slots = book.get(key) ?? []
+        assert.ok(
+          slots.every((other) => other.from >= s.to || s.from >= other.to),
+          date + ' overlapping breaks at ' + key,
+        )
+        slots.push(s)
+        book.set(key, slots)
+      }
+    const counts = sampleMinutes.map((m) => {
+      const poses = at(people, m * 60, null, camera).filter(inBounds)
+      const fountain = poses.filter(near)
+      return [
+        poses.filter(walking).length,
+        poses.filter(onMall).length,
+        fountain.length,
+        fountain.filter(walking).length,
+      ]
+    })
+    t.diagnostic(
+      date +
+        ' walkers / Mall total / fountain total / fountain walkers ' +
+        counts.map((c) => c.join('/')).join(' '),
+    )
+    assert.ok(
+      counts.every((c) => c[1] >= 6 && c[2] >= 1),
+      date + ' empty lawns',
+    )
+    assert.ok(counts.filter((c) => c[3] > 0).length >= 3, date + ' no passing walkers')
+    let quiet = 0
+    for (let m = 590; m < 920; m += 2) {
+      const poses = at(people, m * 60, null, camera)
+      if (!poses.some(near)) quiet++
+    }
+    assert.ok(quiet <= 16, date + ' empty fountain for more than 10% of midday samples')
+    if (date === '2026-10-14') {
+      const theo = at(people, 915 * 60, null, camera).find((p) => p.person.name === 'Theo Chang')
+      assert.equal(theo?.activity, 'chatting')
+      assert.equal(theo?.x, 48.14)
+      assert.equal(theo?.z, 6.11)
+    }
+    schedule(people, date, false)
+    assert.deepEqual(courses(), before)
+    assert.ok(at(people, 801 * 60, null, camera).every((p) => !p.lawn))
+  }
 })

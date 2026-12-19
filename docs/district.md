@@ -1,6 +1,6 @@
 # McKeldin Mall field guide
 
-[Play in Chrome](https://eshan327.github.io/umd-simulator/) · [Interior measurements](interior-changes.md) · [Exterior details](exterior.md) · [Student life](student-life.md) · [Fall classes](classes.md) · [Earlier exterior comparison](realism.md)
+[Coverage by floor](floor-audit.md) · [Building and classroom views](photo-study.md) · [Play in Chrome](https://eshan327.github.io/umd-simulator/) · [Interior measurements](interior-changes.md) · [Exterior details](exterior.md) · [Student life](student-life.md) · [Fall classes](classes.md) · [Earlier exterior comparison](realism.md)
 
 Start at ODK Fountain at 3:15 p.m. on Wednesday, October 14, 2026. Use **B** to search for a room, building or code. Confirm travel or walk to the entrance. The doors open as you approach during visiting hours. **E** assists with crossing. Inside, **B** shows a schematic of the playable floor, your position, other floors and the exit. You can also take the stairs or press **E** to call the elevator. Walk into the car and press **E** again to choose a floor. Walk through the first-floor passage between Key and Taliaferro. The Academy Loft has a separate Mall entrance.
 
@@ -16,7 +16,7 @@ For the class-change scene, choose Tydings in **B**, enter, select **G** and set
 | **McKeldin Library floor guide** | **[GVPT170 in Tydings 0130](https://eshan327.github.io/umd-simulator/#view=v2,-17.976,4.08,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G)** |
 | ![Floor guide for the library lobby](district/library-guide.jpg) | ![A model lecture in progress](district/auditorium.jpg) |
 
-The links open a camera view. Press **Esc** to walk again. In the modeled lecture halls at Tydings, H.J. Patterson and Key, the projectors follow selected course times. The instructor, lesson text, gallery exhibits and student activity are original additions. Bike parking at Skinner draws on its entrance photo. Other racks and bicycles are illustrative.
+The links open a camera view. Press **Esc** to walk from the restored position, usually the floor landing. In the modeled lecture halls at Tydings, H.J. Patterson and Key, the projectors follow selected course times. The instructor, lesson text, gallery exhibits and student activity are original additions. Bike parking at Skinner draws on its entrance photo. Other racks and bicycles are illustrative.
 
 | [Collaborative classroom, ESJ 1202](https://eshan327.github.io/umd-simulator/#view=v2,-14.5,3.9,3.14,-.11,1.65,52,13.34,autumn,clear,1,2026-10-14,ESJ,1) | [Looking out from McKeldin](https://eshan327.github.io/umd-simulator/#view=v2,0,17.25,3.1416,-.085,1.65,56,15.25,autumn,clear,1,2026-10-14,MCK,1) |
 | --- | --- |
@@ -26,24 +26,26 @@ The links open a camera view. Press **Esc** to walk again. In the modeled lectur
 
 The district test visits all 68 destinations across 15 buildings, including the Academy Loft. The walk test crosses McKeldin, Tydings and Edward St. John in both directions using movement keys. It climbs the library stairs, calls the elevator, returns to the Mall, boards again with a student and checks their identity on floor 5. The walk uses fixed animation steps for consistent distances.
 
-The independent geometry checks cover 202 transition markers, 313 circulation lanes and 4,534 positions from which a player can stand up. The [student checks](student-life.md) include 183 attendees for the sample Tydings lecture across rendering quality settings. Audio tests compare stereo levels at varying distances, through open and closed doors, and with individual sources muted.
+The independent geometry checks cover 202 transition markers, 307 circulation lanes and 6,000 positions from which a player can stand up. The [student checks](student-life.md) include 183 attendees for the sample Tydings lecture across rendering quality settings. Audio tests compare stereo levels at varying distances, through open and closed doors, and with individual sources muted.
 
-The geometry test checks sightlines through 3,289 interior window openings. A separate visual review covers 90 camera positions on the lowest and highest modeled floors. From outside, most fixed windows show perspective projections of furnished rooms. The [door and window notes](exterior.md) explain how these differ from the live doorway views.
+The geometry test checks sightlines through 3,259 interior window openings. A separate visual review covers 90 camera positions on the lowest and highest modeled floors. From outside, most fixed windows show perspective projections of furnished rooms. The [door and window notes](exterior.md) explain how these differ from the live doorway views.
 
 ### Chrome 159 on Apple M4
 
-These local production runs used automatic graphics, a 1440 × 900 viewport and a device pixel ratio of 2. The walk started at 2318 × 1449. The Tydings run ended at 2318 × 1449.
+These two local production runs used automatic graphics, a 1440 × 900 viewport and a device pixel ratio of 2. The walk began at 2318 × 1449, then moved from High to Balanced at 7.11 seconds. The Tydings run ended at 2318 × 1449. The frame times include animation and rendering. The outdoor benchmark now checks that walkers experience a full minute of campus time.
 
 | Scene | Average FPS | Slowest second | 95th percentile frame interval | Longest frame | Frames over 50 ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [60-second outdoor walk](district/approach-auto.json) | 44.95 | 33 | 33.8 ms | 100 ms | 6 |
-| [24-second Tydings class change](district/class-change.json) | 43.27 | 33 | 34.1 ms | 166.6 ms | 9 |
+| [60-second outdoor walk](district/rooms-auto.json) | 50.48 | 26 | 33.4 ms | 133.3 ms | 11 |
+| [24-second Tydings class change](district/rooms-class-change.json) | 47.23 | 33 | 33.7 ms | 101 ms | 5 |
 
-The [one-second check](../tests/frameRate.mjs) counts completed frames in every full second beginning at a recorded frame. Automatic graphics targets 30–60 FPS. Brief hitches remain. These measurements exclude startup, network transfer and travel between floors. First visits to new floors can also pause briefly while the browser prepares the scene.
+The [one-second check](../tests/frameRate.mjs) counts completed frames in every full second beginning at a recorded frame. The 30–60 FPS target allows occasional drops. Startup, network transfer and travel between floors are outside the sample. On this laptop, first load from the local server took about 4.2 seconds. First visits to new floors may still hitch during construction or resource uploads.
 
-### Why these settings
+### How resolution changes
 
-With the automatic maximum set to 4.16 megapixels, the slowest second fell to 27 frames outside and 23 in Tydings. The current automatic ceiling is 3.36 megapixels, with less frequent outdoor shadow updates at the highest automatic setting. Manual graphics still offers native resolution. The timings are samples from one laptop and will vary with the view, browser and other work on the machine.
+Automatic quality starts with a 3.36-megapixel limit. Nine consecutive one-second samples above about 46.5 FPS at High can raise it to 4.16 megapixels. Under load, the first adjustment gives up the extra resolution while keeping the scene detail. A 45-second cooldown limits repeated switching. Manual graphics still offers native resolution. The sample above never reached that extra step. Timing depends on the view and other work on the machine.
+
+The building tour starts the player 2.1 m outside each entrance. Pressing **E** walks to the doorway at 1.44 m/s. The median across 15 first entries was 1,514 ms. This includes about 1.46 seconds of movement and two frames after the lobby appears.
 
 ### Previous build measurements
 
@@ -55,7 +57,7 @@ Before the last bike and lecture details, the [one-minute walk](district/chrome-
 
 The building links below open the individual University of Maryland Facilities records. In Safari, the review covered the exterior photo, Room Inventory summary and the floor plan listings for each building, with 74 drawings reviewed at overview scale. The figures in the third column are **inventory totals**, including nonpublic spaces. They do not measure how many rooms have been recreated. The game uses original, compressed layouts. The diagrams, photos and room exports from Facilities are not distributed. The floor guide is generated from the simulated walls and furniture. It is unsuitable for navigating a real building.
 
-The [registrar's 25Live guide](https://registrar.umd.edu/faculty-staff/systems-access-training/25live) covers general-purpose classrooms. The review searched all 15 buildings in the [guest location catalog](https://25live.collegenet.com/pro/umd#!/home/search/location/list), compared layouts and available photos in selected room records, and cross-checked the [schedule](classes.md). A blank search can mean that a building has no general-purpose classrooms in this catalog. It says nothing about whether the building is publicly accessible.
+The [registrar's 25Live guide](https://registrar.umd.edu/faculty-staff/systems-access-training/25live) covers general-purpose classrooms. The review searched all 15 buildings in the [guest location catalog](https://25live.collegenet.com/pro/umd#!/home/search/location/list), reviewed [all 94 matching records](room-photos.md) including 90 with visual references, and cross-checked the [schedule](classes.md). A blank search can mean that a building has no general-purpose classrooms in this catalog. It says nothing about whether the building is publicly accessible.
 
 | Building and inventory | Listed drawings | Inventory rooms | Playable levels | Reference used for the model |
 | --- | --- | ---: | --- | --- |

@@ -7,18 +7,10 @@ const topics: Record<string, string[][]> = {
   GVPT170: [
     ['Who gets represented?', 'Start with a local issue.', 'Who has the power to act?'],
     ['Dividing power', 'Which decisions belong to the states?', 'Where does Congress come in?'],
-    [
-      'A campus case study',
-      'Imagine a new transit line.',
-      'Which levels of government could help?',
-    ],
+    ['A campus case study', 'Imagine a new transit line.', 'Which levels of government could help?'],
   ],
   ECON200: [
-    [
-      'A market for coffee',
-      'Start with a single campus café.',
-      'How many drinks would you buy at $4?',
-    ],
+    ['A market for coffee', 'Start with a single campus café.', 'How many drinks would you buy at $4?'],
     ['Finding equilibrium', 'Compare supply and demand.', 'At what price do the quantities match?'],
     ['A change in demand', 'A second campus café opens.', 'What happens to the original café?'],
   ],
@@ -34,7 +26,13 @@ const topics: Record<string, string[][]> = {
   ],
 }
 
-export type Lectern = { x: number; y: number; z: number; yaw: number; course: string }
+export type Lectern = {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  course: string
+}
 
 export function projection(code: string, room: string, lectern: Lectern) {
   const canvas = document.createElement('canvas')
@@ -70,9 +68,7 @@ export function projection(code: string, room: string, lectern: Lectern) {
       (m) => m.building === code && m.room === room && m.start <= minute && minute < m.end,
     )
     const course = active?.course ?? ''
-    const page = active
-      ? Math.floor(((minute - active.start) * 3) / (active.end - active.start))
-      : 0
+    const page = active ? Math.floor(((minute - active.start) * 3) / (active.end - active.start)) : 0
     lectern.course = course
     const packing = !!active && minute >= active.end - 2
     const key = course + '-' + page + '-' + packing
@@ -80,22 +76,14 @@ export function projection(code: string, room: string, lectern: Lectern) {
     lastSlide = key
     const slide = packing ? undefined : topics[course]?.[page]
     const bg = ctx.createRadialGradient(516, 240, 25, 491, 259, 600)
-    bg.addColorStop(
-      0,
-      slide ? '#fdfbf1' : packing ? '#353936' : code === 'TYD' ? '#e5dfce' : '#292e30',
-    )
-    bg.addColorStop(
-      1,
-      slide ? '#e5e7dc' : packing ? '#1e2225' : code === 'TYD' ? '#d4cebe' : '#161a1e',
-    )
+    bg.addColorStop(0, slide ? '#fdfbf1' : packing ? '#353936' : code === 'TYD' ? '#e5dfce' : '#e6e5df')
+    bg.addColorStop(1, slide ? '#e5e7dc' : packing ? '#1e2225' : code === 'TYD' ? '#d4cebe' : '#c2c6c4')
     ctx.fillStyle = bg
     ctx.fillRect(0, 0, 1024, 552)
     if (slide) {
       // Give each instructor an actual worked example on the screen.
       const header =
-        course === 'GVPT170'
-          ? ['Representation', 'Federalism', 'Paying for a transit line'][page]
-          : slide[0]
+        course === 'GVPT170' ? ['Representation', 'Federalism', 'Paying for a transit line'][page] : slide[0]
       type(header, 64, 88, 55, ink)
       rect(66, 113, 886, 2, '#94948c')
       ctx.font = '32px Arial,sans-serif'

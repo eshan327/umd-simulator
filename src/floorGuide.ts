@@ -54,9 +54,11 @@ export function guide(
   }
   const labels = new Set<string>()
   for (const m of room.markers) {
-    if (m.w < 5 || m.d < 3.8) continue
-    labels.add(m.label)
-    text(m.x, m.z, m.label, m.w * scale - 4, '#243840f5')
+    if (m.w < (/^\d{4}$/.test(m.label) ? 4 : 5) || m.d < 3.8) continue
+    const caption =
+      b.code === 'TYD' && floor === 'G' && m.label === 'Lecture hall' ? '0130 · Lecture hall' : m.label
+    labels.add(caption)
+    text(m.x, m.z, caption, m.w * scale - 4, '#243840f5')
   }
   const entrance = floor === b.entryFloor || floor === 'Loft' || (b.code === 'ESJ' && floor === 'G')
   for (const t of room.transitions) {
@@ -65,13 +67,7 @@ export function guide(
       continue
     }
     const sign = t.kind === 'lift' ? 1 : -1
-    text(
-      sign * room.aisle,
-      room.zCore,
-      t.label,
-      Math.min(124, scale * room.aisle * 1.25),
-      '#305344',
-    )
+    text(sign * room.aisle, room.zCore, t.label, Math.min(124, scale * room.aisle * 1.25), '#305344')
   }
   if (link) text(0, -room.depth / 2 + 1, link, 115, '#2e6459')
   if (!preview) {

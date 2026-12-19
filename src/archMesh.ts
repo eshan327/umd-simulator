@@ -54,10 +54,10 @@ function coursing(roof: boolean) {
   let seed = 837
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const tones = Array.from({ length: count * rows }, () => {
-    const heat = rand() * (roof ? 24 : 36) - (roof ? 12 : 18) - (rand() < 0.08 ? 18 : 0)
+    const heat = rand() * (roof ? 18 : 36) - (roof ? 9 : 18) - (rand() < 0.08 ? 18 : 0)
     return roof
       ? [72 + heat, 81 + heat, 88 + heat + rand() * 8]
-      : [143 + heat, 68 + heat * 0.61 + rand() * 13, 53 + heat * 0.45 + rand() * 11]
+      : [135 + heat, 72 + heat * 0.71 + rand() * 17, 55 + heat * 0.55 + rand() * 15]
   })
   // Wrap all fields, including the relief derivatives, across the tile seams.
   const field = (n: number) => {
@@ -94,19 +94,13 @@ function coursing(roof: boolean) {
       const face = THREE.MathUtils.smoothstep(seam, roof ? 0.12 : 0.48, roof ? 1 : 1.67)
       const noise = grain * (roof ? 11 : 23) + chip * 22 + wash * (roof ? 17 : 20)
       const grout = roof ? 38 : 156
-      const light = roof
-        ? 1 - 0.29 * Math.pow(v % 1, 7)
-        : 1 - 0.14 * Math.max(0, 1 - Math.abs(seam - 1.31))
+      const light = roof ? 1 - 0.29 * Math.pow(v % 1, 7) : 1 - 0.14 * Math.max(0, 1 - Math.abs(seam - 1.31))
       albedo[k * 4] = (grout * (1 - face) + r * face + noise) * light
       albedo[k * 4 + 1] = ((grout + (roof ? 5 : -14)) * (1 - face) + g * face + noise) * light
       albedo[k * 4 + 2] = ((grout + (roof ? 7 : -28)) * (1 - face) + b * face + noise) * light
-      albedo[k * 4 + 3] = roof ? 255 : 128 + wash * 255
+      albedo[k * 4 + 3] = 128 + wash * 255
       ridge[k] =
-        face * (roof ? 0.82 : 1.21) +
-        grain * 0.15 +
-        chip * 0.25 +
-        wash * 0.18 -
-        (roof ? 1.18 * (v % 1) : 0)
+        face * (roof ? 0.82 : 1.21) + grain * 0.15 + chip * 0.25 + wash * 0.18 - (roof ? 1.18 * (v % 1) : 0)
     }
   }
   for (let y = 0; y < size; y++)
@@ -195,9 +189,7 @@ function creeper() {
           ctx.translate(x + s * rand() * 17, y)
           ctx.rotate(s * (rand() * 1.78 + 0.54))
           const l = 6 + rand() * 13
-          ctx.fillStyle = ['#445529', '#24381e', '#586637', '#395124', '#74753c'][
-            Math.floor(rand() * 5)
-          ]
+          ctx.fillStyle = ['#445529', '#24381e', '#586637', '#395124', '#74753c'][Math.floor(rand() * 5)]
           ctx.beginPath()
           ctx.moveTo(0, 0)
           ctx.quadraticCurveTo(l, 3, l * 0.23, l * 0.67)
@@ -212,11 +204,18 @@ function creeper() {
       }
     }
   })
-  return new THREE.MeshLambertMaterial({ map, alphaTest: 0.34, vertexColors: true })
+  return new THREE.MeshLambertMaterial({
+    map,
+    alphaTest: 0.34,
+    vertexColors: true,
+  })
 }
 
 export function materials() {
-  const solid = new THREE.MeshStandardMaterial({ roughness: 0.88, vertexColors: true })
+  const solid = new THREE.MeshStandardMaterial({
+    roughness: 0.88,
+    vertexColors: true,
+  })
   const metal = new THREE.MeshStandardMaterial({
     roughness: 0.4,
     metalness: 0.35,
@@ -257,6 +256,19 @@ export function materials() {
     )
   }
   const slate = coursing(true)
+  // Keep slate relief under the correct joints, shifting the colour by
+  // whole tiles every eight courses. The slower wash follows the pitch.
+  slate.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      vec2 run=vMapUv+vec2(floor(vMapUv.y*3.)*.3125,0.);
+      vec3 tile=textureGrad(map,run,dFdx(vMapUv),dFdy(vMapUv)).rgb;
+      float wash=texture2D(map,vMapUv*vec2(.093,.032)).a;
+      diffuseColor.rgb*=tile*(.884+.224*wash);
+    `,
+    )
+  }
   const ivy = creeper()
   // A single reflected panorama across all panes. Sample it with the reflected
   // view direction to keep the horizon level as the visitor walks past.
@@ -275,15 +287,7 @@ export function materials() {
       for (let i = 0; i < 510; i++) {
         ctx.fillStyle = '#fffbf31c'
         ctx.beginPath()
-        ctx.ellipse(
-          random() * 1024,
-          random() * 225,
-          random() * 90,
-          random() * 12,
-          0,
-          0,
-          Math.PI * 2,
-        )
+        ctx.ellipse(random() * 1024, random() * 225, random() * 90, random() * 12, 0, 0, Math.PI * 2)
         ctx.fill()
       }
       // The pale walk extends from the vanishing point to the threshold.
@@ -310,13 +314,7 @@ export function materials() {
           const offset = random() - 0.5
           ctx.fillStyle = offset < -0.22 ? '#8d8943c0' : '#343f32d8'
           ctx.beginPath()
-          ctx.arc(
-            x + (random() - 0.5) * r * 1.5,
-            y + offset * r,
-            r * (0.1 + 0.24 * random()),
-            0,
-            Math.PI * 2,
-          )
+          ctx.arc(x + (random() - 0.5) * r * 1.5, y + offset * r, r * (0.1 + 0.24 * random()), 0, Math.PI * 2)
           ctx.fill()
         }
       }
@@ -435,11 +433,18 @@ export function materials() {
       float edge=smoothstep(.0,.12,min(min(uv.x,1.-uv.x),1.-uv.y));
       float shade=blind*(.87+.13*slats*sin(uv.y*336.));
       roomTone=mix(roomTone,vec3(.198,.182,.157),shade);
-      vec3 lighting=mix(vec3(.09,.13,.19),vec3(.96,1.,1.04),ambient);
+      vec3 lighting=mix(vec3(.09,.13,.19),vec3(.87,.95,1.)*(.49+.43*room),ambient);
       vec3 interior=roomTone*(lighting+warm*litRoom*(.23+2.49*dusk));
       interior+=panel*resolved*litRoom*warm*(.48+.88*dusk)*(1.-shade);
       vec2 mask=mix(vec2(0.,1.),texture2D(wood,vMapUv).rg,step(1.5,vMapUv.y));
-      vec3 reflected=sky*ambient*(.112+.088*room+.58*pow(1.-facing,3.));
+      vec3 reflected=sky*ambient*(.065+.104*room+.62*pow(1.-facing,3.));
+      // Blue-green insulating glass at the newer St John curtain wall.
+      // Suppress the classroom blind pattern behind the atrium glazing.
+      #ifdef USE_COLOR
+        float atrium=step(.19,vColor.b-vColor.r);
+        interior*=mix(vec3(1.),vec3(.29,.53,.56),atrium);
+        reflected*=mix(vec3(1.),vec3(.57,1.22,1.33),atrium);
+      #endif
       reflected+=vec3(1.,.76,.4)*ambient*(1.-overcast)*pow(max(0.,dot(ray,sunlight)),215.)*1.6;
       diffuseColor.rgb*=vec3(.74,.71,.64)*mask.r+mask.g*vec3(.009,.016,.022);
       totalEmissiveRadiance+=mask.g*(.72+.28*edge)*(reflected+interior);
@@ -471,7 +476,18 @@ export function materials() {
   }
   const snowTint = new THREE.Color(7.35, 6.95, 6.63)
   update(0)
-  return { solid, metal, stone, brick, ivy, slate, glass, lamp, textured, update }
+  return {
+    solid,
+    metal,
+    stone,
+    brick,
+    ivy,
+    slate,
+    glass,
+    lamp,
+    textured,
+    update,
+  }
 }
 // Merge the static forms by material. Every position is in metres and every face
 // carries its own normal and optional UV so trim doesn't smooth into brick.
@@ -607,9 +623,7 @@ export class Masonry {
     const dir = to.clone().sub(from)
     const mid = from.lerp(to, 0.5)
     const g = new THREE.CylinderGeometry(radius, radius, dir.length(), segments)
-    g.applyQuaternion(
-      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()),
-    )
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()))
     this.geometry(style, tint, g.translate(mid.x, mid.y, mid.z))
   }
   // Rotate a local +X facade into the district, retaining one draw per material.

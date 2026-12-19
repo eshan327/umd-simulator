@@ -1,3 +1,4 @@
+import { meetings } from './studentCourses.ts'
 import type * as THREE from 'three'
 import type { CampusBuilding } from './campus'
 import { type Activity, type Seat, type Stop, type Student } from './studentLife.ts'
@@ -17,6 +18,7 @@ export type Interior = {
   aisle?: number
   zCore?: number
   bridge?: number
+  depth?: number
   ceiling?: number
 }
 export type Motion = Point & {
@@ -159,6 +161,11 @@ function floorRoutes(room: Interior, originType: 'door' | 'stairs' | 'lift') {
       i = j
     }
     if (clear(pts[pts.length - 1], target)) pts.push(target)
+    // Route staff to the same spot by the lift on arrival and departure.
+    if (slot === -3 && pts.at(-1) === lift) {
+      const station = { x: lift.x, z: lift.z - 0.89 }
+      if (!blocked?.(station.x, station.z, 0.25) && clear(lift, station)) pts.push(station)
+    }
     if (seat?.approach) {
       approaches.set(shared, pts)
       return path(pts.concat(seat.approach.slice(1)))
@@ -170,36 +177,33 @@ function floorRoutes(room: Interior, originType: 'door' | 'stairs' | 'lift') {
 // In rooms we can identify, place the class in its teaching space, keeping
 // other visitors in the remaining wings. Seat pairs share an aisle or desk.
 function classSeats(room: Interior) {
-  const floor = room.building.code + '/' + room.floor
-  const target =
-    floor === 'TYD/G' || floor === 'KEY/G' ? 'Lecture hall' : floor === 'ESJ/B' ? 'B0322' : null
-  const main: number[] = [],
-    remaining: number[] = []
-  if (target && room.zone)
-    room.seats.forEach((s, i) => {
-      if (room.zone!(s.x, s.z) === target) main.push(i)
-      else remaining.push(i)
-    })
-  // Avoid filling only one side or the first rows of the lecture hall.
-  // Seat addresses stay stable through camera, weather and detail changes.
-  if (floor === 'TYD/G' && main.some((i) => room.seats[i].approach)) {
+  // Each named course has its own desk pool. Keep lecture sections together
+  // while allowing separate simultaneous Friday meetings on the same floor.
+  const scheduled = new Set(
+    meetings.filter((m) => m.building === room.building.code && m.floor === room.floor).map((m) => m.room),
+  )
+  const pools = new Map<string, number[]>()
+  const remaining: number[] = []
+  room.seats.forEach((s, i) => {
+    const id = s.room ?? room.zone?.(s.x, s.z)
+    if (id && scheduled.has(id)) {
+      if (!pools.has(id)) pools.set(id, [])
+      pools.get(id)!.push(i)
+    } else remaining.push(i)
+  })
+  if (!pools.size) return (stop: Stop) => stop.seatIndex
+  const lecture = room.building.code === 'TYD' ? pools.get('0130') : undefined
+  if (lecture) {
     const rank = (i: number) => {
       const s = room.seats[i]
       return ((s.row ?? 0) * 73 + (s.bank ?? 0) * 307 + (s.seat ?? 0) * 157) % 509
     }
-    main.sort((a, b) => rank(a) - rank(b))
+    lecture.sort((a, b) => rank(a) - rank(b))
   }
-  if (!main.length) return (stop: Stop) => stop.seatIndex
-  // Keep the room's interleaved ordering of usable aisle seats.
-  const all = main.concat(remaining)
   return (stop: Stop) => {
+    const pool = (stop.meeting && pools.get(stop.meeting.room)) || remaining
     const idx = stop.roomIndex ?? stop.seatIndex
-    if (main.length >= 24 && remaining.length >= 12) {
-      // Distinct pools prevent a group from displacing an unrelated visitor.
-      const classMeeting = stop.meeting && !stop.meeting.discussion
-      return (classMeeting ? main : remaining)[idx] ?? room.seats.length + idx
-    }
-    return all[stop.seatIndex] ?? stop.seatIndex
+    return pool[idx] ?? room.seats.length + idx
   }
 }
 
@@ -263,9 +267,7 @@ export function positions(blocked: Blocked) {
         : stop.action === 'in class' && now < stop.scheduled
           ? 'waiting'
           : stop.action
-      const destination = leaving
-        ? (person.stops[person.stops.indexOf(stop) + 1]?.site.name ?? title)
-        : title
+      const destination = leaving ? (person.stops[person.stops.indexOf(stop) + 1]?.site.name ?? title) : title
       return {
         person,
         x: seat.x,
@@ -279,23 +281,7 @@ export function positions(blocked: Blocked) {
         gait: NaN,
       }
     }
-    if (desk && time > 15) {
-      const lift = room.transitions?.find((t) => t.kind === 'lift')
-      if (lift) {
-        const z = lift.z - 0.89
-        return {
-          person,
-          x: lift.x,
-          z: room.blocked?.(lift.x, z, 0.25) ? lift.z : z,
-          yaw: -1.81 + 0.06 * Math.sin(now * 0.26 + person.index),
-          gait: NaN,
-          activity: 'waiting',
-          destination: title,
-          course: '',
-        }
-      }
-    }
-    const key = desk ? -1 : changing ? (stairs ? -2 : -1) : index
+    const key = desk ? -3 : changing ? (stairs ? -2 : -1) : index
     const address = 2 * key + Number(stairs)
     let route = routes.paths.get(address)
     if (!route) {
@@ -341,7 +327,10 @@ export function positions(blocked: Blocked) {
         pos.inRow = true
         return pos
       }
-      const lane = 0.19 * Math.min(1, Math.max(0, route.length - meters - 1.5), meters)
+      // The floor collision model ends just short of the actual sill.
+      // Ease into a lane after crossing it to avoid a sudden sideways jump.
+      const entry = origin === 'door' ? Math.max(0, meters - 0.48) : meters
+      const lane = 0.19 * Math.min(1, Math.max(0, route.length - meters - 1.5), entry)
       const x = pos.x - Math.cos(pos.yaw) * lane,
         z = pos.z + Math.sin(pos.yaw) * lane
       if (!room.blocked?.(x, z, 0.21)) {
@@ -352,15 +341,35 @@ export function positions(blocked: Blocked) {
     }
     const p = sample(route, route.length)
     if (desk) {
-      const dx = 0.06 * Math.sin(now * 0.26 + person.index)
-      const z = p.z - 0.89
+      // Stay within calling distance of the lift, occasionally step toward
+      // the corridor to look for arrivals, then return to the same station.
+      // Derive the whole trip from campus time, even through a distant door.
+      const period = 31 + (person.index % 11) * 1.37
+      const visit = elapsed - route.length / speed - 8 - (person.ticket % 7)
+      const phase = visit % period
+      const turn = 1.24
+      const back = 6.3 + (person.index % 5)
+      const end = back + turn
+      let x = p.x,
+        gait = NaN
+      let yaw = -1.55 + 0.23 * Math.sin(now * 0.44 + person.index)
+      if (visit >= 0 && phase <= end && remaining - route.length / speed >= end - phase) {
+        let clear = true
+        for (let k = 1; k <= 7; k++) if (room.blocked?.(p.x - k * 0.19, p.z, 0.29)) clear = false
+        if (clear) {
+          const progress = Math.min(phase, turn, end - phase) / turn
+          x -= 1.33 * progress
+          if (phase < turn || phase > back) gait = 1.33 * (phase < turn ? progress : 2 - progress)
+          yaw = phase < turn ? -Math.PI / 2 : phase > back ? Math.PI / 2 : -0.41 * Math.cos(phase)
+        }
+      }
       return {
         person,
-        x: p.x,
-        z: room.blocked?.(p.x, z, 0.25) ? p.z : z,
-        yaw: -1.81 + dx,
-        gait: NaN,
-        activity: 'waiting',
+        x,
+        z: p.z,
+        yaw,
+        gait,
+        activity: Number.isFinite(gait) ? 'walking' : 'waiting',
         destination: b.name,
         course: '',
       }
@@ -423,12 +432,15 @@ export function positions(blocked: Blocked) {
     const route = stop.travel
     const d = Math.max(0, Math.min(route.length, (now - stop.to) * speed))
     const activity =
-      next.action === 'in class'
-        ? 'heading to class'
-        : action === 'in class'
-          ? 'leaving class'
-          : 'walking'
+      next.action === 'in class' ? 'heading to class' : action === 'in class' ? 'leaving class' : 'walking'
     const pos = stepOn(person, route, d, 1, activity, next.site.name, next.course || course)
+    // A departure and the next appointment may be separated by a wait.
+    // A clamped distance is no longer a valid walking cycle.
+    if (d >= route.length) {
+      pos.gait = NaN
+      pos.activity = 'waiting'
+      return pos
+    }
     // Keep to one side of the path except as a walker reaches the doorway.
     const offset = (0.28 + 0.11 * (person.index % 3)) * Math.min(1, d * 0.53, (route.length - d) * 0.53)
     const x = pos.x - Math.cos(pos.yaw) * offset,
@@ -446,7 +458,10 @@ export function positions(blocked: Blocked) {
     room: Interior | null,
     camera: THREE.Camera,
     playerSeat: Seat | null = null,
-    clock?: { localTime: (person: Student) => number; paused: (person: Student) => boolean },
+    clock?: {
+      localTime: (person: Student) => number
+      paused: (person: Student) => boolean
+    },
   ) => {
     const result: Motion[] = []
     for (const person of people) {

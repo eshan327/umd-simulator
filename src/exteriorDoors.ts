@@ -29,6 +29,12 @@ type Site = {
 }
 // Both facings are built into one leaf. Opposite jambs use a half turn so the
 // same two instanced draws serve the district, including reflected views.
+function casing(code: string) {
+  if (code === 'ESJ') return 0x3b484e
+  if (code === 'MCK') return 0x40453f
+  if (code === 'CHC' || code === 'JMZ') return 0xbdb8aa
+  return 0xece9de
+}
 function leaf(m: Palette) {
   const b = new Masonry()
   // The stencil pass supplies the actual lobby or Mall. Keep only a light
@@ -41,15 +47,15 @@ function leaf(m: Palette) {
     opacity: 0.139,
     depthWrite: false,
   })
-  const frame = 0x39413d
+  const frame = 0xffffff
   const h = 2.4
-  for (const u of [0.039, 0.958]) b.box(m.metal, frame, 0, h * 0.5, u, 0.073, h - 0.029, 0.076)
+  for (const u of [0.039, 0.958]) b.box(m.solid, frame, 0, h * 0.5, u, 0.073, h - 0.029, 0.076)
   for (const [y, t] of [
     [0.143, 0.259],
     [0.883, 0.079],
     [2.341, 0.092],
   ])
-    b.box(m.metal, frame, 0, y, 0.499, 0.068, t, 0.857)
+    b.box(m.solid, frame, 0, y, 0.499, 0.068, t, 0.857)
   for (const s of [-1, 1]) {
     b.box(m.metal, 0xab8f62, s * 0.035, 0.131, 0.499, 0.009, 0.195, 0.839)
     b.box(m.metal, 0x9e9886, s * 0.056, 2.266, 0.235, 0.068, 0.091, 0.361)
@@ -103,7 +109,7 @@ export function exteriorDoors(scene: T.Scene, m: Palette) {
       c = Math.cos(angle),
       s = Math.sin(angle)
     const i = doors.length * 2
-    const frame = code === 'ESJ' ? 0x374d57 : code === 'MCK' ? 0x555950 : 0x313631
+    const frame = casing(code)
     // The sill, hinges, closer housing and stop remain fixed. The opaque
     // backing is recessed so an exterior clip plane can expose the passage.
     // A recessed room projection remains behind the glazed leaves when
@@ -168,6 +174,12 @@ export function exteriorDoors(scene: T.Scene, m: Palette) {
     for (const mesh of leaf(m)) {
       const instance = new T.InstancedMesh(mesh.geometry, mesh.material, doors.length * 2)
       instance.name = 'Campus entrances · articulated door pairs'
+      if (mesh.material === m.solid)
+        doors.forEach(({ code }, i) => {
+          const paint = new T.Color(casing(code))
+          instance.setColorAt(i * 2, paint)
+          instance.setColorAt(i * 2 + 1, paint)
+        })
       instance.castShadow = !Array.isArray(mesh.material) && !mesh.material.transparent
       instance.receiveShadow = true
       instance.instanceMatrix.setUsage(T.DynamicDrawUsage)

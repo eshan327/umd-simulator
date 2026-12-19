@@ -18,6 +18,8 @@ The library front spans approximately 74.72 m, close to the county shell’s 74.
 
 ## Doors and building fronts
 
+The [building-by-building reference review](facade-pass.md) compares campus photographs with each modeled elevation.
+
 Seventeen working door pairs serve fifteen buildings. At Edward St. John the ground floor and Academy Loft use their own entrances. Each pair shares its sill location, inward-facing yaw, open fraction and passage width with the crossing logic. The hardware includes bilateral handles, hinge barrels, kickplates and a closer housing. The moving panes tint the visible scene without writing to the depth buffer. Closed glass still blocks the walker. Decorative side bays remain fixed.
 
 The [county shell assignments and trim](../src/facades.ts) separate adjoining halls even when two buildings share a survey mesh. The roof silhouettes and massing come from the county geometry. Window pitch, finish, fanlight details, masonry courses, lamp locations and hardware are interpretations. The brick facades now have recessed upper and lower window openings. Viewed from outside, stationary glass combines a sky and canopy panorama with a perspective projection of an enclosed room. Shelves, desks, shades and ceiling strips move in perspective as you pass. These are illustrative spaces and do not reflect actual layouts or occupancy. Entry glazing shows the modeled lobby when its doorway view is active and a recessed projection beyond that range.
@@ -26,37 +28,39 @@ The [county shell assignments and trim](../src/facades.ts) separate adjoining ha
 | --- | --- |
 | McKeldin | Three arches, columns, stepped base, grilles and balcony rails |
 | Miller Administration | Wide flight, deep coffers and paired porch lanterns |
-| Jiménez | Three recessed door bays and shallow limestone panels |
-| H.J. Patterson | Tower, grouped vertical trim and relief over the fanlight |
-| Edward St. John | Metal glazing bars, lit side jambs and two smaller covered entrances |
+| Jiménez | Three segmental arches, one through-door and a balcony |
+| H.J. Patterson | Lantern, flat entrance and arched dormers |
+| Edward St. John | Mall colonnade, two smaller entrances and the west atrium |
 | Symons | Alternating masonry blocks and low vents |
 | Chincoteague | Stone arcade with three openings and elevated columns |
 | Francis Scott Key | Wide stairs, lamp brackets, raised head trim and keyed lintels |
 | Woods | Narrow window bays, simpler surround and vents |
 | Marie Mount | Wider windows, raised door cornice and bronze lanterns |
-| Tydings | Courtyard entry, fluted shafts and shallow door surround |
-| Lee | Six columns, long transom and slim vertical lights |
+| Tydings | Arched courtyard entrance and raised balcony |
+| Lee | Four columns, peaked dormers and a second decorative doorway |
 | Mitchell | Curved treads and layered door jambs |
 | Taliaferro | Asymmetric wings, deep side blocks and brick lintels |
-| Skinner | Brick columns, stepped portal trim and stone window keys |
+| Skinner | Stone columns, stepped portal trim and stone window keys |
 
 ## Outdoor lettering
 
-The model retains lettering on the masonry only where a photographic reference indicates a building name. McKeldin uses the [Facilities facade](https://www.facilities.umd.edu/node/290). The shorter Tydings inscription follows the [departmental entrance image](https://econweb.umd.edu/~coughlin/). [Key](https://alumni.umd.edu/networks/academic), [Woods](https://drupal-setup3.bsos.umd.edu/gradprofile/efird/mary), [Symons](https://www.arec.umd.edu/graduate/ms), [Chincoteague](https://www.gvpt.umd.edu/research-lab-researchers), [Lee](https://www.facilities.umd.edu/node/319), [Mitchell](https://admissions.umd.edu/connect) and [Edward St. John](https://sustainability.umd.edu/buildings) provide other entrance references. The model uses smaller engraved lettering over the original stone. Size, punctuation, apparent depth and historic wording are approximate. Both secondary ESJ canopies and the Patterson frieze remain unlettered where the exact display was uncertain.
+The model retains lettering on the masonry only where a photographic reference indicates a building name. McKeldin uses the [Facilities facade](https://www.facilities.umd.edu/node/290). The shorter Tydings inscription follows the [departmental entrance image](https://econweb.umd.edu/~coughlin/). [Key](https://alumni.umd.edu/networks/academic), [Woods](https://drupal-setup3.bsos.umd.edu/gradprofile/efird/mary), [Symons](https://www.arec.umd.edu/graduate/ms), [Chincoteague](https://www.gvpt.umd.edu/research-lab-researchers), [Lee](https://www.facilities.umd.edu/node/319), [Mitchell](https://admissions.umd.edu/connect) and [Edward St. John](https://sustainability.umd.edu/buildings) provide other entrance references. The model uses smaller engraved lettering over the original stone. Size, punctuation, apparent depth and historic wording are approximate. The secondary ESJ canopies remain unlettered. The Patterson frieze follows the [lecture directions photo](https://science.umd.edu/labs/atrium/Symposium10/directions.htm).
 
-The west capstone retains the [ODK name](https://odk.umd.edu/). The duplicate east inscription was removed. The actual [commemorative panels](https://odk.umd.edu/odk-fountain) are not reproduced. Numbers around the sundial serve as hour markers. Three pedestrian symbols remain beside modeled street crossings. Their precise post locations are estimated.
+The west capstone retains the [ODK name](https://odk.umd.edu/). The [east-end photograph](https://www.worldatlas.com/cities/8-of-the-most-walkable-towns-in-maryland.html) informed the simple ΟΔΚ medallion, low riser and two bronze inserts near the end of the pool. Their placement and dimensions are estimates. The [individual panel inscriptions](https://odk.umd.edu/odk-fountain) are omitted. Numbers around the sundial serve as hour markers. Three pedestrian symbols remain beside modeled street crossings. Their precise post locations are estimated.
 
 ## Fountain and planting
 
 County pad 49005 anchors the modeled 74.135 × 5.21 m fountain. Its identification is inferred from position and shape. Five pool surfaces descend a total of 2.38 m through four falls. The model leaves 4.25 m clear between the coping edges, with a 2.93 m opening at each spillway. Pool levels, freeboard and stone sizes are estimates informed by the [spillway](https://mdi.umd.edu/sites/default/files/styles/optimized/public/2020-11/CommencementVirtualBackgrounds_UMD_0012-3.jpg?itok=Ure9fKC5) and [upper pool](https://odk.umd.edu/sites/default/files/styles/optimized/public/2026-05/ODK-Fountain-McKeldin-Mall.JPG?itok=3jEu6NMm) views.
 
+The sloping stone curb beside each flight follows the modeled grade. Five shallow treads accommodate each drop. The count, granite aggregate, recessed ceramic faces and fine joints are visual approximations. Wind ripples cross waves from the drops, with small rings around the eastern riser. The thin falling sheets separate into streams and foam at their bases.
+
 At 1.45 m/s a straight walk along the fountain takes approximately 51 seconds. The 40 modeled rim spots sit about 33–55 cm above adjacent standing points. Seated eyes are 93.5 cm above water. The dark bed, wet stone, fine surface ripples and foam remain visible at low graphics quality. At higher quality the nearest live reflection fades between pools over 0.31 seconds. The old camera projection stays paired with its image. Only one new reflection is rendered per refresh. More distant and low-quality views use a sky and campus approximation.
 
-The [oak rows](https://arboretum.umd.edu/sustainable-projects/tree-appraisal-mckeldin-mall-oaks) and mapped canopy guide tree locations. Individual trees vary in flare, branching, pruned limbs, width, height and color. Soft contact shadows follow the coping, bench feet, porch slabs and brick stair cheeks. Concrete panels vary in weathering, with discoloration collecting at joints and along the edge. Ground contact tint carries a second mask for exposed soil at the roots. Mowing lines rotate toward the side lawns. Fallen leaves collect along paving edges. The precise tree inventory, leaf distribution and furniture placement are approximate.
+The [oak rows](https://arboretum.umd.edu/sustainable-projects/tree-appraisal-mckeldin-mall-oaks) and mapped canopy guide tree locations. Individual trees vary in flare, branching, pruned limbs, width, height and color. Soft contact shadows follow the coping, bench feet, porch slabs and brick stair cheeks. Concrete panels vary in weathering, with discoloration collecting at joints and along the edge. Ground contact tint carries a second mask for exposed soil at the roots. The [green lawn](https://cgs.umd.edu/news/qiu-receives-prestigious-award-pioneering-research-low-carbon-technologies) and [autumn colors](https://marylandglobal.umd.edu/global-learning-all/study-abroad/affordability/scholarships/umd-education-abroad-scholarship) informed the seasonal grass palette. Mowing lines rotate toward the side lawns. Short tufts lean with the cut and thin out at exposed roots. Slightly worn soil frames the paths. Fallen leaves collect along paving edges. The precise tree inventory, leaf distribution and furniture placement are approximate.
 
 ## Distant views
 
-The same branch meshes and folded foliage remain in place from all viewpoints. Seasons determine the leaf count and the shape of exposed winter branches. Camera movement and quality changes leave those meshes intact. The lawn uses a fixed number of tufts that shrink into the soil between 5.6 and 10.9 m. Scattered leaves taper out between 19 and 35 m, inside the 42 m upload radius. The larger buildings beyond the district retain their footprint and roof silhouette with simpler windows. Window grids, masonry joints, lawn stripes and paving seams soften as their projected size falls below a pixel. Exterior lettering uses filtered transparency.
+The same branch meshes and folded foliage remain in place from all viewpoints. Seasons determine the leaf count and the shape of exposed winter branches. Camera movement and quality changes leave those meshes intact. Each 3.21 m lawn tile has up to 49 × 49 tufts that shrink into the soil between 4.05 and 9.43 m. The seven-by-seven tile grid recycles rows at least 9.63 m away. Scattered leaves taper out between 19 and 35 m, inside the 42 m upload radius. The larger buildings beyond the district retain their footprint and roof silhouette with simpler windows. Window grids, masonry joints, lawn stripes and paving seams soften as their projected size falls below a pixel. Exterior lettering uses filtered transparency.
 
 ## Daylight and sound
 

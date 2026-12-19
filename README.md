@@ -8,7 +8,11 @@ Start at the lower pool of ODK Fountain on a clear October afternoon. Walk uphil
 
 Use desktop Chrome with WebGL 2, a keyboard and a mouse or trackpad. The simulation runs in the browser. No account or installation is required to play online.
 
+[Floor-by-floor coverage](docs/floor-audit.md) · [Before and after · 15 buildings and 92 classroom links](docs/photo-study.md) · [Classroom photo index](docs/room-photos.md) · [Student services and studios](docs/services.md)
+
 [Inside the 15 buildings](docs/interior-changes.md) · [Exterior reconstruction](docs/exterior.md) · [Student schedules and memory](docs/student-life.md)
+
+Use [the floor audit](docs/floor-audit.md) to jump directly to a landing. The game models 68 public destinations. Of the 74 listed floor drawings, seven levels are omitted and the Academy Loft has its own entrance. Classroom area targets and capacities match the records for 92 teaching spaces. Suites and public corridors are reconstructions, and the model omits many individual rooms.
 
 ## First walk
 
@@ -76,6 +80,10 @@ npm run preview -- --host 127.0.0.1 --port 4181 --strictPort
 Open [the local build](http://127.0.0.1:4181/). For offline use, run `npm run portable` after installing dependencies and open `portable/McKeldin-Mall.html` in Chrome. The single HTML file includes the scene and notices. Link sharing requires a served site. If local file storage is restricted, preferences last for the current visit.
 
 ## Verification
+
+Run `node scripts/floor-audit.mjs --check` to compare the level tables to the model. After a survey, `node scripts/photo-index.mjs test-results/survey` makes a searchable local review at `test-results/campus.html`. The review can combine multiple capture directories. When the same view appears twice the later one wins.
+
+To repeat the walkthrough photographs against a production preview on port 4181, run `OUT=test-results/survey node tests/survey.mjs`. Set `ALL_ROOMS=1` to include other interior bays or `BOUNDS=1` for the outdoor grid. `SHOTS='^room-JMZ-'` restricts the run to Jiménez classrooms. The generated `links.json` contains the camera positions for the same views in the game.
 
 Run the automated study and simulator checks with `npm test`. The following geometry and pedestrian tests also need installed Chrome or Playwright Chromium. They build the scenes in memory without a server.
 

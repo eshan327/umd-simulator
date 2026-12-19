@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { surround } from './facades'
+import { details } from './archDetail'
 import type { DoorAssembly } from './exteriorDoors'
-import { Masonry, materials, pattern } from './archMesh'
+import { Masonry, materials, pattern, type Point } from './archMesh'
 
 import { fronts, stairSection, toe, type Facade } from './entryGrade'
 
@@ -21,8 +22,18 @@ export function coversWindow(x: number, y: number, z: number) {
       s = Math.sin(p.angle)
     const front = c * dx - s * dz,
       lateral = s * dx + c * dz
+    if (
+      p.code === 'TYD' &&
+      front > -6.1 &&
+      front < 1.7 &&
+      Math.abs(lateral) < p.width / 2 + 1.53 &&
+      y < p.eave + 1.14
+    )
+      return true
+    if (p.code === 'TYD' && front < -2.75 && front > -4.67 && Math.abs(lateral) < 9.15 && y < 28.85)
+      return true
     if (front < -p.depth - 1 || front > 1.22 || Math.abs(lateral) > p.width / 2 + 0.88) continue
-    if (y < (p.style === 'glass' ? 11.5 : p.eave + 1.01)) return true
+    if (y < (p.style === 'glass' ? 11.5 : p.code === 'HJP' ? 27.05 : p.eave + 1.01)) return true
   }
   return false
 }
@@ -52,6 +63,17 @@ export function entries(
   for (const sign of [-1, 1]) {
     city.box(m.metal, lead, bellX + sign * 1.79, 39.39, bellZ, 0.12, 2.51, 2.92)
     city.box(m.metal, lead, bellX, 39.39, bellZ + sign * 1.83, 2.94, 2.51, 0.12)
+    const lantern = new Masonry()
+    for (let i = -5; i <= 5; i++) lantern.box(m.solid, ivory, 1.911, 38.568, i * 0.179, 0.044, 0.572, 0.046)
+    lantern.box(m.solid, trim, 1.925, 38.876, 0, 0.133, 0.066, 2.164)
+    for (let k = 0; k <= 16; k++) {
+      const a = (k * Math.PI) / 16,
+        r = 0.967
+      const voussoir = new THREE.BoxGeometry(0.147, 0.173, 0.235).rotateX(a)
+      lantern.geometry(m.stone, ivory, voussoir.translate(1.925, 39.508 + r * Math.sin(a), -r * Math.cos(a)))
+    }
+    for (const angle of [0, Math.PI / 2])
+      city.append(lantern, bellX, 0, bellZ, angle + (sign < 0 ? Math.PI : 0))
     for (const t of [-1.68, -1.22, 1.22, 1.68]) {
       for (const [dx, dz] of [
         [t, 1.88 * sign],
@@ -60,22 +82,43 @@ export function entries(
         city.rod(m.solid, ivory, [bellX + dx, 38.15, bellZ + dz], [bellX + dx, 40.72, bellZ + dz], 0.158, 8)
     }
   }
+  city.geometry(
+    m.solid,
+    0xe4e4dc,
+    new THREE.SphereGeometry(1, 22, 10, 0, 2 * Math.PI, 0, Math.PI / 2)
+      .scale(2.076, 2.475, 2.076)
+      .translate(bellX, 41.013, bellZ),
+  )
+  for (const s of [-1, 1]) {
+    const x = bellX + s * 0.935
+    city.rod(m.metal, lead, [bellX, 44.584, bellZ], [x, 44.584, bellZ], 0.031)
+    city.rod(m.metal, lead, [x, 44.584, bellZ], [x - s * 0.21, 44.749, bellZ], 0.033)
+    city.rod(m.metal, lead, [x, 44.584, bellZ], [x - s * 0.21, 44.419, bellZ], 0.033)
+  }
   city.rod(m.metal, 0xd1ac66, [bellX, 43.45, bellZ], [bellX, 45.11, bellZ], 0.056)
   city.geometry(m.metal, 0xe7b94d, new THREE.SphereGeometry(0.206, 10, 8).translate(bellX, 43.65, bellZ))
   const sections = fronts.map((entry, i) => {
     const { x, z, angle, width: w, columns, depth: d, style, ridge } = entry
     const b = new Masonry()
     const section = stairSection(entry, ground)
-    const { miller, span, apron, back, front, count, run, stepEnd, base, rise, upper, radiusOffset } = section
+    const decor = details(b, m, entry)
+    const code = entry.code
+    const { miller, span, apron, back, front, count, stepEnd, base, rise, upper, radiusOffset } = section
+    const { landing, splitAt } = section
     const sideDoor = style === 'glass',
       eave = sideDoor ? upper + 3.887 : entry.eave,
       top = eave - 0.98
-    const columnRadius = Math.min(0.49, (top - upper) / 17.5, columns ? w / (columns * 4.7) : 0)
+    const columnRadius = Math.min(
+      code === 'SKN' ? 0.552 : 0.496,
+      (top - upper) / (style === 'arcade' ? 22 : 17.5),
+      columns ? w / (columns * (code === 'SKN' ? 4.21 : 4.67)) : 0,
+    )
     // The entrance bay is wider than the window bays. Leave at least 1.5 m
     // between plinths and distribute the remaining columns evenly out to the ends.
     const shaft = (j: number) => {
       const q = j - (columns - 1) / 2
       const outer = span - 0.82
+      if (code === 'SYM') return Math.sign(q) * [1.278, 3.018, 4.013][Math.floor(Math.abs(q))]
       const inner = Math.max(outer / (columns - 1), 0.757 + 1.42 * columnRadius)
       return Math.sign(q) * THREE.MathUtils.lerp(inner, outer, (Math.abs(q) - 0.5) / (columns / 2 - 1))
     }
@@ -121,29 +164,64 @@ export function entries(
       b.box(m.solid, ivory, apron + 0.19, upper + 3.418, 0, 0.19, 0.502, w + 0.118)
       b.box(m.metal, lead, apron + 0.19, upper + 3.685, 0, 0.275, 0.112, w + 0.272)
     } else {
-      surround(b, m, entry.code, back, upper, span, top, apron)
+      decor.roof()
+      surround(b, m, code, back, upper, span, top, apron)
+      const arcade = style === 'arcade'
+      const ashlar = ['MMH', 'WDS', 'ESJ'].includes(code)
+      const stucco = miller
+      const pale = code === 'SKN' ? 0xddcdb9 : ivory
       // Brick back wall, wood-framed fanlights and doors in the shadow of the porch.
-      b.box(m.brick, 0xbfa898, back - 0.17, (eave + base) / 2 - 0.55, 0, 0.48, eave - base + 1.1, w, 3.45)
+      b.box(
+        ashlar ? m.stone : m.brick,
+        ashlar ? 0xf9f5ed : 0xe4cec2,
+        back - 0.17,
+        (eave + base) / 2 - 0.55,
+        0,
+        0.48,
+        eave - base + 1.1,
+        w,
+        3.45,
+      )
+      if (ashlar) {
+        for (let row = 0; row * 0.502 < top - upper; row++) {
+          const y = upper + row * 0.502
+          b.box(m.solid, 0xc7bca8, back + 0.074, y, 0, 0.011, 0.011, w)
+          for (let u = -span + (row % 2 ? 0.523 : 1.046); u < span; u += 1.046)
+            b.box(m.solid, 0xc9bfae, back + 0.074, y + 0.251, u, 0.012, 0.502, 0.009)
+        }
+      }
+      if (stucco) {
+        const breadth = 8.31
+        b.box(m.stone, 0xe6dfd4, back + 0.101, (top + upper) / 2, 0, 0.141, top - upper, breadth)
+        for (let j = 1; j <= 2; j++) {
+          const y = upper + ((top - upper) * j) / 3
+          for (const v of [-0.105, 0, 0.105])
+            b.box(m.solid, v ? ivory : sandstone, back + 0.228, y + v, 0, 0.14, 0.086, breadth)
+        }
+      }
       const door = (u: number) => {
         b.box(m.stone, trim, back + 0.11, upper + 1.45, u, 0.21, 2.94, 2.38)
-        if (style === 'lintel' || style === 'brick') {
-          b.box(m.stone, ivory, back + 0.25, upper + 3.156, u, 0.35, 0.827, 2.479)
-          b.box(m.metal, lead, back + 0.421, upper + 3.105, u, 0.06, 0.541, 2.061)
-          for (const t of [-1, 0, 1])
-            b.front(m.glass, 0xd4e8e9, back + 0.458, upper + 3.105, u + t * 0.661, 0.605, 0.463)
-          b.box(m.solid, ivory, back + 0.301, upper + 3.603, u, 0.417, 0.139, 2.715)
-        } else {
-          b.rod(m.solid, ivory, [back + 0.13, upper + 2.8, u], [back + 0.3, upper + 2.8, u], 1.17, 24)
-          b.rod(m.metal, lead, [back + 0.27, upper + 2.8, u], [back + 0.32, upper + 2.8, u], 1.02, 24)
+        if (!arcade) {
+          decor.transom(back + 0.31, upper + 3.045, u, 2.066, 0.519)
+          b.box(m.solid, ivory, back + 0.301, upper + 3.421, u, 0.417, 0.139, 2.715)
+          if (!miller && code !== 'TYD' && code !== 'MMH') {
+            decor.pediment(back + 0.56, upper + 3.535, u, 1.442, 0.607)
+            if (['WDS', 'SYM', 'LEE'].includes(code))
+              decor.shield(back + 0.648, upper + 3.716, 0.266, 0xc5b69d)
+          }
         }
-        b.box(m.metal, lead, back + 0.29, upper + 1.405, u, 0.17, 2.81, 2.08)
+        b.box(m.metal, ivory, back + 0.29, upper + 1.405, u, 0.17, 2.81, 2.08)
         if (u === 0) {
           leaves.trim(b, entry, entry.code, back + 0.485, upper, 0.951, 2.39)
           for (const side of [-1, 1])
             b.front(m.glass, 0xc7d9db, back + 0.39, upper + 2.63, side * 0.48, 0.91, 0.259)
         } else {
           for (const sign of [-1, 1]) {
-            b.front(m.glass, 0xbdced3, back + 0.39, upper + 1.61, u + sign * 0.5, 0.86, 2.07)
+            b.front(m.glass, 0xbdced3, back + 0.39, upper + 1.814, u + sign * 0.5, 0.736, 1.379)
+            for (const h of [1.52, 1.961])
+              b.box(m.solid, ivory, back + 0.412, upper + h, u + sign * 0.5, 0.036, 0.036, 0.749)
+            b.box(m.solid, ivory, back + 0.412, upper + 1.814, u + sign * 0.5, 0.036, 1.379, 0.036)
+            b.box(m.stone, trim, back + 0.396, upper + 0.623, u + sign * 0.5, 0.071, 0.712, 0.741)
             const handle = u + sign * 0.1
             for (const y of [1.01, 1.33])
               b.box(m.metal, 0x866c42, back + 0.453, upper + y, handle, 0.136, 0.034, 0.042)
@@ -161,73 +239,173 @@ export function entries(
           b.box(m.metal, 0x384345, back + 0.396, upper + 1.388, u, 0.029, 2.716, 0.027)
         }
         b.box(m.stone, ivory, back + 0.443, upper + 0.017, u, 0.195, 0.034, 2.12)
-        if (style !== 'lintel' && style !== 'brick')
-          for (let a = 0; a <= Math.PI; a += Math.PI / 6)
-            b.rod(
-              m.solid,
-              sandstone,
-              [back + 0.36, upper + 2.8, u],
-              [back + 0.36, upper + 2.8 + 1.02 * Math.sin(a), u + 1.02 * Math.cos(a)],
-              0.022,
-              5,
-            )
       }
-      const window = (u: number, v: number) => {
-        b.box(m.solid, trim, back + 0.15, v, u, 0.21, 2.39, 1.53)
-        b.front(m.glass, 0xd8e9e8, back + 0.28, v, u, 1.31, 2.17)
-        for (const dy of [-0.74, -0.37, 0, 0.37, 0.74])
-          b.box(m.solid, trim, back + 0.302, v + dy, u, 0.05, 0.038, 1.33)
-        b.box(m.solid, trim, back + 0.299, v, u, 0.062, 2.2, 0.048)
-        b.box(m.stone, ivory, back + 0.22, v - 1.27, u, 0.39, 0.15, 1.73)
+      const window = (u: number, v: number, scale = 1) => {
+        const w = Math.min(1.39, (pitches() - 0.34) * 0.862),
+          h = 2.12 * scale
+        b.box(m.solid, trim, back + 0.147, v, u, 0.211, h + 0.15, w + 0.145)
+        b.front(m.glass, 0xd8e9e8, back + 0.28, v, u, w, h)
+        for (let i = -2; i <= 2; i++)
+          b.box(m.solid, ivory, back + 0.302, v + (h * i) / 6, u, 0.05, i === 0 ? 0.057 : 0.028, w + 0.01)
+        for (let i = -1; i <= 1; i++) b.box(m.solid, ivory, back + 0.299, v, u + (i * w) / 4, 0.059, h, 0.027)
+        b.box(m.stone, ivory, back + 0.22, v - h * 0.5 - 0.122, u, 0.39, 0.131, w + 0.26)
       }
-      const arcade = style === 'arcade'
-      const plinth = arcade ? upper + 4.56 : upper
-      const spread = (w - 1.64) / (columns - 1)
+      function pitches() {
+        return (w - 1.64) / (columns - 1)
+      }
+      const court = code === 'TYD'
+      const plinth = arcade ? upper + 3.805 : court ? upper + 3.422 : upper
+      const high = top - upper > 9.56 && ['SYM', 'SKN', 'TYD'].includes(code)
+      const windowCenters = Array.from({ length: columns - 1 }, (_, j) => (shaft(j) + shaft(j + 1)) / 2)
+      const mid = (columns - 2) / 2
       for (let j = 0; j < columns - 1; j++) {
-        const u = (j - (columns - 2) / 2) * spread
-        if (arcade || j === (columns - 2) / 2 || ((miller || i === 5) && Math.abs(u) <= spread * 1.1)) door(u)
-        else window(u, upper + 1.87)
-        window(u, top - 1.83)
-        if (top - upper > 10.15) window(u, (top + upper) * 0.5 + 0.25)
+        if (court) continue
+        if (code === 'SYM' && (j === 0 || j === columns - 2)) continue
+        const u = windowCenters[j]
+        if (j === mid || (miller && Math.abs(j - mid) === 1)) door(u)
+        else if (!arcade || Math.abs(j - mid) === 1) window(u, upper + 1.744, 0.926)
+        if (!arcade && high) window(u, (upper + top) * 0.5 + 0.317)
+        if (!miller || Math.abs(j - mid) > 1) window(u, top - 1.774, high ? 0.94 : 0.98)
+        else window(u, top - 1.352, 0.693)
+        if (arcade) window(u, plinth + 1.553)
       }
-
-      if (arcade) {
-        // Chincoteague has a stone arcade carrying the upper colonnade.
-        for (let j = 0; j < columns; j++) {
-          const u = shaft(j)
-          for (let i = 0; i < 8; i++)
+      if (court) {
+        // North court of Tydings. The visitor enters at the arched
+        // ground storey, underneath the raised four-column balcony.
+        door(0)
+        for (const sign of [-1, 1]) {
+          const q = (span + 1.428) * 0.5
+          for (let row = 0; row < 7; row++) {
             b.box(
               m.stone,
-              i % 2 === 0 ? 0xe2d7c5 : 0xeee5d7,
-              front,
-              upper + 0.168 + 0.336 * i,
-              u,
-              1.25,
-              0.327,
-              1.142,
-            )
-          b.box(m.solid, ivory, front, upper + 2.652, u, 1.381, 0.165, 1.32)
-          if (j === columns - 1) continue
-          const middle = (u + shaft(j + 1)) / 2
-          // Radial cut stone voussoirs and a shallow projecting keystone.
-          for (let k = -7; k <= 7; k++) {
-            const angle = (k * Math.PI) / 15
-            const g = new THREE.BoxGeometry(k === 0 ? 1.376 : 1.233, k === 0 ? 0.601 : 0.479, 0.292)
-            b.geometry(
-              m.stone,
-              k === 0 ? ivory : trim,
-              g
-                .rotateX(angle)
-                .translate(front, upper + 2.666 + 1.344 * Math.cos(angle), middle + 1.344 * Math.sin(angle)),
+              row % 2 ? 0xdfd3c0 : 0xd9cbb7,
+              front - 0.56,
+              upper + (row + 0.5) * 0.367,
+              q * sign,
+              2.286,
+              0.362,
+              span - 1.422,
             )
           }
-          for (const s of [-1, 1]) {
-            b.box(m.stone, sandstone, front, upper + 3.423, middle + s * 1.607, 1.123, 1.63, 0.433)
-            b.box(m.stone, trim, front, upper + 3.819, middle + s * 1.232, 1.112, 0.891, 0.484)
-          }
+          b.box(m.stone, sandstone, front - 0.56, upper + 2.863, q * sign, 2.289, 0.602, span - 1.42)
+          b.box(m.metal, lead, front + 0.628, upper + 2.264, sign * 2.218, 0.208, 0.115, 0.369)
+          b.box(m.lamp, ivory, front + 0.709, upper + 2.043, sign * 2.218, 0.212, 0.339, 0.201)
+          b.box(m.metal, lead, front + 0.695, upper + 1.84, sign * 2.218, 0.252, 0.061, 0.286)
         }
-        b.box(m.stone, trim, front, upper + 4.258, 0, 1.26, 0.415, w)
-        b.box(m.solid, ivory, front, upper + 4.477, 0, 1.523, 0.186, w + 0.263)
+        for (let j = 0; j < 19; j++) {
+          const a = -1.429 + (j * 2.858) / 19,
+            d = a + 2.858 / 19
+          const h = (u: number) => upper + 2.471 + 0.43 * (1 - (u * u) / 2.045)
+          const edge = front + 0.588
+          b.face(m.stone, j === 9 ? ivory : trim, [
+            [edge, h(d), d],
+            [edge, h(a), a],
+            [edge, plinth - 0.183, a],
+            [edge, plinth - 0.183, d],
+          ])
+          b.face(m.stone, sandstone, [
+            [edge, h(a), a],
+            [front - 1.602, h(a), a],
+            [front - 1.602, h(d), d],
+            [edge, h(d), d],
+          ])
+        }
+        b.box(m.stone, trim, front - 0.548, plinth - 0.132, 0, 2.412, 0.261, w + 0.183)
+        decor.balcony(front + 0.578, plinth, span - 0.062)
+        b.box(m.stone, ivory, back + 0.16, plinth + 2.332, 0, 0.206, 4.686, 3.233)
+        for (const side of [-1, 1]) {
+          b.box(m.solid, 0xe9e8df, back + 0.304, plinth + 0.77, side * 0.643, 0.14, 1.525, 1.244)
+          b.box(m.stone, sandstone, back + 0.405, plinth + 0.866, side * 0.643, 0.089, 0.906, 0.919)
+        }
+        decor.disk(back + 0.411, plinth + 1.556, 0, 0.697, true)
+        for (const side of [-1, 0, 1]) window(side * 1.175, plinth + 3.448, 0.719)
+        for (const h of [2.521, 4.378])
+          b.box(m.stone, ivory, back + 0.307, plinth + h, 0, 0.182, 0.175, 3.655)
+        window(0, top - 0.991, 0.727)
+      }
+      if (code === 'HJP') {
+        // The top row continues across the roof of the low flat portico.
+        for (const u of [-3.363, -1.12, 1.12, 3.363]) window(u, 25.68, 0.924)
+        b.box(m.stone, sandstone, 0.162, 23.509, 0, 0.251, 0.219, w + 7.24)
+      }
+      if (code === 'TLF') {
+        b.box(m.brick, 0xe7d4c4, back - 0.206, eave + 1.464, 0, 0.423, 3.021, w, 3.451)
+        for (const v of [-5.159, -2.58, 0, 2.58, 5.159]) window(v, eave + 1.522, 0.614)
+        b.box(m.solid, ivory, back + 0.079, eave + 2.712, 0, 0.664, 0.628, w + 0.703)
+        b.box(m.solid, trim, back + 0.15, eave + 3.071, 0, 0.732, 0.144, w + 0.915)
+      }
+      if (miller) {
+        for (const u of [-2.67, 0, 2.67]) {
+          b.box(m.stone, 0xd0c3ab, back + 0.195, upper + 4.737, u, 0.181, 1.213, 2.27)
+          b.box(m.stone, 0xe5dcce, back + 0.288, upper + 4.737, u, 0.081, 0.953, 2.037)
+        }
+      }
+      if (arcade) {
+        // Three segmental arches with continuous voussoirs and an iron
+        // balcony. Only the central opening is a public through-door.
+        const spring = upper + 2.689
+        for (let j = 0; j < columns; j++) {
+          const u = shaft(j)
+          for (let k = 0; k < 8; k++) {
+            const h = (spring - upper) / 8
+            b.box(
+              m.stone,
+              k % 2 ? 0xe3d7c4 : 0xe9decb,
+              front,
+              upper + h * (k + 0.5),
+              u,
+              1.019,
+              h - 0.004,
+              1.071,
+            )
+          }
+          b.box(m.stone, ivory, front, spring - 0.068, u, 1.123, 0.162, 1.19)
+          b.box(m.stone, trim, front, plinth - 0.777, u, 1.023, 0.719, 1.073)
+          if (j === 1 || j === 2) {
+            b.box(m.metal, lead, front + 0.642, upper + 2.793, u, 0.301, 0.093, 0.262)
+            b.box(m.lamp, ivory, front + 0.714, upper + 2.554, u, 0.192, 0.341, 0.16)
+            b.box(m.metal, lead, front + 0.709, upper + 2.345, u, 0.228, 0.061, 0.211)
+          }
+          if (j === columns - 1) continue
+          const middle = windowCenters[j]
+          if (j === 1) {
+            b.box(m.solid, ivory, back + 0.236, plinth + 1.579, 0, 0.167, 2.718, 2.553)
+            decor.transom(back + 0.342, plinth + 2.475, 0, 2.241, 0.622)
+            for (const sign of [-1, 1]) {
+              b.front(m.glass, 0xe4e6e4, back + 0.352, plinth + 1.347, sign * 0.498, 0.909, 1.401)
+              for (const h of [1.061, 1.577])
+                b.box(m.solid, ivory, back + 0.388, plinth + h, sign * 0.498, 0.047, 0.029, 0.91)
+            }
+          }
+          b.box(m.lamp, ivory, front - 0.832, upper + 2.824, middle, 0.188, 0.32, 0.181)
+          b.box(m.metal, lead, front - 0.832, upper + 3.018, middle, 0.271, 0.074, 0.246)
+          b.box(m.metal, lead, front - 0.832, upper + 2.631, middle, 0.224, 0.048, 0.219)
+          const r = (shaft(j + 1) - u) / 2 - 0.53
+          for (let k = 0; k < 13; k++) {
+            const l = ((2 * k) / 13 - 1) * r,
+              t = ((2 * (k + 1)) / 13 - 1) * r
+            const h = (v: number) => spring + 0.383 * (1 - (v * v) / (r * r))
+            const edge = front + (k === 6 ? 0.571 : 0.514)
+            const a: Point = [edge, h(l), middle + l],
+              c: Point = [edge, h(t), middle + t]
+            b.face(m.stone, k === 6 ? ivory : k % 2 ? trim : 0xded4c6, [
+              c,
+              a,
+              [edge, plinth - 0.25, middle + l],
+              [edge, plinth - 0.25, middle + t],
+            ])
+            b.face(m.stone, sandstone, [
+              [front - 0.509, h(l), middle + l],
+              a,
+              c,
+              [front - 0.509, h(t), middle + t],
+            ])
+          }
+          b.box(m.stone, trim, front, plinth - 0.489, middle, 1, 0.435, 2 * r + 0.065)
+        }
+        b.box(m.stone, trim, front, plinth - 0.309, 0, 1.07, 0.31, w)
+        b.box(m.solid, ivory, front, plinth - 0.09, 0, 1.336, 0.189, w + 0.267)
+        decor.balcony(front + 0.07, plinth, span - 0.739)
       }
       for (let j = 0; j < columns; j++) {
         const u = shaft(j),
@@ -253,11 +431,32 @@ export function entries(
             ].map(([scale, h]) => new THREE.Vector2(scale * r, h)),
             18,
           )
-          b.geometry(m.solid, ivory, column.translate(front, 0, u))
+          b.geometry(m.solid, pale, column.translate(front, 0, u))
+          if (['KEY', 'SYM', 'SKN', 'ESJ', 'HJP', 'MMH', 'TYD'].includes(code)) {
+            for (const sign of [-1, 1]) {
+              const v = u + sign * r * 0.923
+              b.rod(
+                m.stone,
+                pale,
+                [front + 0.632 * r, top - 0.356, v],
+                [front + 1.027 * r, top - 0.356, v],
+                0.345 * r,
+                10,
+              )
+              b.rod(
+                m.stone,
+                sandstone,
+                [front + 1.032 * r, top - 0.356, v],
+                [front + 1.064 * r, top - 0.356, v],
+                0.186 * r,
+                9,
+              )
+            }
+          }
         }
         b.box(m.stone, trim, front, plinth + 0.08, u, 2.84 * r, 0.16, 2.84 * r)
         b.box(m.solid, ivory, front, top - 0.1, u, 2.83 * r, 0.22, 2.83 * r)
-        if (miller || style === 'fluted' || style === 'flat') {
+        if (miller || code === 'TYD' || code === 'KEY') {
           for (let k = 0; k < 16; k++) {
             const a = (k * Math.PI) / 8
             b.rod(
@@ -288,6 +487,22 @@ export function entries(
       }
       const relief = apron + 0.32
       const peak = ridge - eave
+      if (code === 'SYM' || code === 'SKN') {
+        for (let j = 0; j < columns; j++)
+          for (let k = -2; k <= 2; k++) {
+            const ang = k * 0.591,
+              r = columnRadius
+            const dx = r * Math.cos(ang),
+              dz = r * Math.sin(ang)
+            const point = (scale: number, y: number): Point => [
+              front + dx * scale,
+              top - y,
+              shaft(j) + dz * scale,
+            ]
+            b.rod(m.stone, trim, point(0.908, 0.657), point(1.121, 0.428), 0.046, 5)
+            b.rod(m.stone, ivory, point(1.121, 0.428), point(1.157, 0.32), 0.065, 5)
+          }
+      }
       if (style === 'flat') {
         b.box(m.stone, trim, apron - d / 2, eave + 0.317, 0, d + 0.427, 0.519, w + 0.073)
         b.box(m.solid, ivory, apron - d / 2, eave + 0.628, 0, d + 0.657, 0.141, w + 0.317)
@@ -312,23 +527,43 @@ export function entries(
       }
       for (let u = -span + 0.11; u < span; u += 0.34)
         b.box(m.solid, ivory, apron + 0.45, eave - 0.287, u, 0.21, 0.139, 0.117)
-      if (!miller && style !== 'flat') {
-        b.rod(m.solid, trim, [relief, eave + peak * 0.42, 0], [relief + 0.1, eave + peak * 0.42, 0], 0.61, 24)
-        b.rod(
-          m.metal,
-          lead,
-          [relief + 0.09, eave + peak * 0.42, 0],
-          [relief + 0.15, eave + peak * 0.42, 0],
-          0.486,
-          24,
-        )
-        for (let k = -2; k < 3; k++)
-          b.box(m.solid, sandstone, relief + 0.16, eave + peak * 0.42 + 0.141 * k, 0, 0.05, 0.039, 0.73)
+      if (style !== 'flat') decor.ornament(relief, eave, peak)
+      if (code === 'WDS' || code === 'TYD') {
+        for (const s of [-1, 1])
+          b.geometry(
+            m.stone,
+            trim,
+            new THREE.TorusGeometry(0.135, 0.025, 5, 16)
+              .rotateY(Math.PI / 2)
+              .translate(apron + 0.295, eave - 0.516, s * span * 0.842),
+          )
       }
     }
-    b.box(m.stone, sandstone, back + d / 2, upper - 0.92, 0, d + 0.9, 1.84, w)
+    const thickness = Math.max(upper - base + 0.28, 1.84)
+    b.box(m.stone, sandstone, back + d / 2, upper - thickness / 2, 0, d + 0.9, thickness, w)
+    const level = apron + 0.44 + 0.37 * splitAt,
+      flat = upper - rise * splitAt
+    if (landing) {
+      b.box(
+        code === 'KEY' ? m.stone : m.brick,
+        code === 'KEY' ? trim : 0xf5ded6,
+        level + 0.5 * landing,
+        flat - 0.78,
+        0,
+        landing + 0.011,
+        1.56,
+        w,
+        3.456,
+      )
+      b.box(m.stone, ivory, level + landing - 0.076, flat - 0.042, 0, 0.152, 0.09, w + 0.044)
+      for (const sign of [-1, 1]) {
+        const u = (span - 0.269) * sign
+        b.box(m.brick, 0xead2bf, level + landing * 0.5, flat - 0.302, u, landing + 0.067, 1.27, 0.413, 3.45)
+        b.box(m.stone, trim, level + landing * 0.5, flat + 0.36, u, landing + 0.119, 0.117, 0.466)
+      }
+    }
     for (let j = 0; j < count; j++) {
-      const center = apron + 0.44 + (j + 0.5) * 0.37
+      const center = apron + 0.44 + (j + 0.5) * 0.37 + (j >= splitAt ? landing : 0)
       if (radiusOffset) {
         const y = upper - (j + 1) * rise
         const rounded = (px: number) => radiusOffset * (1 - (px / span) ** 2)
@@ -354,19 +589,59 @@ export function entries(
           b.rod(m.solid, ivory, [x, y, left], [q, y, right], 0.022, 5)
         }
       } else {
-        b.box(m.stone, trim, center, upper - (j + 1) * rise - 0.56, 0, 0.38, 1.12, w)
+        b.box(m.stone, trim, center, upper - (j + 1) * rise - thickness * 0.5, 0, 0.38, thickness, w)
         b.box(m.solid, ivory, center + 0.18, upper - (j + 1) * rise - 0.016, 0, 0.047, 0.032, w)
       }
     }
-    const rails = [-span + 0.23, span - 0.23]
-    if (miller) rails.push(-2.58, 2.58)
-    for (const u of rails) {
-      b.rod(m.metal, lead, [apron + 0.44, upper + 0.89, u], [stepEnd, base + 0.89, u], 0.038)
-      for (const t of [0, 0.5, 1]) {
-        const px = apron + 0.44 + run * t,
-          py = upper - (upper - base) * t
-        b.rod(m.metal, lead, [px, py - 0.21, u], [px, py + 0.89, u], 0.033)
+    const cheeks = count >= 7 && !radiusOffset
+    const rails = [-span + (cheeks ? 0.399 : 0.23), span - (cheeks ? 0.399 : 0.23)]
+    const segments = landing
+      ? [
+          [apron + 0.44, level, upper, flat],
+          [level, level + landing, flat, flat],
+          [level + landing, stepEnd, flat, base],
+        ]
+      : [[apron + 0.44, stepEnd, upper, base]]
+    for (const [x0, x1, y0, y1] of segments) {
+      if (!cheeks || y0 === y1) continue
+      const dx = x1 - x0,
+        dy = y0 - y1,
+        n = Math.ceil(dx / 0.372)
+      for (const sign of [-1, 1]) {
+        const u = sign * (span - 0.187)
+        b.geometry(
+          m.stone,
+          0xe0d4bd,
+          new THREE.BoxGeometry(Math.hypot(dx, dy) + 0.255, 0.334, 0.446)
+            .rotateZ(-Math.atan2(dy, dx))
+            .translate((x0 + x1) / 2, (y0 + y1) / 2 + 0.074, u),
+        )
+        for (let i = 0; i <= n; i++)
+          b.box(
+            m.stone,
+            0xcbbca8,
+            x0 + (i * dx) / n,
+            y0 - (dy * i) / n - thickness * 0.5 - 0.01,
+            u,
+            0.373,
+            thickness,
+            0.349,
+          )
       }
+    }
+    if (miller || code === 'JMZ') rails.push(-2.58, 2.58)
+    if (code === 'CHC') rails.push(-1.68, 1.68)
+    for (const u of rails) {
+      for (const [x0, x1, y0, y1] of segments) {
+        b.rod(m.metal, lead, [x0, y0 + 0.89, u], [x1, y1 + 0.89, u], 0.038)
+        const n = Math.ceil((x1 - x0) / 1.99)
+        for (let j = 0; j < n; j++) {
+          const px = x0 + ((x1 - x0) * j) / n,
+            py = y0 + ((y1 - y0) * j) / n
+          b.rod(m.metal, lead, [px, py - 0.21, u], [px, py + 0.89, u], 0.033)
+        }
+      }
+      b.rod(m.metal, lead, [stepEnd, base - 0.21, u], [stepEnd, base + 0.89, u], 0.033)
     }
     for (const sign of [-1, 1]) {
       const side = sign * (span - 0.12)
@@ -379,6 +654,7 @@ export function entries(
     city.append(b, x, 0, z, angle)
     return {
       ...section,
+      code,
       eave,
       shaft,
       columns,
@@ -388,7 +664,7 @@ export function entries(
   })
   // Frieze lettering sits on the actual cornice. Keep unconfirmed faces
   // and both secondary ESJ canopies free of invented wayfinding labels.
-  const inscribed = (p: Facade) => p.style !== 'glass' && p.code !== 'HJP'
+  const inscribed = (p: Facade) => p.style !== 'glass'
   const letters = m.textured(
     pattern(2048, 128 * fronts.length, (ctx) => {
       ctx.font = '78px Georgia,serif'
@@ -421,9 +697,9 @@ export function entries(
     const { x, z, width, angle } = p
     const { eave } = sections[i]
     // Roughly 17–23 cm capitals, with a smaller setting on long names.
-    const halfHeight = p.name.length > 29 ? 0.177 : 0.231
+    const halfHeight = p.name.length > 29 ? 0.269 : 0.287
     const b = new Masonry()
-    const r = Math.min(0.413 * width, halfHeight * 16.16),
+    const r = Math.min(0.436 * width, halfHeight * 18.77),
       y = eave - 0.527,
       f = sections[i].apron + 0.279
     const top = 1 - (i + 0.015) / fronts.length,
@@ -453,12 +729,18 @@ export function entries(
         v = (x - p.x) * p.s + (z - p.z) * p.c
       const outer = toe(p, v)
       if (u < p.back - 1 || u > outer + (r || 0) || Math.abs(v) > p.span + (r || 0)) continue
+      if (r === undefined && p.landing) {
+        const distance = u - p.apron - 0.44 + 0.185
+        const run = distance - THREE.MathUtils.clamp(distance - p.splitAt * 0.37, 0, p.landing)
+        return p.upper - p.rise * THREE.MathUtils.clamp(run / 0.37, 0, p.count)
+      }
       if (r === undefined)
         return THREE.MathUtils.lerp(
           p.upper,
           p.base,
           THREE.MathUtils.clamp((u - p.apron - 0.44 + 0.185) / (outer - p.apron - 0.44), 0, 1),
         )
+      if (p.code === 'TYD' && u < p.front + 0.61 + r && Math.abs(v) > 1.42 - r) return true
       if (u < p.back + 0.38 + r) return true
       if (u <= p.apron + 0.44 + r && Math.abs(v) > p.span - 0.16 - r) return true
       if (u > p.apron + 0.44 - r && Math.abs(v) > p.span - 0.16 - r) return true

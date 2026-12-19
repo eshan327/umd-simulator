@@ -12,7 +12,7 @@ export function createLawn(
   phase: { value: number },
   contact: T.Texture,
 ) {
-  const span = 3.75,
+  const span = 3.21,
     side = 7,
     cells = 49
   const xyz: number[] = [],
@@ -24,23 +24,24 @@ export function createLawn(
       z = Math.sin(phi)
     // Separate narrow root sheaths, folding away from each other toward
     // the light. Each blade has its own lean, hue and tip height.
-    const w = 0.0051 - 0.00054 * b,
-      lean = 0.24 + b * 0.117
+    const w = 0.00417 - 0.00045 * b,
+      lean = 0.196 + b * 0.12,
+      spread = 0.0127
     xyz.push(
-      w * x,
+      (spread + w) * x,
       0,
-      w * z,
-      -w * x,
+      (spread + w) * z,
+      (spread - w) * x,
       0,
-      -w * z,
-      -lean * z + 0.18 * x,
+      (spread - w) * z,
+      -lean * z + 0.414 * x,
       1 - b * 0.14,
-      lean * x + 0.18 * z,
+      lean * x + 0.414 * z,
     )
     for (let i = 0; i < 3; i++) {
       normal.push(0.24 * x, 0.97, 0.24 * z)
-      if (i === 2) colors.push(0.164 + b * 0.011, 0.247 - 0.017 * b, 0.052)
-      else colors.push(0.029, 0.065, 0.009)
+      if (i === 2) colors.push(0.148 + b * 0.012, 0.228 - 0.013 * b, 0.048)
+      else colors.push(0.046, 0.097, 0.017)
     }
   }
   const position = new T.Float32BufferAttribute(xyz, 3)
@@ -66,16 +67,20 @@ export function createLawn(
       vec2 lawnUV=(vec2(root.x,-root.z)+vec2(${-west}.,${south}.))/vec2(${width}.,${depth}.);
       vec3 soil=textureLod(contact,lawnUV,0.).rgb;
       float reach=distance(center.xz,root.xz);
-      float vis=(1.-smoothstep(5.6,10.9,reach))*(1.-smoothstep(3.,12.,center.y-root.y));
+      float vis=(1.-smoothstep(4.05,9.43,reach))*(1.-smoothstep(3.,12.,center.y-root.y));
       vis*=1.-smoothstep(.052,.211,(soil.r-soil.b)*(.64+.88*seed));
       float patchiness=sin(root.x*1.55+.16*root.z)*sin(root.z*.95+.42*root.x);
-      float size=(.043+.037*heightSeed+.012*patchiness)*vis;
+      // Keep the photographed turf visible between the short upright
+      // clusters. Independent roots avoid dark pinpricks at eye level.
+      float swath=sin((root.z+.026*root.x)*1.237);
+      vis*=1.-smoothstep(.024,.099,climate.w);
+      float size=(.037+.034*heightSeed+.008*patchiness)*vis;
       float wind=sin(phase*1.66+root.x*.9+root.z*.6)*(.9+climate.z);
-      offset=position.y>0.?size*(offset+vec2(.13*wind,.05)):offset*vis;
+      offset=position.y>0.?size*(offset+vec2(.123*wind,.13*swath)):offset*vis;
       vec3 transformed=root+vec3(offset.x,-.005+size*position.y,offset.y);
       float straw=smoothstep(.866,.996,fract(seed*17.))*(1.-climate.y);
       vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(1.96,1.,1.31),straw);
-      vColor.rgb*=vec3(1.+climate.x*.77,1.-climate.x*.24,1.+climate.y*.44)*(.77+seed*.46+.16*patchiness)*soil.r*(1.-.25*climate.z);
+      vColor.rgb*=vec3(1.+climate.x*.77,1.-climate.x*.24,1.+climate.y*.44)*(.796+seed*.371+.105*patchiness-.077*swath)*soil.r*(1.-.25*climate.z);
     `,
       )
     s.fragmentShader = s.fragmentShader.replace(

@@ -37,8 +37,9 @@ async function fixture() {
   return result.output.find((c) => c.isEntry).code
 }
 
-function verify() {
-  const { createInterior, program, buildings, Raycaster, Vector3 } = window.School
+function verify(code) {
+  const { createInterior, program, buildings: roster, Raycaster, Vector3 } = window.School
+  const buildings = roster.filter((b) => b.code === code)
   let floors = 0,
     windows = 0,
     transitions = 0,
@@ -180,11 +181,41 @@ function verify() {
               }
             }
           }
-        } else if (!reachable(seat.standX, seat.standZ)) unreachable++
+        } else if (!reachable(seat.standX, seat.standZ)) {
+          check(
+            false,
+            model.zone(seat.x, seat.z) +
+              ' seat ' +
+              [seat.x, seat.z, seat.standX, seat.standZ].map((v) => v.toFixed(2)).join('/') +
+              (blocked(seat.standX, seat.standZ, 0.26) ? ' blocked' : ' no approach'),
+          )
+          unreachable++
+        }
         seats++
       }
       check(!unreachable, unreachable + ' unreachable seats')
+      const known =
+        id === 'ESJ 1'
+          ? { 1204: 150, 1206: 153, 1208: 153, 1210: 153, 1212: 317, 1230: 169, 1232: 164 }
+          : id === 'CHC 2'
+            ? { '2113 · Conference room': 647 }
+            : id === 'TLF 2'
+              ? { 2100: 529 }
+              : {}
+      for (const [name, area] of Object.entries(known)) {
+        const q = model.markers.find((item) => item.label === name)
+        check(q && Math.abs(q.w * q.d - area * 0.09290304) < 0.01, 'room area ' + name)
+      }
       const layout = program(b, floor)
+      if (id === 'ESJ 1')
+        for (const number of ['1204', '1206', '1208', '1210', '1212', '1230', '1232']) {
+          check(zones.has(number), 'unreachable huddle room ' + number)
+          check(
+            model.seats.filter((q) => model.zone(q.x, q.z) === number).length ===
+              (number === '1212' ? 10 : 6),
+            'huddle seats ' + number,
+          )
+        }
       if (floor === '1' && ['KEY', 'TLF'].includes(b.code)) {
         const z = -model.depth / 2 + 0.95
         check(reachable(0, z), 'unreachable connecting door')
@@ -199,10 +230,11 @@ function verify() {
         const room = model.markers.find((item) => item.label.startsWith(label))
         check(!!room, 'no room marker for ' + hall.number)
         if (!room) continue
-        check(
-          Math.abs(room.w * room.d - hall.inventoryFt2 * 0.09290304) < 0.01,
-          hall.number + ' inventory area',
-        )
+        if (hall.inventoryFt2 !== null)
+          check(
+            Math.abs(room.w * room.d - hall.inventoryFt2 * 0.09290304) < 0.01,
+            hall.number + ' inventory area',
+          )
         const aisleSeats = model.seats.filter((q) => model.zone(q.x, q.z).startsWith(label))
         if (b.code === 'ESJ' && hall.number === '1202')
           check(aisleSeats.length === 132, '1202 missing chairs')
@@ -294,11 +326,27 @@ function verify() {
         Object.assign(climate, saved)
         const n = model.seats.filter((q) => model.zone(q.x, q.z) === '0102').length
         check(n === 32, 'expected 32 seats in 0102, found ' + n)
-        chairs += n
-        halls++
       }
       for (const room of layout.rooms.slice(0, 4 * layout.columns)) {
         check(zones.has(room.title), 'unreachable ' + room.title)
+        if (room.teaching) {
+          const { number, capacity, inventoryFt2 } = room.teaching
+          const footprint = model.markers.find((v) => v.label === number)
+          check(
+            Math.abs(footprint.w * footprint.d - inventoryFt2 * 0.09290304) < 0.01,
+            'area mismatch ' + number,
+          )
+          const geometry = instances.find((g) => g.name === b.code + ' ' + number + ' · seating')
+          check(geometry?.count === capacity, 'chair count ' + number)
+          const targets = model.seats.filter((q) => model.zone(q.x, q.z) === number)
+          check(targets.length > 0, 'no usable seats in ' + number)
+          check(
+            targets.every((q) => Math.abs(q.y - model.surface(q.x, q.z) - 0.5) < 0.045),
+            'chair height ' + number,
+          )
+          chairs += geometry?.count ?? 0
+          halls++
+        }
         visits++
       }
       check(model.lanes.length >= 1, 'no pedestrian lanes')
@@ -345,8 +393,15 @@ test('All indoor destinations and transitions are reachable', async (t) => {
   try {
     const page = await browser.newPage({ viewport: { width: 1, height: 1 } })
     await page.addScriptTag({ content: bundle })
-    const { failures, ...summary } = await page.evaluate(verify)
+    const summary = {},
+      failures = []
+    for (const code of await page.evaluate(() => window.School.buildings.map((b) => b.code))) {
+      const { failures: errors, ...stats } = await page.evaluate(verify, code)
+      failures.push(...errors)
+      for (const [k, v] of Object.entries(stats)) summary[k] = (summary[k] ?? 0) + v
+    }
     t.diagnostic(JSON.stringify(summary))
+    if (summary.halls !== 92 || summary.chairs !== 5570) throw new Error('incomplete classroom coverage')
     if (failures.length) throw new Error(failures.join('\n'))
   } finally {
     await browser.close()

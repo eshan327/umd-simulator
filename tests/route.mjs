@@ -146,7 +146,10 @@ function checkRoutes() {
           : trees.blocked(x, z, r)
             ? 'tree or lamp'
             : ''
-  const player = new Walker((x, z, r) => Boolean(blocker(x, z, r)), [...pool.seats, ...details.seats])
+  const player = new Walker(
+    (x, z, r) => Boolean(blocker(x, z, r)),
+    [...pool.seats, ...details.seats, ...arch.chairs],
+  )
   check(arrivals.length >= 3, 'Missing fast travel destinations')
   for (const dest of arrivals) check(player.place(dest), 'Blocked arrival at ' + dest.name)
 
@@ -170,7 +173,7 @@ function checkRoutes() {
   })
   // Test every physical seat, including the one reserved for a student during normal play.
   check(pool.seats.length > 0, 'Missing fountain seats')
-  for (const seat of [...pool.seats, ...details.seats]) {
+  for (const seat of [...pool.seats, ...details.seats, ...arch.chairs]) {
     const p = { x: seat.standX, z: seat.standZ, yaw: seat.yaw, pitch: 0 }
     const at = p.x + ', ' + p.z
     check(player.place(p), 'Blocked standing point at ' + at)
@@ -249,6 +252,10 @@ function checkRoutes() {
   }
 
   // Probe actual blockers, too. An empty collision set would otherwise pass every traversal.
+  check(!player.clear(164.878, -4.409), 'Memorial planting admits player')
+  check(!player.clear(-186.49, 10.773), 'Library retaining wall admits player')
+  check(arch.chairs.length >= 2, 'Administration chairs missing')
+  for (const seat of arch.chairs) check(!player.clear(seat.x, seat.z), 'Adirondack chair admits player')
   check(!player.clear(-198.6, 3.8), 'Bronze plinth admits player')
   check(player.clear(-197.2, 3.8), 'Terrapin approach is blocked')
   check(!player.clear(-208.4, 0.4), 'Library doors admit the player')
@@ -320,6 +327,27 @@ function checkRoutes() {
   }
   check(!clearances.length, clearances.join(' / '))
   const sideChecks = []
+  sideChecks.push(
+    inspect(
+      'ESJ west terrace',
+      [
+        [-13.774, -121.31],
+        [2.56, -121.31],
+        [2.56, -116.62],
+      ],
+      0.036,
+    ),
+  )
+  sideChecks.push(
+    inspect(
+      'ESJ upper walk',
+      [
+        [-13.774, -125.12],
+        [2.47, -125.12],
+      ],
+      0.036,
+    ),
+  )
   for (const z of [-11.45, 10.83]) {
     const transect = [
       [-192, 0],
@@ -390,7 +418,7 @@ function checkRoutes() {
     report.join(' / '),
     arrivals.length +
       ' arrivals and ' +
-      (pool.seats.length + details.seats.length) +
+      (pool.seats.length + details.seats.length + arch.chairs.length) +
       ' seat round trips clear',
   ]
 }

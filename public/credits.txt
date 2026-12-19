@@ -58,14 +58,19 @@ Local adjustments model steps, the sundial and fountain aprons.
 Campus life
 -----------
 
-University of Maryland campus map and course schedule
+University of Maryland campus map, course schedule and classroom catalog
 https://maps.umd.edu/
-https://app.testudo.umd.edu/soc/202608/GVPT
+https://app.testudo.umd.edu/soc/202608/
+https://25live.collegenet.com/pro/umd#!/home/search/location/list
+https://www.facilities.umd.edu/info-resources/building-inventory
 
-The GVPT170 example draws on public fall 2026 meeting times. The
-students, conversations, friendships, attendance and individual trips
-are fictional. Building hours and floor layouts are simulated. Consult
-the university for current schedules, access and directions.
+Selected Fall 2026 meeting times and rooms come from Testudo for
+GVPT170, ECON200, HIST200, HIST250, HIST254, HIST467, SPAN103, MATH140
+and ANTH240. Public classroom listings and reference photographs
+informed the modeled rooms, chair counts and exterior details.
+The students, instructors, conversations, friendships, attendance and
+individual trips are fictional. Building hours and floor layouts are
+simulated. Consult the university for current schedules and access.
 
 Art and sound
 -------------
@@ -96,16 +101,19 @@ interprets a campus tradition. The four lighting previews are scene views.
 Sound recordings edited for this project · Freesound · CC0 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
 
-Fission9 · Hiking Boot Footsteps on Stone and Grass
+steps.wav · Fission9 · Hiking Boot Footsteps on Stone and Grass
 https://freesound.org/people/Fission9/sounds/521590/
 https://freesound.org/people/Fission9/sounds/521587/
+
+falls.mp3 · Composite of three field recordings
 Brikaro · Waterfall_Small
 https://freesound.org/people/Brikaro/sounds/855677/
 Tom_Kaszuba · Waterfall medium size.
 https://freesound.org/people/Tom_Kaszuba/sounds/660254/
 Nox_Sound · Ambiance_Fountain_Small_Loop_Stereo.wav
 https://freesound.org/people/Nox_Sound/sounds/676173/
-IENBA · Small Crowd Walla
+
+hall.mp3 · IENBA · Small Crowd Walla
 https://freesound.org/people/IENBA/sounds/653920/
 
 These recordings are independent of the university. Web Audio adds wind,
@@ -124,7 +132,8 @@ Software, type and icons
 Three.js · https://threejs.org/ · MIT
 Meshoptimizer · https://github.com/zeux/meshoptimizer · MIT
 KTX-Parse · https://github.com/donmccurdy/ktx-parse · MIT
-ZstdDec · https://github.com/donmccurdy/zstddec · MIT
+ZstdDec wrapper · https://github.com/donmccurdy/zstddec-wasm · MIT
+Zstandard decoder · https://github.com/facebook/zstd · BSD 3-Clause
 Basis Universal · https://github.com/BinomialLLC/basis_universal
 Apache License 2.0 · See assets/people/Apache-2.0.txt
 
@@ -162,6 +171,37 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+BSD License
+
+For Zstandard software
+
+Copyright (c) 2016-present, Yann Collet, Facebook, Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice, this
+ list of conditions and the following disclaimer.
+
+ * Redistributions in binary form must reproduce the above copyright notice,
+ this list of conditions and the following disclaimer in the documentation
+ and/or other materials provided with the distribution.
+
+ * Neither the name Facebook nor the names of its contributors may be used to
+ endorse or promote products derived from this software without specific
+ prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Lucide and Feather icons
 

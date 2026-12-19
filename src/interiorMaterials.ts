@@ -1,8 +1,10 @@
 import * as T from 'three'
+import { climate } from './environment'
 import type { projection } from './lecture'
 import { Masonry, pattern, surfacePattern } from './archMesh'
 import { weather } from './conditions'
 import type { Wing } from './interiorProgram'
+import { floorLight, roomLighting } from './interiorLight'
 
 /** One wall opening. The aperture center and dimensions are in metres in floor
  * space. Rotate +Z by yaw to obtain the inward normal of its glass. */
@@ -12,6 +14,7 @@ export type IndoorWindow = {
   z: number
   width: number
   height: number
+  shade: number
   yaw: number
 }
 
@@ -29,6 +32,7 @@ export function interiorMaterials(
   landingHalfWidth: number,
   backWindows: boolean,
   sill: number,
+  code: string,
 ) {
   const textures: T.Texture[] = [],
     materials: T.Material[] = []
@@ -37,7 +41,23 @@ export function interiorMaterials(
     return m
   }
   const day = { value: weather.day }
+  const indirect = floorLight(W, D)
+  textures.push(indirect.contact, indirect.apertures)
   const solar = { value: new T.Vector4() }
+  const miller = code === 'ADM'
+  const lineLight = ['ESJ', 'LEE', 'CHC', 'HJP'].includes(code)
+  const lights = {
+    value: new T.Vector4(
+      lineLight ? 0.095 : 0.312,
+      lineLight ? 1.292 : 0.586,
+      code === 'ESJ' ? 0.41 : miller ? 0.35 : theme.modern ? 0.217 : 0.127,
+      pitchEnd(),
+    ),
+  }
+  function pitchEnd() {
+    const count = Math.round((2 * cross) / (theme.modern ? 4.14 : 3.34))
+    return (2 * cross) / Math.max(1, count)
+  }
   // Keep a glazed bay on the hall axis. The solar projection uses the same
   // spacing as the masonry so that the shafts of light follow the frames.
   const bays = (length: number, central: boolean) => {
@@ -45,7 +65,9 @@ export function interiorMaterials(
     return central && n % 2 === 0 ? n + 1 : n
   }
   const pitch = (w: number) => (2 * w) / bays(2 * w, true)
-  const frontBay = { value: new T.Vector3(landingHalfWidth, pitch(landingHalfWidth), sill) }
+  const frontBay = {
+    value: new T.Vector3(landingHalfWidth, pitch(landingHalfWidth), sill),
+  }
   const glazing = {
     value: new T.Vector4(
       bridge,
@@ -55,13 +77,19 @@ export function interiorMaterials(
     ),
   }
   const make = (name: string, draw: Parameters<typeof pattern>[2], size = 256, rough = 0.83) => {
-    const map = surfacePattern(name, size, size, draw)
+    return litSurface(surfacePattern(name, size, size, draw), rough)
+  }
+  function litSurface(map: T.Texture, rough: number) {
     const m = keep(new T.MeshStandardMaterial({ map, vertexColors: true, roughness: rough }))
     // Use room space for both instanced and batched geometry. Never darken
     // a rigid world Y=0 band through a sloped classroom's walls.
     m.onBeforeCompile = (s) => {
       s.uniforms.roomDay = day
+      s.uniforms.contactField = { value: indirect.contact }
+      s.uniforms.wallApertures = { value: indirect.apertures }
       s.uniforms.hallSun = solar
+      s.uniforms.fixture = lights
+      s.uniforms.floorFinish = { value: m === tile ? 1 : 0 }
       s.uniforms.glazing = glazing
       s.uniforms.frontBay = frontBay
       s.uniforms.hallWidth = { value: new T.Vector2(aisle, cross) }
@@ -73,14 +101,15 @@ export function interiorMaterials(
           '#include <begin_vertex>\n roomPoint=position;\n#ifdef USE_INSTANCING\nroomPoint = (instanceMatrix * vec4(position,1.)).xyz;\n#endif\nroomPoint=(modelMatrix*vec4(roomPoint,1.)).xyz;\n',
         )
       s.fragmentShader =
-        'varying vec3 roomPoint; uniform float roomDay; uniform vec3 roomDimensions; uniform vec2 hallWidth; uniform vec4 hallSun,glazing; uniform vec3 frontBay;\n' +
+        'uniform sampler2D contactField,wallApertures;\n' +
+        'varying vec3 roomPoint; uniform float roomDay,floorFinish; uniform vec3 roomDimensions; uniform vec2 hallWidth; uniform vec4 hallSun,glazing,fixture; uniform vec3 frontBay;\n' +
         s.fragmentShader.replace(
           '#include <opaque_fragment>',
           `
       vec3 p=roomPoint;
       vec3 border=roomDimensions-abs(p);
       float wall=min(border.x,border.z);
-      vec2 axis=abs(fract(p.xz/4.+.5)-.5);
+      vec2 axis=abs(fract(p.xz/3.66+.5)-.5);
       float overhead=pow(1.-min(1.,length(axis)*1.10),1.65);
       float ceiling=smoothstep(.28,1.3,border.y);
       float edges=1.-smoothstep(0.,.51,abs(wall));
@@ -96,6 +125,39 @@ export function interiorMaterials(
       float light=roomDay*(1.-smoothstep(.5,8.,wall));
       outgoingLight*=ao*(.71+.46*overhead+.105*ceiling+.12*light);
       outgoingLight+=diffuseColor.rgb*light*(wallGlow*vec3(.27,.32,.42));
+      ${roomLighting}
+      // Reflect the ceiling grid in the polish. Project onto the ceiling
+      // in room coordinates so the highlight slides as the eye moves.
+      if(floorFinish>.5 && p.y>=-.014 && p.y<.025){
+        vec3 look=cameraPosition-p;
+        float tilt=max(.05,look.y/length(look));
+        vec2 hit=p.xz-look.xz*roomDimensions.y/max(.24,look.y);
+        float limit=min(roomDimensions.x-abs(hit.x),roomDimensions.z-abs(hit.y));
+        vec2 stripe=abs(fract(hit/3.66+.5)-.5)*3.66;
+        float scatter=.16+.41*(1.-tilt);
+        vec2 d=max(vec2(0.), stripe-fixture.xy);
+        float shine=exp(-dot(d,d)/(scatter*scatter));
+        float Fresnel=.31+.69*pow(1.-tilt,2.);
+        float energy=fixture.z*Fresnel*smoothstep(0.,1.16,limit)*ao*.38;
+        outgoingLight+=shine*vec3(1.,.965,.901)*energy;
+        // Reflected sky at the far end of the transverse corridor.
+        float side=look.x>0.?-1.:1.;
+        float run=(roomDimensions.x-side*p.x)/max(.03,abs(look.x));
+        vec2 windowHit=p.zy+run*vec2(-look.z,look.y);
+        float band=abs(fract((windowHit.x+hallWidth.y)/fixture.w)-.5);
+        float skyAperture=(1.-smoothstep(.28,.53,band))*smoothstep(frontBay.z-.33,frontBay.z+.16,windowHit.y)
+           *(1.-smoothstep(roomDimensions.y-.58,roomDimensions.y,windowHit.y));
+        float gallery=1.-smoothstep(hallWidth.y-.25,hallWidth.y,max(abs(windowHit.x),abs(p.z)));
+        outgoingLight+=roomDay*gallery*skyAperture*ao*fixture.z*vec3(.46,.58,.71);
+        // Warm, softer afternoon shafts from the end windows.
+        float sunRun=(roomDimensions.x-sign(hallSun.x)*p.x)/max(abs(hallSun.x),.02);
+        vec2 lightHit=p.zy+sunRun*hallSun.zy;
+        vec2 clearance=vec2(hallWidth.y-max(abs(lightHit.x),abs(p.z)),min(lightHit.y-frontBay.z,roomDimensions.y-.445-lightHit.y));
+        float jamb=abs(fract((lightHit.x+hallWidth.y)/fixture.w)-.5)*fixture.w;
+        float opening=min(min(clearance.x,clearance.y),min(fixture.w*glazing.z-jamb,jamb-.032));
+        float blur=.025+.019*sunRun;
+        outgoingLight+=hallSun.w*diffuseColor.rgb*vec3(1.74,1.49,1.15)*smoothstep(-blur,blur,opening)*ao;
+      }
       // Back-project floor points to the actual gallery openings. Keep the
       // light confined to the central gallery so it never crosses a classroom wall.
       if(hallSun.w>.01 && abs(p.x)<hallWidth.x-.12 && p.y<.12 && p.y>-.05){
@@ -188,7 +250,7 @@ export function interiorMaterials(
     0.54,
   )
   const tile = make(
-    'terrazzo',
+    miller ? 'ceremonial-terrazzo' : 'terrazzo',
     (ctx, r) => {
       ctx.fillStyle = '#efede8'
       ctx.fillRect(0, 0, 512, 512)
@@ -202,15 +264,7 @@ export function interiorMaterials(
           ctx.strokeStyle = j % 3 ? '#48474012' : '#fff7e648'
           ctx.lineWidth = 0.47 + r() * 0.52
           ctx.beginPath()
-          ctx.ellipse(
-            512 * r(),
-            512 * r(),
-            7 + r() * 17,
-            3 + r() * 7,
-            r() * Math.PI,
-            r() * 3,
-            r() * 5,
-          )
+          ctx.ellipse(512 * r(), 512 * r(), 7 + r() * 17, 3 + r() * 7, r() * Math.PI, r() * 3, r() * 5)
           ctx.stroke()
         }
         ctx.fillStyle = '#635d545a'
@@ -220,9 +274,46 @@ export function interiorMaterials(
         ctx.fillRect(128 * i + 1, 0, 1, 512)
         ctx.fillRect(0, 128 * i + 1, 512, 1)
       }
+      if (miller) {
+        ctx.globalCompositeOperation = 'multiply'
+        for (let x = 0; x <= 512; x += 128)
+          for (let y = 0; y <= 512; y += 128) {
+            ctx.fillStyle = '#8b907d'
+            ctx.beginPath()
+            ctx.moveTo(x - 33, y)
+            ctx.lineTo(x, y - 33)
+            ctx.lineTo(x + 33, y)
+            ctx.lineTo(x, y + 33)
+            ctx.closePath()
+            ctx.fill()
+            ctx.lineWidth = 1.4
+            ctx.strokeStyle = '#7f8379'
+            ctx.stroke()
+          }
+      }
     },
     512,
-    0.4,
+    miller || code === 'ESJ' ? 0.305 : 0.462,
+  )
+  const blockwork = make(
+    'painted block',
+    (ctx, r) => {
+      ctx.fillStyle = '#b5b3ac'
+      ctx.fillRect(0, 0, 512, 512)
+      for (let j = 0; j < 8; j++)
+        for (let i = -1; i < 4; i++) {
+          const u = 128 * i + (j % 2) * 64
+          ctx.fillStyle = '#fffefb'
+          ctx.fillRect(u + 1, j * 64 + 1, 126, 62)
+          ctx.fillStyle = r() > 0.5 ? '#f0f0ed' : '#efefea'
+          ctx.fillRect(u + 1, j * 64 + 1, 126, 60)
+        }
+      for (let i = 0; i < 13570; i++) {
+        ctx.fillStyle = r() > 0.5 ? '#ffffff77' : '#77736330'
+        ctx.fillRect(512 * r(), 512 * r(), r() * 1.83, r() * 1.58)
+      }
+    },
+    512,
   )
   const rug = make('rug', (ctx, r) => {
     ctx.fillStyle = '#d2d2d2'
@@ -236,10 +327,18 @@ export function interiorMaterials(
     }
   })
   const metal = keep(
-    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.25 }),
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.36,
+      metalness: 0.25,
+    }),
   )
   const lamp = keep(
-    new T.MeshBasicMaterial({ color: 0xfff3de, vertexColors: true, toneMapped: false }),
+    new T.MeshBasicMaterial({
+      color: 0xfff3de,
+      vertexColors: true,
+      toneMapped: false,
+    }),
   )
   const glass = keep(
     new T.MeshBasicMaterial({
@@ -265,8 +364,16 @@ export function interiorMaterials(
       name: 'Indoor window glass',
     }),
   )
-  function windowPane(x: number, y: number, z: number, width: number, height: number, yaw: number) {
-    windows.push({ x, y, z, width, height, yaw })
+  function windowPane(
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    yaw: number,
+    shade = 0,
+  ) {
+    windows.push({ x, y, z, width, height, yaw, shade })
     const dx = (Math.cos(yaw) * width) / 2,
       dz = (-Math.sin(yaw) * width) / 2
     b.face(pane, 0xffffff, [
@@ -335,7 +442,12 @@ export function interiorMaterials(
     ctx.fillRect(0, 0, 64, 64)
   })
   const shade = keep(
-    new T.MeshBasicMaterial({ map: contact, transparent: true, opacity: 0.65, depthWrite: false }),
+    new T.MeshBasicMaterial({
+      map: contact,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+    }),
   )
   function shadow(x: number, z: number, w: number, d: number) {
     const a = w * 0.87 + 0.29,
@@ -395,8 +507,7 @@ export function interiorMaterials(
       if (i % 4 === 0) {
         // Campus elevations under a setting sun.
         mark('#ffdda5', 177, 56, 39, 39)
-        for (let j = 0; j < 54; j++)
-          mark('#51593f', r() * 264, 138 + r() * 78, 7 + r() * 35, 25 + r() * 32)
+        for (let j = 0; j < 54; j++) mark('#51593f', r() * 264, 138 + r() * 78, 7 + r() * 35, 25 + r() * 32)
         g.fillStyle = '#994634'
         g.fillRect(21, 132, 216, 78)
         g.fillStyle = '#353b42'
@@ -546,6 +657,31 @@ export function interiorMaterials(
       ],
     )
   }
+  // Each Jiménez floor needs just one dynamic atlas cell. All visible digital
+  // clocks advance with the same civil minute, including time travel.
+  let clockMinute = -1
+  function clockFace() {
+    const id = atlas.get('clock')
+    const minute = Math.floor(climate.hour * 60)
+    if (id === undefined || clockMinute === minute) return
+    clockMinute = minute
+    ctx.save()
+    ctx.translate((id % 4) * 192, Math.floor(id / 4) * 64)
+    ctx.fillStyle = '#131415'
+    ctx.fillRect(0, 0, 192, 64)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#ff4c35'
+    ctx.font = 'bold 55px monospace'
+    ctx.fillText(
+      (Math.floor(minute / 60) % 12 || 12) + ':' + String(minute % 60).padStart(2, '0'),
+      96,
+      35,
+      173,
+    )
+    ctx.restore()
+    signs.needsUpdate = true
+  }
   const projectors: Array<() => void> = []
   function screen(projector: ReturnType<typeof projection>) {
     textures.push(projector.map)
@@ -553,6 +689,7 @@ export function interiorMaterials(
     return keep(projector.material)
   }
   function update() {
+    clockFace()
     for (const project of projectors) project()
     day.value = weather.day
     const { sun, rain, snow, mist } = weather,
@@ -572,6 +709,10 @@ export function interiorMaterials(
     pane.color.setRGB(0.33 + 0.14 * a, 0.39 + 0.19 * a, 0.42 + 0.2 * a)
   }
   return {
+    surfaceMap(texture: T.Texture, roughness = 0.81) {
+      textures.push(texture)
+      return litSurface(texture, roughness)
+    },
     plain,
     wood,
     tile,
@@ -580,6 +721,8 @@ export function interiorMaterials(
     metal,
     glass,
     windowPane,
+    bakeLight: (obstacles: Parameters<typeof indirect.bake>[0]) => indirect.bake(obstacles, windows),
+    blockwork,
     windows,
     bays,
     shelf,

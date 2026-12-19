@@ -1,3 +1,4 @@
+import { crossroads } from './featureExhibits'
 import * as T from 'three'
 import { Masonry } from './archMesh'
 import type { CampusBuilding } from './campus'
@@ -72,6 +73,23 @@ export function landmarks(
         )
       }
     }
+    // Tiny balustrade, steps, cupola and fountain plumes in the scale model.
+    for (let i = 0; i < 5; i++)
+      b.box(plain, stone, x - 1.017 + 0.018 * i, 0.966 - 0.009 * i, z, 0.057, 0.012, 0.196)
+    for (let i = 0; i < 4; i++)
+      b.rod(plain, 0xc1dfed, [x + 0.041 + i * 0.107, 0.941, z], [x + 0.041 + i * 0.107, 0.968, z], 0.005, 5)
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI * 0.25
+      b.rod(
+        plain,
+        stone,
+        [x + 1.098 + 0.026 * Math.cos(a), 1.143, z + 0.026 * Math.sin(a)],
+        [x + 1.098 + 0.026 * Math.cos(a), 1.213, z + 0.026 * Math.sin(a)],
+        0.006,
+        5,
+      )
+    }
+    b.geometry(metal, 0x49736e, new T.ConeGeometry(0.045, 0.061, 8).translate(x + 1.098, 1.236, z))
     b.box(glass, 0xe3f3ff, x, 1.075, z, 2.481, 0.426, 0.489)
   } else if (code === 'JMZ') {
     // Listening stations with felt screens, headphones and a compact audio interface.
@@ -104,26 +122,33 @@ export function landmarks(
         b.box(metal, 0xafab98, u + n * 0.052, 0.915, z + 0.153, 0.023, 0.023, 0.017)
     }
   } else if (code === 'HJP' && entry) {
-    // A row of slim fabric panels above the Global Commons.
-    const tones = [0xac3338, 0xebbb53, 0x207379, 0x30488b, 0xb9523e, 0x265145]
-    for (let i = 0; i < 12; i++) {
-      const x = (i - 5.5) * 0.756,
-        y = h - 0.707 - Math.sin(i * 0.523) * 0.134
-      const d = -cross + 0.134
-      b.rod(metal, ink, [x, h, d], [x, y + 0.446, d], 0.009, 4)
-      b.box(rug, tones[i % 6], x, y, d, 0.604, 0.933, 0.019)
-      for (let k = 0; k <= 2; k++)
-        b.box(
-          rug,
-          k === 1 ? stone : tones[(i + 3) % 6],
-          x,
-          y - 0.188 + k * 0.056,
-          d + 0.012,
-          0.604,
-          0.051,
-          0.008,
-        )
-      b.box(metal, bronze, x, y - 0.455, d, 0.615, 0.031, 0.032)
+    // The timber-backed display faces into the Global Commons, clear of both side doors.
+    const x = -aisle - w + 0.151,
+      d = cross + layout.depth * 0.5
+    crossroads(b, m, x, d, h)
+    fit.solid(x + 0.091, d, 0.252, 5.76)
+    // Small suspended textiles, based on the bunting in Maryland Global's atrium view.
+    for (let i = 0; i < 23; i++) {
+      const x = (i - 11) * 0.392
+      const y = (u: number) => h - 0.568 + 0.009 * u * u
+      b.rod(
+        metal,
+        ink,
+        [x - 0.196, y(x - 0.196), -cross + 0.145],
+        [x + 0.196, y(x + 0.196), -cross + 0.145],
+        0.005,
+        4,
+      )
+      b.box(
+        rug,
+        [0x884139, 0xe8ba53, 0x36717a, 0x6f8f5b, 0x374268, 0x973131, 0xe1ccac][i % 7],
+        x,
+        y(x) - 0.124,
+        -cross + 0.145,
+        0.153,
+        0.248,
+        0.016,
+      )
     }
   } else if (code === 'SYM') {
     const x = -mount
@@ -163,6 +188,16 @@ export function landmarks(
         0xbaa871,
         new T.TorusGeometry(0.325, 0.006, 4, 28)
           .rotateY(k * 0.3927)
+          .rotateZ(0.412)
+          .translate(x, 1.379, z),
+      )
+    for (let i = -2; i <= 2; i++)
+      b.geometry(
+        metal,
+        0xccac65,
+        new T.TorusGeometry(Math.sqrt(0.324 ** 2 - (i * 0.104) ** 2), 0.004, 4, 32)
+          .rotateX(Math.PI / 2)
+          .translate(0, i * 0.104, 0)
           .rotateZ(0.412)
           .translate(x, 1.379, z),
       )
@@ -295,6 +330,18 @@ export function landmarks(
           d = z + 0.137 - 0.113 * j
         b.box(plain, [0x903436, 0x475c6b, 0x667758, 0xd29a45][(j + k) % 4], u, y, d, 0.244, 0.272, 0.032)
         b.box(plain, stone, u, y + 0.077, d + 0.018, 0.182, 0.03, 0.006)
+        for (let n = 0; n < 4; n++)
+          b.box(
+            plain,
+            0xefe7d2,
+            u + 0.008 * n,
+            y + 0.036 - 0.016 * n,
+            d + 0.019,
+            0.165 - 0.016 * n,
+            0.006,
+            0.005,
+          )
+        b.box(plain, 0xe5e3d6, u + 0.005, y + 0.138, d, 0.237, 0.009, 0.026)
         b.box(glass, 0xa8c6cf, u, y - 0.079, d + 0.043, 0.337, 0.136, 0.039)
         b.box(metal, ink, u, y - 0.138, d + 0.043, 0.367, 0.026, 0.091)
       }
@@ -321,16 +368,7 @@ export function landmarks(
         b.rod(metal, ink, [u, 1.62, d], [u, 1.642, d], 0.118, 14)
       }
     } else if (index === 3) {
-      // Long, warm reading lights over the open fourth-floor tables.
-      for (const s of [-1, 1])
-        for (let k = 0; k < 4; k++) {
-          const x = 3.11 * s,
-            z = -cross - 2.014 - k * 4.037
-          b.box(metal, bronze, x, h - 0.416, z, 2.194, 0.058, 0.128)
-          b.box(lamp, stone, x, h - 0.452, z, 2.128, 0.021, 0.108)
-          for (const a of [-1, 1])
-            b.rod(metal, bronze, [x + a * 0.762, h - 0.419, z], [x + a * 0.762, h, z], 0.009, 5)
-        }
+      fit.readingCarpet(0, -cross - layout.depth / 2, 2 * aisle, layout.depth)
     }
   }
 }

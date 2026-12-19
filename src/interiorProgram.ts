@@ -1,3 +1,4 @@
+import { teachingRooms, type TeachingRoom } from './teachingRooms.ts'
 import type { CampusBuilding } from './campus'
 
 // The public floor guides identify programs and the principal destinations.
@@ -14,11 +15,10 @@ export type RoomType =
   | 'portico'
   | 'studio'
   | 'auditorium'
-  | 'fan'
   | 'lecture'
   | 'lab'
   | 'service'
-export type Room = { title: string; style: RoomType }
+export type Room = { title: string; style: RoomType; teaching?: TeachingRoom }
 export type Wing = { name: string; color: number; wood: number; modern: boolean; subjects: string[] }
 const faculties: Record<string, Wing> = {
   MCK: {
@@ -140,7 +140,7 @@ const library: Record<string, [string, Room[]]> = {
     [
       room('computer', 'Public computers'),
       room('cafe', 'FootNotes Café'),
-      room('reading', 'Media & study'),
+      room('studio', '1100A · One Button Studio'),
       room('stack', 'Current periodicals'),
       room('reading', 'Quiet study'),
       room('lounge', 'North lounge'),
@@ -157,7 +157,7 @@ const library: Record<string, [string, Room[]]> = {
       room('studio', 'Creative technology'),
       room('studio', 'Memory Lab'),
       room('seminar', 'TLC project space'),
-      room('computer', 'Technology commons'),
+      room('service', 'Equipment loan'),
       lounge,
     ],
   ],
@@ -178,7 +178,7 @@ const library: Record<string, [string, Room[]]> = {
     'Research & education',
     [
       room('reading', 'Reading Room'),
-      room('seminar', 'Writing Center'),
+      room('seminar', 'Undergraduate Writing Center'),
       room('maps', 'Map Collection'),
       room('stack', 'Government information'),
       room('stack', 'Reference books'),
@@ -191,7 +191,7 @@ const library: Record<string, [string, Room[]]> = {
     'Stacks  ·  G – HN',
     [
       room('stack', 'G – HD  ·  Stacks'),
-      room('reading', 'Study tables'),
+      room('seminar', 'Graduate Writing Center'),
       room('stack', 'HD – HN  ·  Stacks'),
       room('stack', 'Folio'),
       room('stack', 'G – GV'),
@@ -266,6 +266,12 @@ const teachingPlans: Record<string, TeachingPlan> = {
     width: 0,
     depth: 18.8,
   },
+  'ESJ-2': {
+    west: space('2204', 3566, 156, 10, 'group', 'tiered', 0x393c3e),
+    east: space('2208', 3688, 161, 10, 'group', 'tiered', 0x393c3e),
+    width: 0,
+    depth: 18.8,
+  },
   'HJP-G': { west: space('0226', 3354, 258, 13, 'tablet', 'slope', 0xb72231), width: 0, depth: 17.6 },
   'JMZ-G': { west: space('0220', 2328, 170, 10, 'table', 'slope', 0x364550), width: 0, depth: 15.65 },
   'KEY-G': { west: space('0106', 2334, 240, 13, 'tablet', 'tiered', 0x93322d), width: 0, depth: 15 },
@@ -289,7 +295,7 @@ export function program(b: CampusBuilding, floor: string) {
   const court = code === 'SYM' || (code === 'TYD' && !upperTydings),
     twinWings = code === 'JMZ' || court,
     elbow = code === 'HJP' || code === 'TLF'
-  const columns =
+  let columns =
     upperTydings || (elbow && floor === '4')
       ? 1
       : ['ADM', 'CHC', 'LEE', 'MIT'].includes(code)
@@ -356,11 +362,11 @@ export function program(b: CampusBuilding, floor: string) {
           'Learning commons',
           [
             room('lecture', '0202'),
-            room('lecture', '0215'),
-            room('seminar', '0224'),
+            room('lecture', '0224'),
+            room('seminar', '0215'),
             room('cafe', 'Café seating'),
-            room('studio', 'Active learning'),
-            lounge,
+            room('studio', '0105A · One Button Studio'),
+            room('studio', '0201 · Instructional Development Studio'),
             room('computer', 'Media share'),
             group,
           ],
@@ -369,8 +375,9 @@ export function program(b: CampusBuilding, floor: string) {
           'TERP classrooms',
           [
             room('lecture', '1202'),
+            room('lecture', '1224'),
             room('seminar', 'Huddle rooms'),
-            room('studio', 'Flexible classroom'),
+            room('reading', '1311 · Chemistry study'),
             lounge,
             quiet,
             group,
@@ -511,7 +518,8 @@ export function program(b: CampusBuilding, floor: string) {
   }
   if (code === 'TYD' && floor === 'G') {
     name = '0130 · Lecture hall'
-    rooms[1] = room('fan', '0102')
+    // The ground-floor quiet study bay retains reading tables outside the studio.
+    rooms = rooms.map((r) => (r === quiet ? room('studio', '0103 · One Button Studio') : r))
   }
   if (code === 'SKN' && floor !== 'G') {
     roomWidth = 9.23
@@ -560,7 +568,49 @@ export function program(b: CampusBuilding, floor: string) {
     if (halls.west) rooms[0] = room('auditorium', code === 'TYD' ? 'Lecture hall' : halls.west.number)
     if (halls.east) rooms[1] = room('auditorium', halls.east.number)
     if (halls.hub) name = halls.hub.number + '  ·  Lecture hall'
-    if (columns > 1 && halls.west) rooms.splice(elbow ? 3 : 4, halls.east ? 2 : 1)
+    if (columns > 1 && halls.west && code !== 'ESJ') rooms.splice(elbow ? 3 : 4, halls.east ? 2 : 1)
+  }
+  // Public service counters and bookable destinations outside the general-
+  // purpose teaching inventory. Named Testudo discussions use the same seat pool.
+  if (code === 'LEE' && floor === '1') rooms[1] = room('service', '1135 · Student Financial Services')
+  if (code === 'MIT' && floor === 'G') rooms[1] = room('service', '0115 · Financial Aid')
+  if (code === 'CHC' && floor === '2') rooms[0] = room('seminar', '2113 · Conference room')
+  if (code === 'TLF' && floor === '2') rooms[0] = room('lecture', '2100')
+  const classes = teachingRooms(code, floor)
+  if (classes.length) {
+    const fixed = Number(!!halls?.west) + Number(!!halls?.east)
+    const bays = (elbow ? 3 : 4) - fixed
+    columns = Math.max(columns, Math.ceil(classes.length / bays))
+    // Keep the main auditoria at inventory area even when subdividing
+    // the opposite wing. Preserve the connector and courtyard alignments.
+    if (code === 'KEY') roomWidth = 7.72
+    if (code === 'JMZ') {
+      roomWidth = columns === 3 ? 8.24 : 9.34
+      if (!halls) depth = floor === '1' ? 9.25 : 10.56
+    }
+    if (code === 'TYD' && !halls) {
+      roomWidth = 10.85
+      depth = 12.31
+    }
+    if (code === 'MMH' && !halls) {
+      roomWidth = 11.18
+      depth = 13.11
+    }
+    if (code === 'ESJ' && floor === '1') roomWidth = 11.1
+    if (code === 'ESJ' && floor === '2') {
+      columns = 1
+      roomWidth = roomSpan(halls!.east!, depth)
+    }
+    // Allow for larger inventory areas without shrinking seats or changing
+    // the principal hall spans. Only the outer wall of the side wing moves.
+    const required = Math.max(...classes.map((t) => (t.inventoryFt2 ?? 0) * 0.09290304))
+    if (required > roomWidth * depth) roomWidth = required / depth
+    const rest = rooms.filter((v) => v.style !== 'auditorium' && !/^B?\d{4}$/.test(v.title))
+    const vacant = columns * bays - classes.length
+    const numbered = classes.map((teaching): Room => ({ title: teaching.number, style: 'lecture', teaching }))
+    const first = entry && vacant > 0 && !halls?.west ? rest.splice(0, 1) : []
+    const other = rest.slice(0, vacant - first.length)
+    rooms = [...rooms.slice(0, fixed), ...first, ...numbered, ...other]
   }
   return {
     halls,
@@ -573,7 +623,10 @@ export function program(b: CampusBuilding, floor: string) {
     roomWidth,
     depth,
     ceiling,
-    rooms,
+    rooms: rooms.slice(
+      0,
+      columns * (elbow ? 3 : 4) - (columns - 1) * (Number(!!halls?.west) + Number(!!halls?.east)),
+    ),
     name,
     twinWings,
     court,

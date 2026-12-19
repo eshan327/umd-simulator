@@ -1,3 +1,5 @@
+import { borders, chairSites } from './archCourts'
+import pads from '../study/data/pads.json'
 import { approach, flights, refineApproach, registerSurface } from './approach'
 import { depth, extendTerrain, extraPaving, north, west, width, south } from './extension'
 import { pavementDetails } from './streets'
@@ -90,7 +92,18 @@ export function createLand(scene: T.Scene) {
       f.code === 1201 || f.code === 1202 ? '#0000ff' : f.surface === 'Paved' ? '#00ff00' : '#ff0000'
     ctx.fill('evenodd')
   }
+  const administrationCourt = pads.find((p) => p.id === 24621)
+  if (administrationCourt) {
+    path(administrationCourt.xy)
+    ctx.fillStyle = '#00ff00'
+    ctx.fill('evenodd')
+  }
   pavementDetails(ctx)
+  ctx.fillStyle = '#ff0000'
+  ctx.fillRect(-14.498, 119.602, 17.83, 5.884)
+  ctx.fillRect(-14.774, 124.78, 17.998, 3.86)
+  ctx.fillRect(-1.911, 116.888, 5.221, 3.12)
+  ctx.fillRect(0.412, 115.977, 10.398, 3.32)
   ctx.fillStyle = '#00ff00'
   ctx.beginPath()
   ctx.arc(-22, 2, 8.8, 0, Math.PI * 2)
@@ -155,6 +168,16 @@ export function createLand(scene: T.Scene) {
   }
   // Encode trampled soil in the red/blue difference of the existing contact
   // texture. Broad soft areas merge with broken marks around exposed roots.
+  // Use the existing red/blue soil mask to settle foundation plantings
+  // into the terrain. The blade shader reads the same field as the turf.
+  function mulch(x: number, z: number, r: number) {
+    const g = ctx.createRadialGradient(x, -z, r * 0.29, x, -z, r)
+    g.addColorStop(0, 'rgba(151,52,7,.96)')
+    g.addColorStop(0.72, 'rgba(152,55,6,.75)')
+    g.addColorStop(1, 'rgba(159,59,5,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - r, -z - r, 2 * r, 2 * r)
+  }
   function canopy(trees: Tree[]) {
     far.canopy(trees)
     for (const t of trees) {
@@ -201,6 +224,9 @@ export function createLand(scene: T.Scene) {
       for (const sign of [-1, 1])
         contact((f.start + f.end) * 0.5, f.z + sign * (f.width * 0.5 + 0.145), 0, f.end - f.start, 0.46)
     }
+    for (const [x, z, d, w] of borders) contact(x, z, 0, d, w)
+    contact(164.878, -4.409, 0.0356, 6.89, 3.55)
+    for (const [x, z, yaw] of chairSites) contact(x, z, yaw, 0.661, 0.588)
     for (const e of weather.entries) {
       const d = e.depth * 0.5
       contact(e.x + d * e.s, e.z + d * e.c, Math.atan2(-e.c, e.s), e.depth + 0.31, e.half * 2)
@@ -298,13 +324,20 @@ export function createLand(scene: T.Scene) {
  float nearEdge=min(1.,dot(surface,vec3(1.)));
  vec3 contactTint=texture2D(contact,vMapUv).rgb;
  float roots=clamp((contactTint.r-contactTint.b)*3.2,0.,1.);
- vec2 mowed=mix(p,p.yx,smoothstep(41.,68.,abs(p.y)));
+ // Compare the path mask with a coarser level to find the band
+ // of trampled turf. Its width is in metres, independent of zoom.
+ vec3 border=textureLod(map,vMapUv,2.37).rgb;
+ float edgeDistance=min(1.,dot(border,vec3(1.)));
+ float walked=smoothstep(.043,.45,edgeDistance)*(1.-smoothstep(.48,.92,nearEdge));
+ float pathSide=(1.-smoothstep(.515,.97,edgeDistance))*smoothstep(.51,.93,nearEdge);
+ float centre=1.-smoothstep(40.,59.,abs(p.y));
+ vec2 mowed=mix(p.yx,p,centre);
  // Use stable texture gradients across cell seams. The low-frequency wash
  // breaks the alignment of the underlying photo and of the cut blades.
  vec2 px=dFdx(p),py=dFdy(p);
- vec2 wash=texture2D(sod,p*.017+vec2(7.51,1.3)).rg;
+ vec2 wash=texture2D(sod,p*.017+vec2(7.51,1.3),2.2).rg;
  float variance=wash.r,broad=wash.g;
- vec2 drift=vec2(sin(.76*p.y+.35*p.x),sin(.53*p.x-.24*p.y))*.038;
+ vec2 drift=vec2(sin(.76*p.y+.35*p.x),sin(.53*p.x-.24*p.y))*.071+.138*(wash-.21);
  vec3 turf=textureGrad(sod,p*.40+drift,px*.40,py*.40).rgb;
  mat2 turn=mat2(.78,-.63,.63,.78);
  vec2 weave=turn*p;
@@ -315,24 +348,33 @@ export function createLand(scene: T.Scene) {
  vec3 grit=texture2D(stone,p*.48).rgb;
  float wear=texture2D(stone,p*.083).r;
  float speckle=.20+(fine.a-.5)*.51;
- float dry=clamp(1.29*variance-.52*wear+.085,0.,1.);
+ float dry=clamp(variance*.968-.314*wear+.084+.35*walked,0.,1.);
  float verge=smoothstep(.015,.29,nearEdge)*(1.-smoothstep(.49,.97,nearEdge));
- // Cut direction in the centre, patchier grass on the hill behind the halls.
- float swath=.81+.19*smoothstep(76.,109.,abs(p.y));
- vec2 mower=.941*vec2(mowed.x+mowed.y*.19,.31*mowed.y+.12*mowed.x);
- vec2 band=1.-smoothstep(vec2(.83),vec2(3.14),fwidth(mower));
- float stripe=.102*band.x*sin(mower.x+variance*.51)+.042*band.y*sin(mower.y);
- float tuft=(coarse.b-.465)*1.04*swath;
- float value=max(.36,.31+turf.g*4.17+1.05*variance+stripe+tuft);
- value*=clamp(1.+(fine.b-.466)*1.48+(coarse.a-.5)*.21,.41,1.62);
- vec3 blade=mix(vec3(.040,.095,.013),vec3(.153,.169,.053),dry*dry*.89);
- blade=mix(blade,vec3(.055,.144,.033),climate.y*.74);
- blade=mix(blade,vec3(.205,.154,.064),climate.x*.75);
- vec3 grass=blade*value+max(turf.r-turf.g,0.)*vec3(.21,.16,.008);
- float thinning=smoothstep(.23,.71,dry)*smoothstep(.12,.38,broad)*.27;
- grass=mix(grass,vec3(.144,.083,.036)*(.56+2.27*grit.r),min(1.,verge*(.48+.48*coarse.a)+roots+thinning));
- vec2 panel=vec2(p.x+p.y*.01447,q.y+2.6)/vec2(2.65,2.18);
- if(abs(q.y)>5.2||q.x<0.||q.x>74.)panel=vec2(p.x,p.y)*.47;
+ // Different mowing directions on the long lawn and the side slopes.
+ // The broad passes line up with the pool, drifting slightly near the
+ // borders. Finer cross-cuts lose contrast before they become subpixel.
+ float localWear=.78+.22*centre;
+ vec2 mower=vec2((mowed.y-.026*mowed.x)*1.237,.89*mowed.x+.157*mowed.y);
+ mower+=vec2(.117*sin(mowed.x*.138),.246*sin(mowed.y*.077))+wash*.34;
+ vec2 band=1.-smoothstep(vec2(.67),vec2(2.83),fwidth(mower));
+ float swath=sin(mower.x);
+ float grainAngle=clamp(.54+solar.y*.28+abs(solar.x)*.27,0.,1.);
+ float stripe=(.052+.076*centre)*band.x*swath*(1.327-.45*swath*swath)*grainAngle;
+ stripe+=(.095-.054*centre)*band.y*sin(mower.y);
+ float tuft=(coarse.b-.465)*.795*localWear;
+ float value=max(.37,.483+turf.g*3.146+1.024*variance+stripe+tuft);
+ value*=clamp(1.+(fine.b-.466)*1.257+(coarse.a-.5)*.227,.427,1.654);
+ vec3 blade=mix(vec3(.034,.093,.016),vec3(.151,.174,.054),dry*dry*.943);
+ blade=mix(blade,vec3(.048,.136,.032),climate.y*.73);
+ blade=mix(blade,vec3(.198,.149,.064),climate.x*.75);
+ vec3 grass=blade*value+max(turf.r-turf.g,0.)*vec3(.134,.103,.008);
+ float thinning=smoothstep(.27,.79,dry)*smoothstep(.148,.396,broad)*.174;
+ vec3 soil=vec3(.125,.076,.034)*(.615+2.17*grit.r);
+ float trampling=walked*clamp(.111+.316*coarse.a+.251*(fine.a-.5)+.29*variance,0.,.678);
+ grass=mix(grass,soil,min(1.,verge*(.257+.451*coarse.a)+roots+thinning+trampling));
+ grass*=1.-.092*walked;
+ vec2 panel=vec2((p.x+p.y*.01447+.247)/2.474,(abs(q.y)-2.605)/2.176);
+ if(abs(q.y)>5.22||q.x<0.||q.x>74.)panel=vec2(p.x,p.y)*.47;
  vec2 lines=abs(fract(panel+.5)-.5),fw=max(vec2(.0001),fwidth(panel));
  // Filter real-world joint widths per axis. Long seams remain sharp
  // where only the perpendicular family has become subpixel.
@@ -345,7 +387,10 @@ export function createLand(scene: T.Scene) {
  float seed=mix(.5,fract(sin(dot(floor(panel),vec2(37.13,75.1)))*714.33),panelDetail);
  vec3 cement=vec3(.62,.543,.437)*(.275+grit.r*1.05+speckle*.59+wear*.47+seed*.048);
  cement*=1.-.58*seam;
- cement*=1.-.24*verge;
+ cement*=1.-.231*verge-.107*pathSide;
+ // A narrow margin of fine aggregate and faint rain marks at the path edge.
+ float runoff=pathSide*(.314+grit.r+.593*coarse.a);
+ cement=mix(cement,cement*vec3(.92,.834,.704),runoff);
  float gritSpot=smoothstep(.77,.95,fine.a)+.53*(1.-smoothstep(.015,.14,coarse.a));
  cement*=1.-.23*gritSpot;
  float bevel=max(1.-smoothstep(.003,.009+fw.x,lines.x),1.-smoothstep(.003,.009+fw.y,lines.y));
@@ -370,7 +415,10 @@ export function createLand(scene: T.Scene) {
  }
  vec3 bricks=textureGrad(brick,pavedUV,brickDx,brickDy).rgb*vec3(2.31,1.61,1.17)*(.86+wear*.34+variance*.21);
  float edgeAA=clamp(fwidth(nearEdge)*.56,.047,.43);
- float pavement=smoothstep(.49-edgeAA,.49+edgeAA,nearEdge+.135*(coarse.b-.46)+.16*(fine.b-.46));
+ float pavement=smoothstep(.482-edgeAA,.482+edgeAA,
+                        nearEdge+.19*(coarse.b-.46)+.267*(fine.b-.46)+.087*(fine.a-.5));
+ // A narrow bright bevel catches the light above the dirt strip.
+ cement*=1.+.161*verge*smoothstep(.47,.73,nearEdge)*(1.-smoothstep(.012,.077,max(fw.x,fw.y)));
  vec3 asphalt=vec3(.061,.067,.068)*(.49+grit.r*.77+speckle*.47+wear*.39);
  vec3 hard=(cement*surface.r+bricks*surface.g+asphalt*surface.b)/max(.01,dot(surface,vec3(1.)));
  // Painted strokes contain both blue and red, unlike the asphalt and paving masks.
@@ -387,7 +435,10 @@ export function createLand(scene: T.Scene) {
  vec2 toRim=abs(vec2(p.x+p.y*.01447-36.807,q.y))-vec2(37.017,2.54);
  float rimDistance=length(max(toRim,vec2(0.)));
  float rimContact=(1.-smoothstep(.0,.19,rimDistance))*.42+(1.-smoothstep(.0,.74,rimDistance))*.193;
- float occlusion=contactTint.r*(1.-rimContact);
+ float foot=min(min(abs(q.x-14.78),abs(q.x-29.43)),min(abs(q.x-44.15),abs(q.x-58.60)));
+ vec2 toStair=vec2(max(0.,foot-.785),max(0.,abs(q.y)-4.526));
+ float stairContact=1.-smoothstep(0.,.216,length(toStair));
+ float occlusion=contactTint.r*(1.-rimContact)*(1.-.324*stairContact);
  float collected=rimContact*(.31+.63*speckle+wear*.17);
  base*=mix(vec3(1.),vec3(.73,.65,.59),collected);
  float poolLight=texture2D(lamps,vMapUv).r*lights;
@@ -443,7 +494,7 @@ export function createLand(scene: T.Scene) {
     backdrop()
     blades(camera)
   }
-  return { canopy, paved, surface, shade, bake, illuminate, update }
+  return { canopy, paved, surface, shade, mulch, bake, illuminate, update }
 }
 
 // Index the actual rendered triangles. The one-metre survey and the simplified

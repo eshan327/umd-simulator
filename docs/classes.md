@@ -33,7 +33,7 @@ The [registrar’s 2026–27 academic calendar, page 4](https://www.registrar.um
 ## Simulation choices
 
 - A fixed roster of 432 fictional students includes nine [Friday discussion groups](student-life.md) sharing the GVPT170 lecture. The October 14 lecture has 183 simulated attendees. These counts, individual names, friendships, travel plans and attendance are fictional.
-- A course uses its listed building and floor. Room numbers beginning with 0 map to G. Rooms such as 0130 use a dedicated teaching space where available. Other classes share representative classroom layouts on that floor. Building access, movement between floors and individual seats are approximations.
+- A course uses its listed building and floor. Room numbers beginning with 0 map to G. Each meeting in the sample schedule uses its numbered room. That includes the Friday sections in Tydings and Taliaferro 2100, which is outside the [general classroom index](room-photos.md). Building access, movement between floors and individual seats are approximations.
 - Walking routes, time for the elevator and small differences in arrival and departure affect when a person is visible. Advancing the clock preserves active delays. Rewinding rebuilds scheduled activity while retaining recognition for this session. Other routines and unnamed classes are illustrative year-round campus activity.
 - All meeting data ships locally in [studentCourses.ts](../src/studentCourses.ts). The simulator never connects to registration services or reads student records. Use Testudo for current course information.
 

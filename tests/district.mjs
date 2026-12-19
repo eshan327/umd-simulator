@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { buildings } from '../src/campus.ts'
+import { program } from '../src/interiorProgram.ts'
 const url = process.env.URL || 'http://127.0.0.1:4181/'
 const out = process.env.OUT || 'test-results/district'
 mkdirSync(out, { recursive: true })
@@ -12,7 +13,10 @@ const browser = await chromium.launch({
 })
 const errors = []
 try {
-  const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+  const p = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+  })
   p.setDefaultTimeout(35000)
   await p.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -115,6 +119,24 @@ try {
   await p.fill('#findRoom', 'TYD 0130')
   assert.equal(await p.locator('#hallList button').count(), 1)
   await check('[data-door="TYD-1"]')
+  const locations = new Set()
+  for (const b of buildings)
+    for (const floor of b.floors) {
+      const { rooms, halls } = program(b, floor)
+      const options = [halls?.west, halls?.east, halls?.hub, ...rooms.map((r) => r.teaching)]
+      for (const q of options) {
+        if (!q) continue
+        const id = b.code + ' ' + q.number
+        assert(!locations.has(id), id)
+        locations.add(id)
+        await p.fill('#findRoom', id)
+        const match = p.locator('#hallList button')
+        assert.equal(await match.count(), 1, id)
+        assert((await match.innerText()).includes('Floor ' + floor + ' · ' + q.number), id)
+      }
+    }
+  assert.equal(locations.size, 92)
+  console.log('Search results verified', locations.size)
   await key('Escape')
   let count = 0
   for (const b of buildings) {
