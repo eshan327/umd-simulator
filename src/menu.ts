@@ -30,7 +30,8 @@ import buildings from '../study/data/buildings.json'
 import canopy from '../study/data/canopy.json'
 import pads from '../study/data/pads.json'
 
-export const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+export const el = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T
 export const input = (id: string) => el<HTMLInputElement>(id)
 export const value = (id: string) => Number(input(id).value)
 export const menu = el<HTMLDialogElement>('menu')
@@ -81,10 +82,12 @@ export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: nu
       ctx.fill('evenodd')
     }
   }
-  paint(extraPaving, '#ede4d2')
-  paint(paving, '#ede4d2')
-  paint(buildings, '#966659')
-  paint(canopy, '#27533866')
+  ctx.fillStyle = '#d7dfc9'
+  ctx.fillRect(-1000, -500, 2000, 1000)
+  paint(extraPaving, '#fffbef')
+  paint(paving, '#fffbef')
+  paint(buildings, '#a06854')
+  paint(canopy, '#49654559')
   paint(
     pads.filter((p) => p.id === 49005),
     '#288488',
@@ -103,19 +106,19 @@ export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: nu
     halls.forEach(({ x, z, code }) => {
       const dx = left + scale * x,
         dz = center + scale * z
-      ctx.fillStyle = '#19252c'
+      ctx.fillStyle = '#fffef4e6'
       ctx.beginPath()
-      ctx.roundRect(dx - 30, dz - 14, 60, 28, 5)
+      ctx.rect(dx - 28, dz - 13, 56, 26)
       ctx.fill()
-      ctx.fillStyle = '#ffe1a3'
+      ctx.fillStyle = '#2d2a26'
       ctx.font = '650 22px Sans3'
       ctx.textAlign = 'center'
       ctx.fillText(code, dx, dz + 7)
     })
   else
     arrivals.forEach(({ x, z }, i) => {
-      dot(x, z - 18, 23, '#17262a')
-      ctx.fillStyle = '#ffdb8a'
+      dot(x, z - 18, 23, '#272722')
+      ctx.fillStyle = '#fffff9'
       ctx.textAlign = 'center'
       ctx.font = '600 26px Sans3'
       ctx.fillText(String(i + 1), left + scale * x, center + scale * (z - 18) + 9)
@@ -194,7 +197,53 @@ export function initMenu(
         run(a.dataset.bench!)
       }),
   )
-  for (const id of ['fov', 'sensitivity', 'volume', 'meter', 'water', 'shadows', 'pixels', 'quality']) {
+  const paused = () => !el('pause').hidden
+  function pause(active: boolean) {
+    if (active) {
+      document.exitPointerLock?.()
+      if (el('hud').hidden) toggle()
+      el('welcome').hidden = true
+    }
+    el('pause').hidden = !active
+    if (active) el('resume').focus({ preventScroll: true })
+    else el('world').focus({ preventScroll: true })
+  }
+  el('menuHandle').onclick = () => pause(true)
+  for (const id of ['resume', 'options', 'camera', 'light', 'travel', 'buildings'])
+    el(id).addEventListener('click', () => pause(false), { capture: true })
+  function welcome() {
+    if (preference('introduced') || document.body.dataset.panel || menu.open || paused()) return
+    remember('introduced', '1')
+    const tip = el('welcome')
+    tip.hidden = false
+    setTimeout(() => (tip.hidden = true), 5900)
+  }
+  for (const id of ['contact', 'voices', 'dragOnly', 'reduced', 'contrast', 'large']) {
+    const control = input(id)
+    const saved = preference(id)
+    if (saved !== null) control.checked = saved === '1'
+    else if (id === 'reduced')
+      control.checked = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const change = () => document.body.classList.toggle(id, control.checked)
+    change()
+    control.oninput = () => {
+      remember(id, control.checked ? '1' : '0')
+      change()
+    }
+  }
+  for (const id of [
+    'fov',
+    'sensitivity',
+    'volume',
+    'ambience',
+    'steps',
+    'voicesGain',
+    'meter',
+    'water',
+    'shadows',
+    'pixels',
+    'quality',
+  ]) {
     const control = input(id)
     if (id !== 'meter') {
       const saved = preference(id)
@@ -277,20 +326,20 @@ export function initMenu(
     el('stats').hidden = el('hud').hidden || !input('meter').checked
   }
   el('reveal').onclick = toggle
-  return { open, toggle }
+  return { open, toggle, pause, paused, welcome }
 }
 export function reflectSettings() {
   const muted = !value('volume')
   el('audio').replaceChildren(createElement(muted ? VolumeX : Volume2))
   el('audio').title = muted ? 'Enable sound' : 'Mute sound'
   el('audio').setAttribute('aria-label', el('audio').title)
-  for (const id of ['fov', 'sensitivity', 'volume'])
+  for (const id of ['fov', 'sensitivity', 'volume', 'ambience', 'steps', 'voicesGain'])
     document.querySelector('output[for="' + id + '"]')!.textContent =
       input(id).value + (id === 'fov' ? '°' : '%')
   const auto = input('quality').value === 'auto'
   el<HTMLFieldSetElement>('qualityItems').disabled = auto
   el('qualityHint').textContent = auto
-    ? 'Auto adjusts reflections and distant shadows first to keep movement smooth.'
+    ? 'Auto balances resolution, shadows and reflections for 30–60 FPS.'
     : 'Manual keeps your choices fixed, even when the frame rate drops.'
   el('stats').hidden = el('hud').hidden || !input('meter').checked
 }

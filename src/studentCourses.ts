@@ -39,14 +39,24 @@ function meeting(
     discussion,
   }
 }
+// Nine Friday discussions share one MW lecture. 25 offered places in each
+// section, see https://app.testudo.umd.edu/soc/202608/GVPT/GVPT170.
+const discussions = [
+  [540, '0101'],
+  [600, '0111'],
+  [780, '1101'],
+  [540, '0102'],
+  [600, '1101'],
+  [780, '1102'],
+  [600, '1102'],
+  [780, '1118'],
+  [840, '1118'],
+] as const
 export const meetings: Meeting[] = [
-  // The same students return to their individual discussion sections on Friday.
-  meeting('GVPT170', '0101', 'TYD 0130', 'MW', 780, 50, 0, 6),
-  meeting('GVPT170', '0102', 'TYD 0130', 'MW', 780, 50, 6, 6),
-  meeting('GVPT170', '0103', 'TYD 0130', 'MW', 780, 50, 12, 9),
-  meeting('GVPT170', '0101', 'TYD 0101', 'F', 540, 50, 0, 6, true),
-  meeting('GVPT170', '0102', 'TYD 0111', 'F', 600, 50, 6, 6, true),
-  meeting('GVPT170', '0103', 'TYD 1101', 'F', 780, 50, 12, 9, true),
+  ...discussions.flatMap(([time, room], i) => [
+    meeting('GVPT170', '010' + (i + 1), 'TYD 0130', 'MW', 780, 50, 108 + 25 * i, 25),
+    meeting('GVPT170', '010' + (i + 1), 'TYD ' + room, 'F', time, 50, 108 + 25 * i, 25, true),
+  ]),
   meeting('HIST200', '0101', 'KEY 0106', 'M', 540, 50, 21, 6),
   meeting('HIST200', '0101', 'TLF 2100', 'F', 540, 50, 21, 6, true),
   meeting('SPAN103', '0101', 'JMZ 0120', 'MWF', 600, 50, 27, 6),
@@ -76,4 +86,14 @@ export function todaysMeetings(date: string) {
   if (!isFallClassDay(date)) return []
   const day = 'SMTWRFS'[new Date(date + 'T12:00Z').getUTCDay()]
   return meetings.filter((m) => m.days.includes(day))
+}
+
+// A stable course allocation belongs to the student, regardless of render
+// order, detail or the current seat. Simulated absences vary across dates.
+export function attends(m: Meeting, ticket: number, day: number) {
+  const index = ticket - m.first
+  if (index < 0 || index >= m.count) return false
+  if (m.course !== 'GVPT170') return true
+  const present = 19 + ((day * 7 + m.first * 17) % 4)
+  return (index * 7 + day * 13 + m.first * 3) % m.count < present
 }

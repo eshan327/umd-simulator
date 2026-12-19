@@ -9,16 +9,9 @@ const v = T.Vector3
 const pi = Math.PI
 const box = (x: number, y: number, z: number, w: number, h: number, d: number) =>
   new T.BoxGeometry(w, h, d).translate(x, y, z)
-const cylinder = (r: number, h: number, y: number) =>
-  new T.CylinderGeometry(r, r, h, 16).translate(0, y, 0)
+const cylinder = (r: number, h: number, y: number) => new T.CylinderGeometry(r, r, h, 16).translate(0, y, 0)
 const tube = (r: number, p: number[][]) =>
-  new T.TubeGeometry(
-    new T.CatmullRomCurve3(p.map(([x, y, z]) => new v(x, y, z))),
-    p.length * 3,
-    r,
-    6,
-    false,
-  )
+  new T.TubeGeometry(new T.CatmullRomCurve3(p.map(([x, y, z]) => new v(x, y, z))), p.length * 3, r, 6, false)
 function bench() {
   const g: T.BufferGeometry[] = []
   // Powder-coated rolled slats, a curved front rail and return legs on both ends.
@@ -52,8 +45,7 @@ function bin() {
     cylinder(0.332, 0.048, 0.782),
     cylinder(0.334, 0.055, 0.972),
   ]
-  for (let i = 0; i < 23; i++)
-    g.push(box(0.29, 0.432, 0, 0.032, 0.675, 0.049).rotateY((pi * 2 * i) / 23))
+  for (let i = 0; i < 23; i++) g.push(box(0.29, 0.432, 0, 0.032, 0.675, 0.049).rotateY((pi * 2 * i) / 23))
   for (const x of [-0.26, 0.26]) g.push(box(x, 0.878, 0, 0.057, 0.16, 0.044))
   return mergeGeometries(g)
 }
@@ -79,7 +71,16 @@ export function fixtures(scene: T.Scene, land: ReturnType<typeof createLand>) {
     benches.push(at(x, z, a))
     blocks.push({ x, z, width: 1.91, depth: 0.61 })
     land.shade(x, z, 1.19, 0.63)
-    for (const dx of [-0.72, 0.72]) land.shade(x + dx, z, 0.54, 0.62)
+    for (const dx of [-0.857, 0.857]) {
+      land.shade(x + dx, z, 0.636, 0.392)
+      for (const dz of [-0.254, 0.254])
+        land.shade(
+          x + Math.cos(a) * dx + Math.sin(a) * dz,
+          z + Math.cos(a) * dz - Math.sin(a) * dx,
+          0.322,
+          0.86,
+        )
+    }
     const seat = {
       x,
       z,
@@ -136,9 +137,7 @@ export function fixtures(scene: T.Scene, land: ReturnType<typeof createLand>) {
   land.shade(marker.x, marker.z, 1.86, 0.75)
   land.bake()
   function blocked(x: number, z: number, r: number) {
-    return blocks.some(
-      (b) => Math.abs(x - b.x) < r + b.width * 0.5 && Math.abs(z - b.z) < r + b.depth * 0.5,
-    )
+    return blocks.some((b) => Math.abs(x - b.x) < r + b.width * 0.5 && Math.abs(z - b.z) < r + b.depth * 0.5)
   }
   return { blocked, seats }
 }

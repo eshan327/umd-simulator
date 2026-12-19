@@ -2,6 +2,7 @@ import type * as THREE from 'three'
 import type { CampusBuilding } from './campus'
 import { type Activity, type Seat, type Stop, type Student } from './studentLife.ts'
 import { distance, path, sample, type Blocked, type Path, type Point } from './studentPaths.ts'
+import { stepFlight } from './studentStairs.ts'
 
 export type Interior = {
   scene: THREE.Scene
@@ -13,6 +14,10 @@ export type Interior = {
   blocked?: Blocked
   zone?: (x: number, z: number) => string
   transitions?: (Point & { kind: string })[]
+  aisle?: number
+  zCore?: number
+  bridge?: number
+  ceiling?: number
 }
 export type Motion = Point & {
   yaw: number
@@ -24,6 +29,11 @@ export type Motion = Point & {
   seat?: Seat
   lawn?: boolean
   seated?: number
+  y?: number
+  inRow?: boolean
+  inStairs?: boolean
+  transfer?: 'stairs' | 'lift'
+  floor?: string
 }
 
 function stepOn(
@@ -62,15 +72,16 @@ function sitDown(p: Motion, stand: Point, seconds: number) {
 
 // Flood the walkable part of this floor once. Every trip starts at the
 // front door or lift, so desks share a single tree even during class change.
-function floorRoutes(room: Interior) {
+function floorRoutes(room: Interior, originType: 'door' | 'stairs' | 'lift') {
   const lanes = room.lanes.filter((line) => line.length > 1)
-  const door = lanes[0][0]
+  const door = room.transitions?.find((t) => t.kind === 'exit') ?? lanes[0][0]
   const lift = room.transitions?.find((p) => p.kind === 'lift') ?? lanes[0].at(-1)!
-  const origin = room.floor === room.building.entryFloor ? door : lift
+  const stairs = room.transitions?.find((p) => p.kind === 'stairs') ?? lift
+  const origin = originType === 'door' ? door : originType === 'stairs' ? stairs : lift
   const blocked = room.blocked
   const nodes: Point[] = [origin],
     parent = [-1]
-  const stride = 0.375,
+  const stride = 0.36,
     seen = new Set<number>([0])
   if (blocked) {
     for (let i = 0; i < nodes.length && nodes.length < 18000; i++) {
@@ -101,17 +112,25 @@ function floorRoutes(room: Interior) {
     }
     return true
   }
+  // Seats sharing an aisle entrance have an identical route up to that
+  // entrance. Avoid scanning the entire navigation grid for each classmate.
+  const approaches = new Map<string, Point[]>()
   return (slot: number, seat?: Seat) => {
     const hall = path(lanes[Math.abs(slot) % lanes.length])
-    const target =
+    const target: Point =
       slot < 0
-        ? lift
+        ? slot === -2
+          ? stairs
+          : lift
         : seat
-          ? {
+          ? (seat.approach?.[0] ?? {
               x: seat.standX ?? seat.x + 0.55 * Math.sin(seat.yaw),
               z: seat.standZ ?? seat.z + 0.55 * Math.cos(seat.yaw),
-            }
+            })
           : sample(hall, hall.length * (0.28 + (0.69 * ((slot * 17) % 29)) / 29))
+    const shared = seat?.approach ? target.x + '/' + target.z : ''
+    const prefix = shared && approaches.get(shared)
+    if (prefix) return path(prefix.concat(seat!.approach!.slice(1)))
     let closest = 0,
       best = Infinity
     for (let i = 0; i < nodes.length; i++) {
@@ -125,7 +144,14 @@ function floorRoutes(room: Interior) {
     const trail: Point[] = []
     for (let j = closest; j >= 0; j = parent[j]) trail.push(nodes[j])
     trail.reverse()
-    const pts = [origin]
+    const pts: Point[] = [origin]
+    if (
+      originType === 'door' &&
+      room.bridge !== undefined &&
+      room.bridge > origin.z &&
+      distance(door, { x: 0, z: room.bridge }) < 1.6
+    )
+      pts.unshift({ x: 0, z: room.bridge })
     for (let i = 0; i < trail.length - 1;) {
       let j = Math.min(i + 22, trail.length - 1)
       while (j > i + 1 && !clear(trail[i], trail[j])) j--
@@ -133,6 +159,10 @@ function floorRoutes(room: Interior) {
       i = j
     }
     if (clear(pts[pts.length - 1], target)) pts.push(target)
+    if (seat?.approach) {
+      approaches.set(shared, pts)
+      return path(pts.concat(seat.approach.slice(1)))
+    }
     return path(pts)
   }
 }
@@ -150,24 +180,36 @@ function classSeats(room: Interior) {
       if (room.zone!(s.x, s.z) === target) main.push(i)
       else remaining.push(i)
     })
+  // Avoid filling only one side or the first rows of the lecture hall.
+  // Seat addresses stay stable through camera, weather and detail changes.
+  if (floor === 'TYD/G' && main.some((i) => room.seats[i].approach)) {
+    const rank = (i: number) => {
+      const s = room.seats[i]
+      return ((s.row ?? 0) * 73 + (s.bank ?? 0) * 307 + (s.seat ?? 0) * 157) % 509
+    }
+    main.sort((a, b) => rank(a) - rank(b))
+  }
   if (!main.length) return (stop: Stop) => stop.seatIndex
   // Keep the room's interleaved ordering of usable aisle seats.
   const all = main.concat(remaining)
   return (stop: Stop) => {
-    const idx = stop.seatIndex
+    const idx = stop.roomIndex ?? stop.seatIndex
     if (main.length >= 24 && remaining.length >= 12) {
       // Distinct pools prevent a group from displacing an unrelated visitor.
       const classMeeting = stop.meeting && !stop.meeting.discussion
       return (classMeeting ? main : remaining)[idx] ?? room.seats.length + idx
     }
-    return all[idx] ?? idx
+    return all[stop.seatIndex] ?? stop.seatIndex
   }
 }
 
 export function positions(blocked: Blocked) {
-  let lastRoom: Interior | null = null
-  let nav: ReturnType<typeof floorRoutes>, seatNumber: ReturnType<typeof classSeats>
-  const paths = new Map<number, Path>()
+  type Routes = {
+    seats: ReturnType<typeof classSeats>
+    paths: Map<number, Path>
+    nav: Map<string, ReturnType<typeof floorRoutes>>
+  }
+  const routeCache = new WeakMap<Interior, Routes>()
   function indoor(
     person: Student,
     room: Interior,
@@ -178,34 +220,128 @@ export function positions(blocked: Blocked) {
   ): Motion | undefined {
     const b = room.building
     if (b.id !== stop.site.building?.id || !room.lanes.some((l) => l.length > 1)) return
-    if (lastRoom !== room) {
-      paths.clear()
-      lastRoom = room
-      nav = floorRoutes(room)
-      seatNumber = classSeats(room)
+    let routes = routeCache.get(room)
+    if (!routes) {
+      routes = { seats: classSeats(room), paths: new Map(), nav: new Map() }
+      routeCache.set(room, routes)
     }
     const transfer = stop.floor !== b.entryFloor
     const changing = transfer && room.floor === b.entryFloor
+    const sign = elapsed < remaining ? 1 : -1
+    const time = Math.min(elapsed, remaining)
+    const floors = Math.abs(b.floors.indexOf(stop.floor) - b.floors.indexOf(b.entryFloor))
+    const stairs =
+      floors <= 2 && (person.ticket % 7 !== 0 || (stop.course === 'GVPT170' && person.ticket % 3 !== 0))
+    const approach = 4.5
+    const wait = stairs ? 0 : 2 + ((person.ticket * 13) % 9)
+    const pace = stop.meeting ? 12.1 : 11.8 + (person.ticket % 7) * 0.12
+    const crossing = stairs ? pace * floors : 5.5 + 3.1 * floors
+    const trip = transfer ? approach + wait + crossing : 0
+    if (
+      transfer &&
+      stairs &&
+      time >= approach &&
+      time < trip &&
+      room.aisle !== undefined &&
+      room.floor !== 'Loft'
+    )
+      return stepFlight(person, room, stop, (time - approach) / pace, sign)
     if (room.floor !== stop.floor && !changing) return
-    const index = seatNumber(stop)
-    const seat = changing ? undefined : room.seats[index]
-    const key = changing ? -1 : index
-    let route = paths.get(key)
+    if ((changing && time >= approach + wait) || (transfer && !changing && time < trip)) return
+    const mode = stairs ? 'stairs' : 'lift'
+    const origin = changing || !transfer ? 'door' : mode
+    const desk = person.desk === b.code
+    const index = routes.seats(stop)
+    const seat = changing || desk ? undefined : room.seats[index]
+    const title = stop.site.name
+    // Directly sample long stationary visits. Compute navigation only when
+    // walking, so arriving midway through a lecture avoids 180 route builds.
+    if (seat && time - trip > 110) {
+      const leaving = stop.meeting && now >= stop.meeting.end * 60
+      const activity = leaving
+        ? 'leaving class'
+        : stop.action === 'in class' && now < stop.scheduled
+          ? 'waiting'
+          : stop.action
+      const destination = leaving
+        ? (person.stops[person.stops.indexOf(stop) + 1]?.site.name ?? title)
+        : title
+      return {
+        person,
+        x: seat.x,
+        z: seat.z,
+        yaw: seat.yaw + Math.PI,
+        seat,
+        seated: 1,
+        activity,
+        destination,
+        course: stop.course,
+        gait: NaN,
+      }
+    }
+    if (desk && time > 15) {
+      const lift = room.transitions?.find((t) => t.kind === 'lift')
+      if (lift) {
+        const z = lift.z - 0.89
+        return {
+          person,
+          x: lift.x,
+          z: room.blocked?.(lift.x, z, 0.25) ? lift.z : z,
+          yaw: -1.81 + 0.06 * Math.sin(now * 0.26 + person.index),
+          gait: NaN,
+          activity: 'waiting',
+          destination: title,
+          course: '',
+        }
+      }
+    }
+    const key = desk ? -1 : changing ? (stairs ? -2 : -1) : index
+    const address = 2 * key + Number(stairs)
+    let route = routes.paths.get(address)
     if (!route) {
+      let nav = routes.nav.get(origin)
+      if (!nav) {
+        nav = floorRoutes(room, origin)
+        routes.nav.set(origin, nav)
+      }
       route = nav(key, seat)
-      paths.set(key, route)
+      routes.paths.set(address, route)
     }
     const speed = Math.min(1.33, person.speed)
-    const time = Math.min(elapsed, remaining)
-    if (transfer && !changing && time < 23) return
-    const meters = (time - (transfer && !changing ? 23 : 0)) * speed
-    const sign = elapsed < remaining ? 1 : -1
-    const title = stop.site.name
-    if (changing && meters >= Math.min(23 * speed, route.length)) return
+    const meters = changing ? Math.min(1, time / approach) * route.length : (time - trip) * speed
+    if (changing && time >= approach) {
+      const p = sample(route, route.length)
+      return {
+        person,
+        ...p,
+        yaw: Math.PI / 2,
+        gait: NaN,
+        activity: 'waiting',
+        destination: title,
+        course: stop.course,
+        transfer: mode,
+        floor: stop.floor,
+      }
+    }
     if (meters < route.length) {
-      const dest = sign === 1 ? title + ' · ' + stop.floor : title + ' exit'
-      const pos = stepOn(person, route, Math.max(0, meters), sign, 'walking', dest, stop.course)
-      const lane = 0.19 * Math.min(1, Math.max(0, route.length - meters - 1.5))
+      const dest =
+        sign === 1
+          ? title + ' · ' + stop.floor
+          : (person.stops[person.stops.indexOf(stop) + 1]?.site.name ?? title + ' exit')
+      const action = !stop.meeting ? 'walking' : sign === 1 ? 'heading to class' : 'leaving class'
+      const pos = stepOn(person, route, Math.max(0, meters), sign, action, dest, stop.course)
+      if (transfer) {
+        pos.transfer = mode
+        pos.floor = stop.floor
+      }
+      if (
+        seat?.approach &&
+        route.length - meters <= distance(seat.approach[0], seat.approach.at(-1)!) + 0.06
+      ) {
+        pos.inRow = true
+        return pos
+      }
+      const lane = 0.19 * Math.min(1, Math.max(0, route.length - meters - 1.5), meters)
       const x = pos.x - Math.cos(pos.yaw) * lane,
         z = pos.z + Math.sin(pos.yaw) * lane
       if (!room.blocked?.(x, z, 0.21)) {
@@ -215,6 +351,20 @@ export function positions(blocked: Blocked) {
       return pos
     }
     const p = sample(route, route.length)
+    if (desk) {
+      const dx = 0.06 * Math.sin(now * 0.26 + person.index)
+      const z = p.z - 0.89
+      return {
+        person,
+        x: p.x,
+        z: room.blocked?.(p.x, z, 0.25) ? p.z : z,
+        yaw: -1.81 + dx,
+        gait: NaN,
+        activity: 'waiting',
+        destination: b.name,
+        course: '',
+      }
+    }
     const ended = stop.meeting && now >= stop.meeting.end * 60
     const action = ended
       ? 'leaving class'
@@ -229,9 +379,7 @@ export function positions(blocked: Blocked) {
         yaw: seat ? seat.yaw + Math.PI : person.index * 2.41,
         gait: NaN,
         activity: action,
-        destination: ended
-          ? (person.stops[person.stops.indexOf(stop) + 1]?.site.name ?? title)
-          : title,
+        destination: ended ? (person.stops[person.stops.indexOf(stop) + 1]?.site.name ?? title) : title,
         course: stop.course,
         seat,
       },
@@ -282,8 +430,7 @@ export function positions(blocked: Blocked) {
           : 'walking'
     const pos = stepOn(person, route, d, 1, activity, next.site.name, next.course || course)
     // Keep to one side of the path except as a walker reaches the doorway.
-    const offset =
-      (0.28 + 0.11 * (person.index % 3)) * Math.min(1, d * 0.53, (route.length - d) * 0.53)
+    const offset = (0.28 + 0.11 * (person.index % 3)) * Math.min(1, d * 0.53, (route.length - d) * 0.53)
     const x = pos.x - Math.cos(pos.yaw) * offset,
       z = pos.z + Math.sin(pos.yaw) * offset
     if (!blocked(x, z, 0.245)) {
@@ -299,21 +446,24 @@ export function positions(blocked: Blocked) {
     room: Interior | null,
     camera: THREE.Camera,
     playerSeat: Seat | null = null,
+    clock?: { localTime: (person: Student) => number; paused: (person: Student) => boolean },
   ) => {
     const result: Motion[] = []
     for (const person of people) {
-      const p = locate(person, now, room)
+      const p = locate(person, clock?.localTime(person) ?? now, room)
       if (!p) continue
+      if (clock?.paused(person)) p.gait = NaN
       if (playerSeat && p.seat && distance(p.seat, playerSeat) < 0.42) {
         p.seat = undefined
         p.x = playerSeat.standX ?? p.x + Math.sin(playerSeat.yaw) * 0.74
         p.z = playerSeat.standZ ?? p.z + Math.cos(playerSeat.yaw) * 0.74
         p.activity = 'waiting'
       }
-      if (Number.isFinite(p.gait)) {
+      if (Number.isFinite(p.gait) && !p.inRow && !p.inStairs) {
         // Walk around a visitor and separate people sharing a sidewalk.
         for (let j = -1; j < result.length; j++) {
           const peer = j < 0 ? null : result[j]
+          if (peer?.inStairs || peer?.inRow) continue
           const other = peer ?? camera.position
           const dx = p.x - other.x,
             dz = p.z - other.z
@@ -330,8 +480,7 @@ export function positions(blocked: Blocked) {
           for (const m of [gap, -gap]) {
             const x = p.x + c * m,
               z = p.z - s * m
-            if (room ? Math.abs(m) > 0.29 || room.blocked?.(x, z, 0.21) : blocked(x, z, 0.235))
-              continue
+            if (room ? Math.abs(m) > 0.29 || room.blocked?.(x, z, 0.21) : blocked(x, z, 0.235)) continue
             p.x = x
             p.z = z
             break

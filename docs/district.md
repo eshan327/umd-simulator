@@ -1,10 +1,10 @@
 # McKeldin Mall field guide
 
-[Play in Chrome](https://eshan327.github.io/umd-simulator/) · [Fall classes](classes.md) · [Earlier exterior comparison](realism.md)
+[Play in Chrome](https://eshan327.github.io/umd-simulator/) · [Interior measurements](interior-changes.md) · [Exterior details](exterior.md) · [Student life](student-life.md) · [Fall classes](classes.md) · [Earlier exterior comparison](realism.md)
 
-Start at ODK Fountain at 3:15 p.m. on Wednesday, October 14, 2026. Use **B** for a building entrance. **E** opens the door. Inside, **B** shows a schematic of the playable floor, your position, other floors and the exit. You can also walk over to an elevator or staircase and press **E**. Walk through the first-floor passage between Key and Taliaferro. The Academy Loft has a separate Mall entrance.
+Start at ODK Fountain at 3:15 p.m. on Wednesday, October 14, 2026. Use **B** to search for a room, building or code. Confirm travel or walk to the entrance. The doors open as you approach during visiting hours. **E** assists with crossing. Inside, **B** shows a schematic of the playable floor, your position, other floors and the exit. You can also take the stairs or press **E** to call the elevator. Walk into the car and press **E** again to choose a floor. Walk through the first-floor passage between Key and Taliaferro. The Academy Loft has a separate Mall entrance.
 
-For the class-change scene, choose Tydings in **B**, enter, select **G** and set the time to 1:20 p.m. in **T**. Find 0130 in the west wing. Jump forward to 1:50 p.m. and watch the group head out. To meet people outside, walk west along the south side of the fountain. Turn toward a nearby student and press **F**. People remember the conversation for the rest of this page visit.
+For the class-change scene, choose Tydings in **B**, enter, select **G** and set the time to 1:20 p.m. in **T → Date & weather**. Use the check mark to apply. Find 0130 in the west wing. Jump forward to 1:50 p.m. and watch the group head out. To meet people outside, walk west along the south side of the fountain. Turn toward a nearby student and press **F**. People remember the conversation for the rest of this page visit.
 
 ## On the walk
 
@@ -12,13 +12,40 @@ For the class-change scene, choose Tydings in **B**, enter, select **G** and set
 | --- | --- |
 | ![Library exterior](district/front-door.jpg) | ![Edward St. John from the shaded path](district/esj-entrance.jpg) |
 | **McKeldin, floor 5** | **Edward St. John, entrance gallery** |
-| ![Stacks and signs](district/MCK-5.jpg) | ![Science displays at the entrance](district/lobby-ESJ.jpg) |
-| **McKeldin Library floor guide** | **[GVPT170 in Tydings 0130](https://eshan327.github.io/umd-simulator/#view=-21.25,4.3,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G)** |
+| ![Library stacks](district/MCK-5.jpg) | ![Entrance hall and seating](district/lobby-ESJ.jpg) |
+| **McKeldin Library floor guide** | **[GVPT170 in Tydings 0130](https://eshan327.github.io/umd-simulator/#view=v2,-17.976,4.08,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G)** |
 | ![Floor guide for the library lobby](district/library-guide.jpg) | ![A model lecture in progress](district/auditorium.jpg) |
 
 The links open a camera view. Press **Esc** to walk again. In the modeled lecture halls at Tydings, H.J. Patterson and Key, the projectors follow selected course times. The instructor, lesson text, gallery exhibits and student activity are original additions. Bike parking at Skinner draws on its entrance photo. Other racks and bicycles are illustrative.
 
+| [Collaborative classroom, ESJ 1202](https://eshan327.github.io/umd-simulator/#view=v2,-14.5,3.9,3.14,-.11,1.65,52,13.34,autumn,clear,1,2026-10-14,ESJ,1) | [Looking out from McKeldin](https://eshan327.github.io/umd-simulator/#view=v2,0,17.25,3.1416,-.085,1.65,56,15.25,autumn,clear,1,2026-10-14,MCK,1) |
+| --- | --- |
+| ![The classroom from the back](district/esj-1202.jpg) | ![View through the doors](district/mck-inside.jpg) |
+
 ## Chrome checks
+
+The district test visits all 68 destinations across 15 buildings, including the Academy Loft. The walk test crosses McKeldin, Tydings and Edward St. John in both directions using movement keys. It climbs the library stairs, calls the elevator, returns to the Mall, boards again with a student and checks their identity on floor 5. The walk uses fixed animation steps for consistent distances.
+
+The independent geometry checks cover 202 transition markers, 313 circulation lanes and 4,534 positions from which a player can stand up. The [student checks](student-life.md) include 183 attendees for the sample Tydings lecture across rendering quality settings. Audio tests compare stereo levels at varying distances, through open and closed doors, and with individual sources muted.
+
+The geometry test checks sightlines through 3,289 interior window openings. A separate visual review covers 90 camera positions on the lowest and highest modeled floors. From outside, most fixed windows show perspective projections of furnished rooms. The [door and window notes](exterior.md) explain how these differ from the live doorway views.
+
+### Chrome 159 on Apple M4
+
+These local production runs used automatic graphics, a 1440 × 900 viewport and a device pixel ratio of 2. The walk started at 2318 × 1449. The Tydings run ended at 2318 × 1449.
+
+| Scene | Average FPS | Slowest second | 95th percentile frame interval | Longest frame | Frames over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [60-second outdoor walk](district/approach-auto.json) | 44.95 | 33 | 33.8 ms | 100 ms | 6 |
+| [24-second Tydings class change](district/class-change.json) | 43.27 | 33 | 34.1 ms | 166.6 ms | 9 |
+
+The [one-second check](../tests/frameRate.mjs) counts completed frames in every full second beginning at a recorded frame. Automatic graphics targets 30–60 FPS. Brief hitches remain. These measurements exclude startup, network transfer and travel between floors. First visits to new floors can also pause briefly while the browser prepares the scene.
+
+### Why these settings
+
+With the automatic maximum set to 4.16 megapixels, the slowest second fell to 27 frames outside and 23 in Tydings. The current automatic ceiling is 3.36 megapixels, with less frequent outdoor shadow updates at the highest automatic setting. Manual graphics still offers native resolution. The timings are samples from one laptop and will vary with the view, browser and other work on the machine.
+
+### Previous build measurements
 
 The building tour on an Apple M4 MacBook Air visited all 68 destinations, tested closed hours and class changes and reopened a shared interior view. From pressing **E** to two frames after the lobby was detected, the median of 15 first entries was 257 ms. At 1440 × 900, the shared Tydings view averaged 60 fps over five seconds. The in-memory scene checks covered 202 transitions, 311 pedestrian lanes and 4,262 stand-up positions. The audio tests used a virtual stereo output to verify direction, distance, indoor attenuation, muffled voices, mute and volume restoration.
 
@@ -51,7 +78,7 @@ The [registrar's 25Live guide](https://registrar.umd.edu/faculty-staff/systems-a
 ## What remains approximate
 
 - The 68 playable destinations include the separately accessed Loft. Unconfirmed basements, the library's eighth floor and ESJ's third floor are excluded. Upper-level corridors in office buildings and the Woods mezzanine are modeled as student-accessible estimates. No real access rights are implied. Staff-only offices, back-of-house areas, restricted collections and technical spaces are omitted or closed.
-- The exterior uses measured ground and building data plus modeled entrances, stairs, glazing, tree cover and landscaping. Room proportions, wall positions, seats, interiors beyond the named destinations and some finishes are interpretations. The stair and elevator controls switch scenes. Door swings, travel in a moving elevator and continuous vertical circulation are not simulated.
+- The exterior uses measured ground and building data plus modeled entrances, stairs, glazing, tree cover and landscaping. Room proportions, wall positions, seats, interiors beyond the named destinations and some finishes are interpretations. The stairs, door leaves and elevator cars are walkable. They connect separately modeled floor scenes using aligned openings, with estimated stair and lift placement. The interior walls and window counts can differ from the surveyed shell.
 - [General academic building hours](https://umpd.umd.edu/about-us/our-units/building-security-systems), [ESJ hours](https://provost.umd.edu/resources/esjfaq) and [library hours](https://umd.libcal.com/hours) inform recurring time rules. The game uses weekday office hours of 8–5 and a representative library week. Special events and building-specific exceptions are not live. The calendar uses local campus wall time, with a separate artistic season control.
-- The 144 fictional students share two base rigs. Off-map stops, friend groups, conversations, occupancy and crowd counts are simulated. A subset of seats is usable. Ambient sound is synthesized locally. Replies use available local English voices with text captions. They are scripted and use distance at the start of speech. Environmental audio and nearby footfalls are spatially mixed.
+- The 432 fictional students share two base rigs. Off-map stops, friend groups, conversations, occupancy and crowd counts are simulated. A subset of seats is usable. The [soundscape](exterior.md) mixes CC0 field recordings and local synthesis. Replies use available local English voices with text captions. They are scripted and use distance at the start of speech. Environmental audio and nearby footfalls are spatially mixed.
 - All data needed during play ships with the build. Reloading clears social memory. Class data does not include student records. See [credits](../public/credits.txt) for geography, textures and models.

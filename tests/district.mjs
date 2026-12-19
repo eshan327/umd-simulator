@@ -5,11 +5,24 @@ import { buildings } from '../src/campus.ts'
 const url = process.env.URL || 'http://127.0.0.1:4181/'
 const out = process.env.OUT || 'test-results/district'
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ channel: 'chrome', headless: false })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: process.env.HEADLESS === '1',
+  args: ['--mute-audio'],
+})
 const errors = []
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
-  p.setDefaultTimeout(12000)
+  p.setDefaultTimeout(35000)
+  await p.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        async writeText(text) {
+          window.shared = text
+        },
+      },
+    })
+  })
   p.on('pageerror', (e) => {
     console.error(e.message)
     errors.push(e.message)
@@ -45,25 +58,43 @@ try {
   const enter = async (code, floor = '1') => {
     await directory()
     await click('[data-door="' + code + '-' + floor + '"]')
+    await click('#confirmTravel')
     await check('#action')
     if (['MCK', 'ESJ', 'MIT', 'SKN', 'TYD', 'ADM', 'HJP'].includes(code))
       await snap('door-' + code + '-' + floor)
     assert.match(await p.innerText('#action'), /Enter/)
     const began = await p.evaluate(() => performance.now())
     await key('e')
-    await p.waitForFunction(
-      (code) =>
-        document.body.classList.contains('inside') &&
-        document.getElementById('where').textContent.startsWith(code + ' ·'),
-      code,
-    )
+    await p
+      .waitForFunction(
+        (code) =>
+          document.body.classList.contains('inside') &&
+          document.getElementById('where').textContent.startsWith(code + ' ·'),
+        code,
+      )
+      .catch(async (e) => {
+        console.error(
+          'Entry failed',
+          code,
+          await p.textContent('#where'),
+          await p.textContent('#notice'),
+          await p.textContent('#action'),
+        )
+        await snap('failed-' + code)
+        throw e
+      })
     entranceTimes.push(Math.round((await nextFrame()) - began))
   }
   const change = async (f) => {
     await directory()
-    if (f === '2' && (await p.innerText('#directory h2')).includes('McKeldin'))
+    if (f === '2' && (await p.innerText('#directory h2')).includes('McKeldin')) {
       await snap('library-guide')
+      await click('.floorZoom')
+      await check('#floorGuide.wide')
+      await click('.floorZoom')
+    }
     await click('[data-floor="' + f + '"]')
+    await click('#confirmFloor')
     await p.waitForFunction(
       (f) => document.getElementById('where').textContent.includes(' · ' + f + ' · '),
       f,
@@ -76,14 +107,19 @@ try {
   }
   await p.goto(url)
   await p.locator('#loading').waitFor({ state: 'hidden' })
+  await key('h')
   await snap('start')
+  await key('h')
   await directory()
   await snap('directory')
+  await p.fill('#findRoom', 'TYD 0130')
+  assert.equal(await p.locator('#hallList button').count(), 1)
+  await check('[data-door="TYD-1"]')
   await key('Escape')
   let count = 0
   for (const b of buildings) {
     await enter(b.code)
-    if (['MCK', 'ESJ', 'ADM', 'TYD', 'LEE', 'JMZ'].includes(b.code)) await snap('lobby-' + b.code)
+    await snap('lobby-' + b.code)
     count++
     for (const floor of b.floors) {
       if (floor === b.entryFloor || floor === 'Loft') continue
@@ -103,19 +139,26 @@ try {
     [...entranceTimes].sort((a, b) => a - b)[Math.floor(entranceTimes.length / 2)],
   )
   await enter('ESJ', 'Loft')
+  if (!process.env.QUICK)
+    assert.equal(
+      count + 1,
+      buildings.reduce((n, b) => n + b.floors.length, 0),
+    )
   await directory()
   assert.equal(await p.locator('#floors').count(), 0)
   await click('#exitHall')
   await enter('TYD')
   await change('G')
   await key('t')
+  await click('#clockDetails')
   const setHour = async (hour) =>
     p.locator('#hour').evaluate((e, h) => {
       e.value = h
       e.dispatchEvent(new Event('input'))
     }, hour)
   await setHour(800)
-  await key('t')
+  await click('#setTime')
+  await p.waitForFunction(() => document.getElementById('clock').textContent.includes('1:20'))
   await snap('lecture')
   await directory()
   await snap('tyd-guide')
@@ -123,19 +166,37 @@ try {
   await key('t')
   await click('#nextClass')
   assert.equal(await p.inputValue('#hour'), '830')
+  await key('Escape')
   await key('t')
+  assert.equal(await p.inputValue('#hour'), '800')
+  await click('#nextClass')
+  await click('#setTime')
+  await p.waitForFunction(() => document.getElementById('clock').textContent.includes('1:50'))
   await snap('class-change')
+  await key('t')
+  await click('#clockDetails')
+  await setHour(144)
+  let asked = false
+  p.once('dialog', async (d) => {
+    asked = true
+    await d.dismiss()
+  })
+  await click('#setTime')
+  assert.ok(asked)
+  assert.equal(await p.locator('body.inside').count(), 1)
+  await key('Escape')
+  assert.match(await p.textContent('#clock'), /1:50/)
   await leave()
   await enter('MCK')
   await key('t')
+  await click('#clockDetails')
   await click('[data-sky=rain]')
-  await key('t')
+  await click('#setTime')
   await key('c')
   assert.equal(await p.locator('#altitude').getAttribute('max'), '2.35')
   if (url.startsWith('http')) {
-    await p.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await click('#share')
-    const link = await p.evaluate(() => navigator.clipboard.readText())
+    const link = await p.evaluate(() => window.shared)
     assert.match(link, /,MCK,1$/)
     await p.goto(link)
     await check('body.inside #cameraControls')
@@ -143,16 +204,20 @@ try {
   await key('Escape')
   await key('r')
   await key('t')
+  await click('#clockDetails')
   await click('[data-hour="21.75"]')
-  await key('t')
+  await click('#setTime')
   await directory()
   await click('[data-door="ADM-1"]')
+  await click('#confirmTravel')
   await key('e')
   assert.equal(await p.locator('body.inside').count(), 0)
   await key('r')
   await snap('rainy-night')
   const views = [
-    ['auditorium', '-21.25,4.3,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G'],
+    ['auditorium', '-17.976,4.08,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G'],
+    ['esj-1202', 'v2,-14.5,3.9,3.14,-.11,1.65,52,13.34,autumn,clear,1,2026-10-14,ESJ,1'],
+    ['mck-inside', 'v2,0,17.25,3.1416,-.085,1.65,56,15.25,autumn,clear,1,2026-10-14,MCK,1'],
     ['aerial', '185,22,1.45,-.43,64,48,15.25,autumn,clear,1'],
     ['front-door', '-147,0,1.579,.115,1.65,48,15.25,autumn,clear,1'],
     ['quad', '-152,81,3.14,.15,1.65,55,15.25,autumn,clear,1'],

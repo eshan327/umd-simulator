@@ -16,7 +16,30 @@ type Point = { x: number; z: number }
 const bearing = (a: Point, b: Point) =>
   compass[(Math.round((Math.atan2(b.z - a.z, b.x - a.x) * 4) / Math.PI) + 8) % 8]
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
-type Memory = { met: number; asked?: CampusBuilding; lastPlace?: string }
+type Memory = { met: number; asked?: string; lastPlace?: string }
+const indoorDestinations = [
+  {
+    code: 'MCK',
+    label: 'Fifth-floor stacks',
+    floor: '5',
+    landmark:
+      'Take the elevator to 5. Turn right as you step out. The bookcases line both sides of the center aisle.',
+  },
+  {
+    code: 'ESJ',
+    label: 'ESJ 1202',
+    floor: '1',
+    landmark:
+      'Use the columned Mall entrance. Turn left at the cross hall, then left into the classroom with round tables.',
+  },
+  {
+    code: 'TYD',
+    label: 'Tydings 0130',
+    floor: 'G',
+    landmark:
+      'Take the stairs down to G. From the lobby, head down the main hall and turn left at the cross hall for the sloped auditorium.',
+  },
+]
 export function conversation(
   player: Walker,
   students: ReturnType<typeof createStudents>,
@@ -94,12 +117,44 @@ export function conversation(
     students.greet(p.id)
     voice(p, voiced)
   }
-  function direct(b: CampusBuilding) {
+  function direct(b: CampusBuilding, destination?: (typeof indoorDestinations)[number]) {
     const a = campus.exterior()
-    memories.get(subject!.id)!.asked = b
+    memories.get(subject!.id)!.asked = destination?.label ?? b.name
     const prefix = campus.room ? 'Step out onto the Mall. ' : ''
     if (campus.room?.building === b) {
-      reply('Right here! The elevators are off the main hall.')
+      if (destination && campus.room.floor === destination.floor) {
+        const marker = campus.room.markers.find((m) =>
+          m.label.includes(
+            destination.code === 'TYD' ? 'Lecture hall' : destination.code === 'MCK' ? 'G – HD' : '1202',
+          ),
+        )
+        if (marker) {
+          const d = Math.round(dist(player, marker))
+          const angle = Math.atan2(marker.x - player.x, player.z - marker.z) + player.yaw
+          const direction = [
+            'ahead',
+            'ahead to your right',
+            'to your right',
+            'behind you on the right',
+            'behind you',
+            'behind you on the left',
+            'to your left',
+            'ahead to your left',
+          ][(8 + (Math.round((angle * 4) / Math.PI) % 8)) % 8]
+          reply(
+            d < 4
+              ? 'You’re here. This is ' + destination.label + '.'
+              : 'You’re on the right floor. ' +
+                  destination.label +
+                  ' is ' +
+                  direction +
+                  ', about ' +
+                  d +
+                  ' metres away.',
+          )
+        } else reply(destination.landmark)
+      } else reply(destination?.landmark ?? 'Right here! The elevators are off the main hall.')
+      options()
       return
     }
     const route = students.directions(a.x, a.z, b.x, b.z)
@@ -122,7 +177,14 @@ export function conversation(
           bearing(a, b) +
           '.'
     reply(
-      prefix + first + last + (isOpen(b, climate.date, climate.hour) ? '' : ' It’s closed right now.'),
+      prefix +
+        first +
+        last +
+        (isOpen(b, climate.date, climate.hour)
+          ? destination
+            ? ' ' + destination.landmark
+            : ''
+          : ' It’s closed right now.'),
       prefix + first,
     )
     options()
@@ -132,8 +194,17 @@ export function conversation(
     const select = document.createElement('select')
     select.setAttribute('aria-label', 'Ask for directions')
     buildings.forEach((b) => select.add(new Option(b.name, b.code)))
+    indoorDestinations.forEach((d) => select.add(new Option(d.label, d.label)))
     replies.append(select)
-    choose('Ask', () => direct(buildings[select.selectedIndex]))
+    choose('Ask', () => {
+      const destination = indoorDestinations[select.selectedIndex - buildings.length]
+      direct(
+        destination
+          ? buildings.find((b) => b.code === destination.code)!
+          : buildings[select.selectedIndex],
+        destination,
+      )
+    })
     // Also offer quick choices without releasing pointer lock.
     for (const b of [buildings[0], buildings[4], buildings[10]]) choose(b.code, () => direct(b))
     until = performance.now() + 20000
@@ -149,7 +220,11 @@ export function conversation(
       'heading to class': 'I’ve got ' + topic + ' at ' + p.destination + '. I should get going!',
       'in class': 'Can we talk after ' + topic + '?',
       'walking together': 'We’re headed to ' + p.destination + '. Walk with us?',
-      waiting: 'I’m waiting on ' + friend + '. We said we’d meet here.',
+      waiting: p.employee
+        ? 'I’m on shift here. Which room are you looking for?'
+        : p.transfer === 'lift'
+          ? 'I’ll catch the next car. This one’s getting crowded.'
+          : 'I’m waiting on ' + friend + '. We said we’d meet here.',
       'leaving class': 'Just got out of ' + topic + '. Next stop, ' + p.destination + '.',
       chatting: 'I’m catching up with ' + friend + '. It’s been a minute.',
       'taking a break':
@@ -157,7 +232,12 @@ export function conversation(
           ? 'I’m waiting out the rain.'
           : 'I’ve got ten minutes to myself for once.',
     }
-    reply(lines[p.activity] ?? 'I’m on my way to ' + p.destination + '.')
+    const line = lines[p.activity] ?? 'I’m on my way to ' + p.destination + '.'
+    reply(line)
+    if (p.activity === 'heading to class' || p.activity === 'in class') {
+      replies.replaceChildren()
+      until = performance.now() + 2900
+    }
   }
   function options() {
     replies.replaceChildren()
@@ -192,12 +272,16 @@ export function conversation(
     ]
     reply(
       m.asked
-        ? 'Hey again! Did you find ' + m.asked.name + '?'
+        ? 'Hey again! Did you find ' + m.asked + '?'
         : m.met
           ? m.lastPlace !== place
             ? 'Hey, I saw you at ' + m.lastPlace + ' earlier!'
             : 'Back again! How’s it going?'
-          : phrases[hash(p.id) % phrases.length],
+          : p.employee
+            ? 'Hey, I’m ' + p.name.split(' ')[0] + '. Need help finding a room?'
+            : p.activity === 'heading to class'
+              ? 'Hi! I’m on my way to ' + (p.course || 'class') + '. Walk with me?'
+              : phrases[hash(p.id) % phrases.length],
     )
     memories.set(p.id, { met: m.met + 1, lastPlace: place })
     options()

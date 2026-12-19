@@ -2,17 +2,16 @@ import * as T from 'three'
 import { projection, type Lectern } from './lecture'
 import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
-import type { Seat } from './world'
+import type { IndoorSeat } from './interiors'
+import { seating } from './interiorSeating'
 import type { Hall } from './interiorProgram'
 
-// One instanced mesh per teaching room. Aisle chairs have an adjacent clear
-// standing space for visitors and students. Rotate rear-facing halls together
-// with their seats, collision boxes, signs and floor elevations.
+// Room-local +Z points toward the instructor. Reflect the whole layout when the hall is on the opposite side of the concourse.
 export function theatre(
   scene: T.Scene,
   parent: Masonry,
   m: ReturnType<typeof interiorMaterials>,
-  seats: Seat[],
+  seats: IndoorSeat[],
   barrier: (x: number, z: number, w: number, d: number) => void,
   origin: number,
   rear: number,
@@ -31,7 +30,7 @@ export function theatre(
     barrier(origin + orientation * x, orientation * z, w, d)
   const sign = (text: string, x: number, y: number, z: number, w: number, h: number, yaw: number) =>
     m.sign(text, origin + orientation * x, y, orientation * z, w, h, yaw + flip)
-  const { capacity, rows, profile } = hall
+  const { rows, profile } = hall
   const flat = profile === 'flat',
     tiered = profile === 'tiered',
     tyd = code === 'TYD'
@@ -39,13 +38,12 @@ export function theatre(
     mobile = hall.seats === 'mobile',
     group = hall.seats === 'group'
   const charcoal = 0x252a30,
-    gray = hall.color,
     walnut = group ? 0x65554b : 0x855634,
     white = 0xf1f0e9
-  const ramp = depth - 4.276,
-    bottom = flat ? 0 : tiered ? -rows * 0.136 : tyd ? -2.647 : -ramp * 0.117
-  const firstRow = 2.05,
-    step = (ramp - 3.01) / (rows - 1)
+  const ramp = depth - (mobile ? 1.32 : tyd ? 2.95 : 2.48),
+    bottom = flat ? 0 : tiered ? -rows * 0.136 : tyd ? -1.91 : -ramp * 0.133
+  const firstRow = tyd ? 1.66 : 1.584,
+    step = tyd ? 0.865 : (ramp - firstRow - (mobile ? 0.53 : group ? 1.178 : 0.732)) / (rows - 1)
   const grade = (z: number) =>
     tiered
       ? -0.136 * T.MathUtils.clamp(Math.floor((z - rear - firstRow) / step + 0.5) + 1, 0, rows)
@@ -59,24 +57,14 @@ export function theatre(
     for (let k = 0; k <= rows; k++) {
       const to = k === rows ? rear + ramp : rear + firstRow + step * (k - 0.5)
       const y = -k * 0.136
-      b.box(
-        rug,
-        group ? 0x5b5956 : 0x7f7063,
-        0,
-        y - 0.085,
-        (from + to) / 2,
-        width,
-        0.17,
-        to - from,
-        2.272,
-      )
+      b.box(rug, group ? 0x5b5956 : 0x7f7063, 0, y - 0.085, (from + to) / 2, width, 0.17, to - from, 2.272)
       b.box(metal, 0x97774d, 0, y - 0.01, to - 0.019, width, 0.025, 0.041)
       from = to
     }
   } else
     b.face(
       rug,
-      0x6f6b66,
+      round ? 0x787970 : tyd ? 0x746765 : 0x72716e,
       [
         [a, 0, rear],
         [a, bottom, rear + ramp],
@@ -86,277 +74,215 @@ export function theatre(
       undefined,
       2.43,
     )
-  b.box(
-    rug,
-    0x6f6b66,
-    center,
-    bottom - 0.078,
-    (front + rear + ramp) / 2,
-    width,
-    0.156,
-    depth - ramp,
-    2.43,
-  )
+  b.box(rug, 0x6f6b66, center, bottom - 0.078, (front + rear + ramp) / 2, width, 0.156, depth - ramp, 2.43)
   b.box(plain, white, center, h + 0.111, rear + depth / 2, width, 0.222, depth)
-  b.box(plain, white, center, (bottom + h) / 2, front - 0.234, width, h - bottom, 0.234)
-  for (const side of [-1, 1]) {
-    const x = center + side * (edge - 0.23)
-    b.box(plain, white, x, (bottom + h) / 2, rear + depth / 2, 0.284, h - bottom, depth)
-    block(x, rear + depth / 2, 0.303, depth)
-    for (const offset of [0.127, 1.11]) {
-      for (const [z1, z2] of [
+
+  const skin = code === 'MMH' || code === 'SKN' ? 0xe9e5df : group ? 0xd0ccc7 : 0xf2ede4
+  const rail =
+    code === 'JMZ'
+      ? 0x355675
+      : code === 'HJP'
+        ? 0xa82427
+        : code === 'WDS'
+          ? 0x865637
+          : group
+            ? 0x303438
+            : 0x83533c
+  const teaching = front - 0.215
+  b.box(plain, skin, 0, (bottom + h) / 2, teaching, width, h - bottom, 0.205)
+  block(0, teaching, width, 0.244)
+  for (const s of [-1, 1]) {
+    const wall = (edge - 0.102) * s
+    // West teaching rooms share the exterior wall. The two central auditoria
+    // and the narrower ESJ east rooms face internal partitions on both sides.
+    const exposed = s === -1 && orientation === 1 && origin < 0
+    block(wall, rear + depth / 2, 0.229, depth)
+    if (exposed) {
+      const n = tyd ? 6 : round ? 5 : Math.max(2, Math.round(depth / 3.96)),
+        unit = depth / n
+      const sill = tyd ? 1.16 : 0.735,
+        head = h - 0.364
+      for (let j = 0; j < n; j++) {
+        const z = rear + (j + 0.5) * unit
+        const win = unit * (tyd ? 0.58 : 0.79)
+        const dark = tyd ? 0x686969 : 0xa5a39b
+        b.box(plain, skin, wall, (bottom + sill) / 2, z, 0.216, sill - bottom, unit)
+        b.box(plain, skin, wall, (h + head) / 2, z, 0.216, h - head, unit)
+        for (const p of [-1, 1]) {
+          b.box(
+            plain,
+            skin,
+            wall,
+            (head + sill) / 2,
+            z + (p * (unit + win)) / 4,
+            0.216,
+            head - sill,
+            (unit - win) / 2,
+          )
+          b.box(metal, 0x4e5252, wall, (head + sill) / 2, z + (p * win) / 2, 0.139, head - sill, 0.053)
+        }
+        m.windowPane(origin + wall, (head + sill) / 2, z, win, head - sill, Math.PI / 2)
+        for (const y of [sill, head]) b.box(metal, 0x4b5052, wall, y, z, 0.139, 0.074, win)
+        if (head - sill > 2.26) b.box(metal, 0x4b5052, wall, head - 0.599, z, 0.104, 0.046, win)
+        b.box(metal, 0x4b5052, wall, (head + sill) / 2, z, 0.139, head - sill, 0.055)
+        b.box(plain, 0xe4dcc5, wall + 0.05, sill, z, 0.397, 0.07, win + 0.233)
+        const cloth = (head - sill) * ((tyd ? 0.29 : 0.19) + 0.109 * Math.sin(j * 7.91))
+        b.box(metal, charcoal, wall + 0.106, head - 0.023, z, 0.115, 0.153, win + 0.083)
+        b.box(rug, dark, wall + 0.126, head - cloth / 2, z, 0.021, cloth, win - 0.028)
+        b.box(metal, 0x86827b, wall + 0.126, head - cloth, z, 0.047, 0.034, win - 0.018)
+      }
+    } else b.box(plain, skin, wall, (bottom + h) / 2, rear + depth / 2, 0.205, h - bottom, depth)
+    const exposedWall = wall - s * 0.117
+    // Each baseboard meets its own floor profile. The toe-kick follows the slope.
+    for (const offset of tyd ? [0.109] : [0.103, 0.976]) {
+      for (const [a, c] of [
         [rear, rear + ramp],
         [rear + ramp, front],
       ]) {
-        const length = Math.hypot(z2 - z1, grade(z2) - grade(z1))
-        const g = new T.BoxGeometry(0.075, 0.166, length)
+        const rise = grade(a) - grade(c),
+          run = c - a
+        const g = new T.BoxGeometry(0.043, offset > 0.2 ? 0.061 : 0.173, Math.hypot(run, rise))
         b.geometry(
           wood,
-          walnut,
+          rail,
           g
-            .rotateX(Math.atan2(grade(z1) - grade(z2), z2 - z1))
-            .translate(x - side * 0.166, (grade(z1) + grade(z2)) / 2 + offset, (z1 + z2) / 2),
+            .rotateX(Math.atan2(rise, run))
+            .translate(exposedWall, (grade(a) + grade(c)) / 2 + offset, (a + c) / 2),
         )
       }
     }
-    const bays = Math.round(depth / 2.88)
-    for (let j = 0; j < bays; j++) {
-      const z = rear + ((j + 0.5) * depth) / bays
-      b.box(
-        wood,
-        walnut,
-        x - side * 0.164,
-        (grade(z) + h + 1.11) / 2,
-        z,
-        0.074,
-        h - grade(z) - 1.11,
-        0.127,
-      )
-      b.box(metal, charcoal, x - side * 0.287, grade(z) + 2.794, z, 0.224, 0.717, 0.392)
-    }
-  }
-  if (group || round) {
-    const r = Math.min(width, depth) * 0.419
-    for (const size of [r * 0.79, r]) {
-      b.geometry(
-        lamp,
-        0xf8efde,
-        new T.TorusGeometry(size, 0.059, 6, 64)
-          .rotateX(Math.PI / 2)
-          .translate(0, h - 0.489, rear + depth * 0.492),
-      )
-    }
-    for (let j = 0; j < 46; j++) {
-      const angle = (Math.PI * j) / 23
-      b.geometry(
-        wood,
-        walnut,
-        new T.BoxGeometry(0.17, 0.92, 0.172)
-          .rotateY(-angle)
-          .translate(r * Math.cos(angle), h - 0.46, rear + depth * 0.492 + r * Math.sin(angle)),
-      )
-    }
-  }
-  const chair = new Masonry()
-  // Folded-steel supports, cushions, molded back, armrests and a pale writing tablet.
-  if (round || mobile) {
-    for (const a of [-1, 1])
-      for (const s of [-1, 1]) {
-        chair.box(plain, charcoal, a * 0.212, 0.233, s * 0.179, 0.045, 0.386, 0.045)
-        chair.box(plain, 0x393b3a, a * 0.212, 0.048, s * 0.179, 0.083, 0.096, 0.083)
-      }
-  } else {
-    chair.box(plain, charcoal, 0, 0.083, 0, 0.478, 0.046, 0.31)
-    chair.box(plain, charcoal, 0, 0.214, 0, 0.152, 0.44, 0.152)
-  }
-  chair.box(plain, gray, 0, 0.448, 0, 0.489, 0.12, 0.451)
-  // Molded backs curve at the shoulders, with a slight reclining angle.
-  const cushion = new T.Shape()
-  cushion.moveTo(-0.247, 0.53)
-  cushion.lineTo(0.247, 0.53)
-  cushion.lineTo(0.247, 0.841)
-  cushion.quadraticCurveTo(0.247, 0.973, 0.131, 0.981)
-  cushion.lineTo(-0.131, 0.981)
-  cushion.quadraticCurveTo(-0.247, 0.973, -0.247, 0.841)
-  cushion.closePath()
-  chair.geometry(
-    plain,
-    gray,
-    new T.ExtrudeGeometry(cushion, { depth: 0.093, curveSegments: 3, bevelEnabled: false })
-      .rotateX(-0.088)
-      .translate(0, 0, -0.213),
-  )
-  chair.box(plain, charcoal, 0, 0.476, -0.218, 0.446, 0.136, 0.094)
-  for (const s of [-1, 1]) {
-    chair.box(plain, charcoal, s * 0.264, 0.559, 0.027, 0.057, 0.277, 0.075)
-    chair.box(plain, charcoal, s * 0.264, 0.68, 0.033, 0.08, 0.062, 0.409)
-  }
-  if (hall.seats === 'tablet') {
-    chair.box(plain, 0x949299, 0.271, 0.731, 0.267, 0.048, 0.111, 0.127)
-    chair.box(plain, 0xc3beb4, 0.163, 0.779, 0.316, 0.264, 0.043, 0.267)
-  }
-  const source = new T.Group()
-  chair.finish(source, 'Tablet chair')
-  const mesh = source.children[0] as T.Mesh
-  const chairs = new T.InstancedMesh(mesh.geometry, mesh.material, capacity)
-  chairs.name = code + ' ' + hall.number + ' · seating'
-  const transform = new T.Matrix4()
-  let count = 0
-  const place = (x: number, z: number, y: number, angle = 0) => {
-    transform.makeRotationY(angle).setPosition(x, y, z)
-    chairs.setMatrixAt(count, transform)
-    if (code === 'HJP' && count % 3 === 1) chairs.setColorAt(count, new T.Color(0.041, 0.042, 0.037))
-    count++
-  }
-  const candidates: Seat[] = []
-  if (round) {
-    for (let j = 0; j < 5; j++) {
-      const n = j % 2 === 0 ? 4 : 5,
-        z = rear + 2.412 + (j * (ramp - 4.046)) / 4
+    if (!exposed) {
+      const n = Math.round(depth / 2.5)
       for (let k = 0; k < n; k++) {
-        const x = (k - (n - 1) / 2) * 5.12
-        b.geometry(
-          wood,
-          0xcfb392,
-          new T.CylinderGeometry(0.825, 0.825, 0.085, 24).translate(x, 0.732, z),
-        )
-        b.rod(metal, charcoal, [x, 0, z], [x, 0.712, z], 0.088, 8)
-        block(x, z, 1.59, 1.59)
-        for (let i = 0; i < 6; i++) {
-          const a = (i * Math.PI) / 3,
-            dx = Math.sin(a),
-            dz = Math.cos(a),
-            u = x + dx * 1.178,
-            v = z + dz * 1.178
-          place(u, v, 0, a + Math.PI)
-          block(u, v, 0.61, 0.61)
-          candidates.push({
-            x: u,
-            y: 0.511,
-            z: v,
-            yaw: a,
-            standX: x + dx * 1.978,
-            standZ: z + dz * 1.978,
-          })
+        const z = rear + ((k + 0.5) * depth) / n,
+          y = grade(z)
+        if (tyd) {
+          b.box(plain, 0xddd9d0, exposedWall, y + 1.733, z, 0.053, 1.565, depth / n - 0.27)
+          b.box(wood, 0x936449, exposedWall - s * 0.034, y + 1.029, z, 0.057, 0.046, depth / n - 0.239)
+        } else {
+          b.box(rug, group ? 0x525558 : 0xd8d0bc, exposedWall, y + 1.812, z, 0.06, 1.224, depth / n - 0.213)
+          b.box(
+            wood,
+            rail,
+            exposedWall - s * 0.029,
+            y + 1.825,
+            z - depth / (2 * n) + 0.142,
+            0.062,
+            1.285,
+            0.084,
+          )
         }
       }
     }
-  } else {
-    const banks = capacity / rows > 17 ? 4 : 2
-    const max = Math.ceil(capacity / rows / banks)
-    const stride = tyd
-      ? 0.671
-      : Math.min(
-          mobile ? 1.028 : group ? 0.817 : 0.785,
-          (width - 2.866 - 1.268 * (banks - 1)) / (banks * max),
-        )
-    const gap = tyd ? 1.302 : 1.251
-    const bankWidth = max * stride
-    const left = -0.5 * (banks * bankWidth + (banks - 1) * gap)
-    const all: Seat[][] = []
-    for (let j = 0; j < rows; j++) {
-      const z = rear + firstRow + j * step,
-        y = grade(z)
-      const rowSeats = Math.floor(capacity / rows) + (j < capacity % rows ? 1 : 0)
-      const ends: Seat[] = []
-      for (let k = 0; k < banks; k++) {
-        let n = Math.floor(rowSeats / banks) + (k < rowSeats % banks ? 1 : 0)
-        if (tyd) n = (k === 1 || k === 2) && j < 11 ? 7 : 6
-        const u = tyd
-          ? (k > 1 ? 1 : -1) * ((k === 0 || k === 3 ? 7.023 : 1.026) + (n - 1) * stride * 0.5)
-          : left + bankWidth * 0.5 + k * (bankWidth + gap)
-        for (let i = 0; i < n; i++) {
-          const x = u + (i - (n - 1) / 2) * stride
-          place(x, z, y)
-          if (i === 0 || i === n - 1) {
-            ends.push({
-              x,
-              y: y + 0.511,
-              z,
-              yaw: Math.PI,
-              standX: x + (i === 0 ? -1 : 1) * (stride * 0.5 + 0.408),
-              standZ: z,
-            })
-          }
-        }
-        const table = hall.seats !== 'tablet'
-        const w = n * stride - 0.031
-        block(u, z + (table ? 0.269 : 0.069), w, table ? 1.078 : 0.718)
-        if (group || mobile) {
-          // Shared work surfaces divide into teams, with light task strips and power outlets.
-          const pieces = mobile ? n : Math.max(1, Math.round(n / 3))
-          const sw = w / pieces
-          for (let i = 0; i < pieces; i++) {
-            const x = u + (i - (pieces - 1) * 0.5) * sw
-            b.box(wood, group ? 0x654c37 : 0xc6a174, x, y + 0.751, z + 0.551, sw - 0.062, 0.076, 0.517)
-            b.box(plain, group ? 0x414448 : 0x797b79, x, y + 0.527, z + 0.746, sw - 0.118, 0.344, 0.069)
-            for (const sign of [-1, 1])
-              b.box(
-                metal,
-                charcoal,
-                x + sign * (sw / 2 - 0.141),
-                y + 0.343,
-                z + 0.589,
-                0.082,
-                0.776,
-                0.36,
-              )
-            if (group) {
-              b.box(metal, 0x222425, x, y + 0.801, z + 0.703, 0.322, 0.026, 0.087)
-              b.box(lamp, white, x, y + 0.816, z + 0.704, 0.096, 0.009, 0.029)
-            }
-          }
-        } else if (table) {
-          b.box(wood, 0xc79f77, u, y + 0.752, z + 0.552, w, 0.083, 0.546)
-          b.box(wood, walnut, u, y + 0.53, z + 0.768, w, 0.365, 0.075)
-          for (const s of [-1, 1]) {
-            b.box(metal, charcoal, u + s * (w / 2 - 0.142), y + 0.339, z + 0.555, 0.092, 0.775, 0.427)
-          }
-        }
-        const x0 = u - w * 0.5,
-          x1 = u + w * 0.5
-        b.face(plain, 0x474441, [
-          [x0, grade(z - 0.239) + 0.009, z - 0.239],
-          [x0, grade(z + 0.212) + 0.009, z + 0.212],
-          [x1, grade(z + 0.212) + 0.009, z + 0.212],
-          [x1, grade(z - 0.239) + 0.009, z - 0.239],
-        ])
+    if (tyd) {
+      const corner = new Masonry()
+      corner.box(plain, skin, 0, h * 0.5, 0, 1.476, h, 0.14)
+      corner.box(wood, rail, 0, 0.098, 0, 1.476, 0.173, 0.159)
+      b.append(corner, (edge - 0.62) * s, 0, rear + 0.619, (-s * Math.PI) / 4)
+      block(s * (edge - 0.416), rear + 0.399, 0.609, 0.625)
+      // Door leaves held against the return walls. Vision panels face into the row of sight.
+      const door = new Masonry()
+      const center = 0.191 * s
+      door.box(wood, 0x966347, 0, 0.4905, 0, 1.278, 0.981, 0.074)
+      door.box(wood, 0x966347, 0, 2.0265, 0, 1.278, 0.271, 0.074)
+      for (const dir of [-1, 1]) {
+        const width = 0.639 - 0.143 - dir * center
+        door.box(wood, 0x966347, dir * (0.639 - width / 2), 1.436, 0, width, 0.91, 0.074)
+        door.box(metal, 0x4d4a48, center + dir * 0.13, 1.436, 0, 0.027, 0.91, 0.091)
+        door.box(metal, 0x4d4a48, center, 1.436 + dir * 0.44, 0, 0.231, 0.031, 0.091)
       }
-      all.push(ends)
-    }
-    for (let j = 0; j < rows; j++)
-      for (let k = 0; k < all[j].length; k++) candidates.push(all[(j * (tyd ? 7 : 1) + k * 3) % rows][k])
-  }
-  for (const q of candidates) {
-    seats.push({
-      ...q,
-      x: origin + orientation * q.x,
-      z: q.z * orientation,
-      standX: origin + orientation * q.standX,
-      standZ: q.standZ * orientation,
-      yaw: q.yaw + flip,
-    })
-  }
-  if (count !== chairs.count) throw Error('Incorrect seat count in ' + chairs.name)
-  chairs.rotation.y = flip
-  chairs.position.x = origin
-  scene.add(chairs)
-  for (let k = -3; k <= 3; k++) {
-    if (mobile && k % 2 !== 0) continue
-    const u = center + (k * (width - 0.95)) / 7
-    for (let j = 0; j < 4; j++) {
-      const z = rear + ((j + 0.5) * depth) / 4
-      b.box(metal, 0x9b9c97, u, h - 0.063, z, 0.512, 0.119, depth * 0.2063)
-      for (const side of [-1, 1])
-        b.box(lamp, white, u + side * 0.104, h - 0.132, z, 0.145, 0.03, depth * 0.201)
+      door.face(m.glass, white, [
+        [center - 0.117, 1.01, 0],
+        [center + 0.117, 1.01, 0],
+        [center + 0.117, 1.862, 0],
+        [center - 0.117, 1.862, 0],
+      ])
+      door.box(metal, 0xbab9aa, 0, 1.035, 0.055, 1.06, 0.061, 0.058)
+      door.box(metal, 0xafaaa1, 0, 0.152, 0.057, 1.178, 0.237, 0.031)
+      b.append(door, s * 2.074, 0, rear + 0.203, s * 0.07)
+      block(s * 2.074, rear + 0.21, 1.278, 0.163)
     }
   }
-  const stage = front - 1.395
+  if (round) {
+    // Modular carpet tiles with alternating grain and offset light green threads.
+    for (let k = 0; k < 19; k++)
+      for (let j = 0; j < 20; j++) {
+        const x = ((k - 9) * (width - 0.53)) / 19,
+          z = rear + 0.21 + ((j + 0.5) * (depth - 0.53)) / 20
+        const stripe = (j + 3 * k) % 7
+        b.box(
+          rug,
+          [0x8a887e, 0x777772, 0x7a7d73, 0x73736d, 0x7c8175, 0x727573, 0x777771][stripe],
+          x,
+          0.002,
+          z,
+          (width - 0.53) / 19,
+          0.004,
+          (depth - 0.53) / 20,
+          1.11,
+        )
+        if (stripe === 1 || stripe === 3) b.box(rug, 0xb2bc85, x + 0.192, 0.006, z, 0.044, 0.003, 0.893)
+      }
+  }
+  const bank = seating(
+    scene,
+    b,
+    m,
+    seats,
+    block,
+    origin,
+    orientation,
+    rear,
+    width,
+    depth,
+    hall,
+    code,
+    firstRow,
+    step,
+    grade,
+  )
+  // Flush T-grid, diffusers and alternating return-air grilles.
+  const nx = Math.round(width / (round ? 1.2 : 0.61)),
+    nz = Math.round(depth / 1.22)
+  const dx = width / nx,
+    dz = depth / nz
+  for (let k = 1; k < nx; k++)
+    b.box(metal, 0xbab7aa, -edge + k * dx, h - 0.006, rear + depth * 0.5, 0.014, 0.018, depth)
+  for (let j = 1; j < nz; j++) b.box(metal, 0xbab7aa, 0, h - 0.006, rear + j * dz, width, 0.018, 0.014)
+  for (let k = 1; k < nx; k += round ? 2 : 4) {
+    const x = -edge + (k + 0.5) * dx
+    for (let j = 1; j < nz; j += 3) {
+      const z = rear + (j + 0.5) * dz
+      const w = round ? 0.136 : 0.503
+      b.box(metal, 0xaba99f, x, h - 0.019, z, w + 0.074, 0.033, dz - 0.032)
+      if (!round && (k + j) % 7 === 0) {
+        b.box(plain, 0x6c6965, x, h - 0.036, z, w, 0.012, dz - 0.089)
+        for (let i = -6; i <= 6; i++) b.box(metal, 0xbcbcb7, x, h - 0.049, z + i * 0.084, w, 0.013, 0.031)
+      } else {
+        b.box(lamp, 0xf3f9ff, x, h - 0.039, z, w, 0.015, dz - 0.082)
+        if (round && j + 1 < nz) b.box(lamp, 0xf3f9ff, x, h - 0.039, z + dz, w, 0.015, dz + 0.086)
+      }
+    }
+  }
+  const raised = !(round || mobile || flat)
+  const stageDepth = tyd ? 1.87 : 1.72
+  const stage = front - stageDepth
+  const rise = raised ? 0.301 : 0
+  const teachingY = bottom + rise
+  const consoleX = tyd
+    ? -3.758
+    : group
+      ? -3.042
+      : round
+        ? -2.516
+        : mobile
+          ? -edge + 1.054
+          : -Math.min(2.94, edge * 0.46)
   const lectern: Lectern = {
-    x: origin + orientation * (mobile ? -2.741 : 0),
-    y: mobile ? 0 : bottom + 0.44,
-    z: orientation * (mobile ? front - 0.89 : stage + 0.643),
-    yaw: flip + Math.PI,
+    x: origin + orientation * consoleX,
+    y: teachingY,
+    z: orientation * (front - 0.71),
+    yaw: Math.PI + flip,
     course: '',
   }
   ;(scene.userData.lecterns ??= []).push(lectern)
@@ -379,71 +305,122 @@ export function theatre(
       ],
     )
   }
-  if (mobile) {
-    const z = front - 0.519
-    b.box(plain, charcoal, 0, 2.018, z, 5.147, 2.377, 0.114)
-    screen(0, 2.018, z - 0.102, 4.977, 2.197)
-    for (const s of [-1, 1]) {
-      const x = (edge - 1.668) * s
-      b.box(metal, charcoal, x, 1.666, z, 2.101, 1.524, 0.092)
-      b.box(plain, 0xdce5e0, x, 1.666, z - 0.041, 2.026, 1.441, 0.072)
-      b.box(metal, 0x6f7373, x, 0.923, z - 0.096, 2.201, 0.031, 0.11)
+
+  if (raised) {
+    b.box(wood, 0x794629, 0, bottom + 0.136, front - stageDepth / 2, width - 0.37, 0.272, stageDepth)
+    b.box(wood, 0xc3925e, 0, bottom + 0.2865, front - stageDepth / 2, width - 0.351, 0.029, stageDepth)
+    b.box(wood, 0xae7851, 0, bottom + 0.076, stage - 0.162, 3.163, 0.152, 0.342)
+    for (let i = 0; i < 9; i++) {
+      b.box(wood, 0x825534, 0, teachingY + 0.002, stage + i * 0.202, width - 0.408, 0.004, 0.008)
     }
-    b.box(metal, charcoal, -2.741, 0.541, z - 1.005, 1.003, 1.094, 0.653)
-    b.box(wood, walnut, -2.741, 1.127, z - 1.005, 1.145, 0.083, 0.829)
-    block(-2.741, z - 1.005, 1.183, 0.847)
-    block(0, z, width, 0.302)
-    parent.append(b, origin, 0, 0, flip)
-    return () => undefined
-  }
-  b.box(wood, walnut, center, bottom + 0.204, stage, width - 0.911, 0.408, 2.769)
-  b.box(wood, 0xb78857, center, bottom + 0.418, stage, width - 0.882, 0.044, 2.83)
-  for (let k = 0; k < 2; k++)
-    b.box(
-      wood,
-      walnut,
-      center,
-      bottom + 0.073 * (k + 1),
-      stage - 2.027 + 0.386 * k,
-      3.24,
-      0.146 * (k + 1),
-      0.428,
-    )
-  if (code === 'MMH') {
-    for (const s of [-1, 1])
-      for (let i = 0; i < 13; i++) {
-        const x = s * (edge - 0.51 - i * 0.155),
-          z = front - 3.43 + i * 0.24
-        b.box(wood, walnut, x, (h + bottom) / 2, z, 0.328, h - bottom, 0.351)
-        b.box(lamp, white, x - s * 0.171, h - 0.34, z, 0.058, 0.019, 0.343)
-        block(x, z, 0.361, 0.381)
+    for (const [z, y] of [
+      [stage - 0.329, 0.15],
+      [stage, 0.299],
+    ]) {
+      b.box(metal, 0xa29c88, 0, bottom + y, z, 3.164, 0.011, 0.03)
+    }
+    for (const s of [-1, 1]) {
+      block((s * (edge + 1.583)) / 2, stage, edge - 1.583, 0.052)
+      if (code === 'MMH') {
+        const panel = new Masonry()
+        panel.box(wood, 0xa88567, 0, (h + bottom) / 2, 0, 2.353, h - bottom, 0.16)
+        panel.box(plain, 0xceccc1, 0, bottom + 2.182, 0.092, 2.031, 1.537, 0.045)
+        panel.box(lamp, 0xffefca, 0, h - 0.053, 0.108, 2.317, 0.042, 0.035)
+        b.append(panel, (edge - 0.901) * s, 0, front - 1.078, (s * 3 * Math.PI) / 4)
+        for (let i = 0; i < 7; i++)
+          block((edge - 0.236 - 0.225 * i) * s, front - 1.873 + i * 0.226, 0.267, 0.287)
       }
+    }
   }
-  for (const s of width > 20 ? [-1, 1] : [0]) {
-    const x = center + s * 4.624
-    const screenZ = front - 0.483
-    b.box(plain, charcoal, x, bottom + (flat ? 2.77 : 3.723), screenZ, 7.393, 4.058, 0.17)
-    screen(x, bottom + (flat ? 2.77 : 3.723), screenZ - 0.114, 7.215, 3.896)
-    const pz = rear + depth * 0.542
-    b.box(metal, charcoal, x, h - 0.497, pz, 0.06, 0.991, 0.06)
-    b.box(plain, white, x, h - 1.061, pz, 0.625, 0.236, 0.557)
-    b.rod(lamp, white, [x + 0.168, h - 1.061, pz + 0.253], [x + 0.168, h - 1.061, pz + 0.342], 0.09, 12)
-    if (s !== 0) b.box(metal, charcoal, center + s * 9.786, bottom + 3.334, screenZ, 0.493, 1.573, 0.644)
+  const w = tyd ? 4.981 : round ? 4.13 : mobile ? 2.775 : group ? 4.43 : Math.min(width * 0.446, 4.452)
+  const cy = teachingY + (tyd ? 2.574 : mobile ? 1.966 : flat ? 2.082 : 2.368)
+  if (tyd) {
+    for (const s of [-1, 1]) {
+      const u = s * (edge - 1.743)
+      b.box(rug, 0x8f2534, u, (h + teachingY) / 2, teaching - 0.156, 3.071, h - teachingY, 0.125)
+      b.box(wood, 0x67362c, u, teachingY + 0.136, teaching - 0.23, 3.072, 0.274, 0.07)
+      const x = s * (edge - 0.954)
+      b.box(metal, charcoal, x, teachingY + 1.091, teaching - 0.248, 1.035, 2.183, 0.085)
+      b.box(wood, 0x935638, x, teachingY + 1.054, teaching - 0.297, 0.924, 2.108, 0.044)
+      b.box(metal, 0xc3c1a8, x - s * 0.294, teachingY + 1.029, teaching - 0.356, 0.256, 0.046, 0.063)
+      b.box(plain, 0x486473, x - s * 0.215, teachingY + 1.548, teaching - 0.327, 0.197, 0.69, 0.035)
+      b.box(plain, charcoal, s * 6.64, teachingY + 2.257, teaching - 0.288, 1.671, 0.971, 0.108)
+      b.box(plain, 0x161d20, s * 6.64, teachingY + 2.257, teaching - 0.352, 1.593, 0.896, 0.025)
+      b.box(lamp, 0x91e887, s * 6.017, teachingY + 1.787, teaching - 0.36, 0.039, 0.013, 0.012)
+      sign('EXIT', x, teachingY + 2.417, teaching - 0.345, 0.323, 0.152, Math.PI)
+    }
+    b.box(plain, 0xf3ede2, 0, cy, teaching - 0.114, 11.96, 3.998, 0.022)
+    b.box(metal, 0x676865, 0, teachingY + 1.01, teaching - 0.174, 11.916, 0.047, 0.079)
+    b.box(metal, 0xacada4, 0, h - 0.255, teaching - 0.145, 11.962, 0.112, 0.116)
+    sign('EXIT', 0, 2.548, rear + 0.163, 0.335, 0.154, 0)
+  } else {
+    const wallWidth = Math.min(width - 0.752, w + Math.min(width * 0.4, 5.244))
+    b.box(metal, 0x717571, 0, cy - 0.199, teaching - 0.118, wallWidth, 2.288, 0.081)
+    b.box(plain, 0xe9ebdf, 0, cy - 0.199, teaching - 0.169, wallWidth - 0.068, 2.226, 0.035)
+    b.box(metal, 0xadaea9, 0, cy - 1.297, teaching - 0.234, wallWidth, 0.04, 0.134)
+    for (let k = 0; k < 4; k++)
+      b.box(
+        plain,
+        [0xab4138, 0x273e53, 0x304f44, 0x262627][k],
+        wallWidth * 0.41 + k * 0.145,
+        cy - 1.257,
+        teaching - 0.241,
+        0.116,
+        0.023,
+        0.029,
+      )
   }
-  b.box(wood, walnut, center, bottom + 1.003, stage, 0.989, 1.137, 0.622)
-  b.box(plain, charcoal, center, bottom + 1.611, stage, 1.162, 0.083, 0.804)
-  sign('Maryland', center, bottom + 1.171, stage - 0.325, 0.806, 0.187, Math.PI)
-  block(center, stage, 1.144, 0.843)
-  block(center, front - 0.291, width, 0.704)
-  for (const s of [-1, 1]) block(center + s * (edge / 2 + 0.761), stage - 1.396, edge - 1.557, 0.049)
+  if (round) {
+    for (const s of [-1, 1]) {
+      const x = s * (edge - 1.547),
+        z = front - 1.084
+      b.box(metal, 0x899184, x, 1.36, z, 1.995, 1.222, 0.061)
+      b.box(plain, 0xe1e8e5, x, 1.36, z - 0.036, 1.946, 1.167, 0.032)
+      for (const k of [-1, 1]) {
+        const u = x + k * 0.888
+        b.box(metal, 0x616667, u, 0.429, z, 0.042, 0.748, 0.066)
+        b.box(metal, 0x848886, u, 0.104, z, 0.074, 0.058, 0.577)
+        for (const w of [-1, 1]) b.box(plain, charcoal, u, 0.049, z + w * 0.244, 0.066, 0.095, 0.078)
+      }
+      block(x, z, 1.995, 0.581)
+    }
+  }
+  // One presentation on the teaching surface. Secondary equipment is dark at idle.
+  const pz = rear + depth * 0.566
+  if (!tyd) b.box(metal, charcoal, 0, cy, teaching - 0.253, w + 0.071, w * 0.539 + 0.071, 0.038)
+  screen(0, cy, teaching - 0.302, w, w * 0.539)
+  const projectors = tyd || group || round ? [-1, 1] : [0]
+  for (const s of projectors) {
+    const x = s * (tyd ? 2.567 : 2.051)
+    b.box(metal, 0x767678, x, h - 0.207, pz, 0.047, 0.414, 0.047)
+    b.box(plain, white, x, h - 0.484, pz, 0.514, 0.164, 0.401)
+    b.rod(metal, charcoal, [x + 0.13, h - 0.488, pz + 0.198], [x + 0.13, h - 0.488, pz + 0.24], 0.055, 12)
+    b.rod(lamp, 0xb8dafe, [x + 0.13, h - 0.488, pz + 0.238], [x + 0.13, h - 0.488, pz + 0.246], 0.037, 12)
+    for (let k = 0; k < 8; k++)
+      b.box(metal, 0x646462, x - 0.184 + k * 0.023, h - 0.475, pz - 0.205, 0.013, 0.075, 0.015)
+  }
+  const deskW = mobile ? 0.874 : tyd ? 1.485 : 1.178,
+    deskZ = front - (mobile ? 1.083 : 1.346)
+  b.box(wood, walnut, consoleX, teachingY + 0.479, deskZ, deskW - 0.082, 0.959, 0.436)
+  b.box(metal, charcoal, consoleX, teachingY + 0.985, deskZ, deskW, 0.064, 0.562)
+  block(consoleX, deskZ, deskW, 0.562)
+  for (const k of tyd ? [-1, 1] : [0]) {
+    const x = consoleX + k * 0.278
+    b.box(metal, charcoal, x, teachingY + 1.105, deskZ, 0.039, 0.201, 0.056)
+    b.box(plain, 0x22272a, x, teachingY + 1.299, deskZ, 0.521, 0.307, 0.044)
+    b.box(plain, 0x374b51, x, teachingY + 1.299, deskZ + 0.025, 0.495, 0.281, 0.015)
+    b.box(metal, 0x778184, x, teachingY + 1.299, deskZ - 0.024, 0.176, 0.025, 0.012)
+  }
   parent.append(b, origin, 0, 0, flip)
-  return (wx: number, wz: number) => {
-    const x = (wx - origin) * orientation,
-      z = wz * orientation
-    if (Math.abs(x - center) >= edge || z < rear) return undefined
-    if (z > stage - 1.419) return bottom + 0.44
-    if (Math.abs(x - center) < 1.62 && z > stage - 2.249)
-      return bottom + (0.44 * (z - stage + 2.249)) / 0.83
-    return grade(z)
+  return {
+    ...bank,
+    grade: (wx: number, wz: number) => {
+      const x = (wx - origin) * orientation,
+        z = wz * orientation
+      if (Math.abs(x) >= edge || z < rear || z > front) return undefined
+      if (raised && z > stage) return teachingY
+      if (raised && Math.abs(x) < 1.581 && z > stage - 0.334) return bottom + 0.152
+      return grade(z)
+    },
   }
 }

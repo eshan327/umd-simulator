@@ -1,4 +1,4 @@
-import { fallRecess, todaysMeetings, type Meeting } from './studentCourses.ts'
+import { attends, fallRecess, todaysMeetings, type Meeting } from './studentCourses.ts'
 import { hours, type CampusBuilding } from './campus.ts'
 import { seeded } from './world.ts'
 import { path, type Path, type Point, type Blocked, type walkNetwork } from './studentPaths.ts'
@@ -15,7 +15,21 @@ export type Activity =
   | 'playing catch'
   | 'waiting'
   | 'taking a break'
-export type Seat = Point & { y: number; yaw: number; standX?: number; standZ?: number }
+export type Seat = Point & {
+  y: number
+  yaw: number
+  standX?: number
+  standZ?: number
+  room?: string
+  row?: number
+  bank?: number
+  seat?: number
+  approach?: Point[]
+  aisleIndex?: number
+  aisleEnd?: number
+  occupied?: boolean
+}
+export type Threshold = Point & { code: string; floor: string; yaw: number }
 export type Site = Point & {
   name: string
   building?: CampusBuilding
@@ -31,6 +45,7 @@ export type Stop = {
   meeting?: Meeting
   floor: string
   seatIndex: number
+  roomIndex?: number
   from: number
   to: number
   scheduled: number
@@ -39,6 +54,8 @@ export type Stop = {
 export type Student = {
   index: number
   id: string
+  ticket: number
+  desk?: string
   friend: string
   name: string
   group: number
@@ -54,18 +71,22 @@ const family =
   'Howard Shah Kim Walker Allen Patel Torres Chang Rivera Silva Jordan James Tran Ford Okafor Lopez Santos Rahman Taylor Moore Park Adams Baker Lin'.split(
     ' ',
   )
-const count = 144
+export const studentCount = 432
 
 // Fictional identities and a deterministic timetable. Keep appearance and
 // friendships stable across dates. Named classes use public meeting times.
 export function roster(): Student[] {
   const students: Student[] = []
-  for (let index = 0; index < count; index++) {
+  for (let index = 0; index < studentCount; index++) {
     const group = Math.floor(index / 3)
     const first = given[index % given.length]
     const last = family[(index * 7 + Math.floor(index / given.length)) % family.length]
+    // Permute registration numbers once (137 and 423 are coprime). The
+    // first nine are friends with recurring afternoon routines on the Mall.
+    const ticket = ((index - 9) * 137 + 11) % 423
     students.push({
       index,
+      ticket: index < 9 ? 108 + index : ticket < 108 ? ticket : ticket + 9,
       group,
       id: 'terp-' + String(index + 1).padStart(3, '0'),
       name: first + ' ' + last,
@@ -110,6 +131,7 @@ export function schoolDay(
   rim: Seat | undefined,
   route: Link,
   blocked: Blocked = () => false,
+  doors: Threshold[] = [],
 ) {
   const halls: Site[] = buildings.map((building) => ({
     building,
@@ -129,10 +151,15 @@ export function schoolDay(
       z: rim.z + Math.cos(rim.yaw) * 1.12,
       seat: rim,
     })
-  // Continue the last few metres from the visitor's approach point into
-  // the doorway before switching to the separate interior scene.
+  // Use the actual entry plane when available. Walking routes join it
+  // from the last clear sample on the survey, in both directions.
   for (const site of halls) {
     const b = site.building!
+    const door = doors.find((d) => d.code === b.code && d.floor === b.entryFloor)
+    if (door) {
+      site.beyond = { x: door.x, z: door.z }
+      continue
+    }
     for (let d = 0.15; d < 5.1; d += 0.15) {
       const x = b.x - Math.sin(b.yaw) * d,
         z = b.z - Math.cos(b.yaw) * d
@@ -163,14 +190,25 @@ export function schoolDay(
     const mw = weekday === 1 || weekday === 3
     const schedule = todaysMeetings(date)
     const daySeed = Math.floor(Date.parse(date + 'T12:00Z') / 86400000) || 0
+    const registered = new Map<number, Meeting>()
+    for (const m of schedule)
+      for (let j = m.first; j < m.first + m.count; j++) if (attends(m, j, daySeed)) registered.set(j, m)
+    // Meter the surge from the lecture hall. Each departure reserves a
+    // threshold slot, allowing the queues to disperse over several minutes.
+    const wave = new Map<number, number>()
+    for (const [ticket, m] of registered)
+      if (m.course === 'GVPT170' && !m.discussion) wave.set(ticket, wave.size)
     const visits = new Map<string, Stop[]>()
     for (const person of people) {
       const { index: i, group, stops, speed } = person
+      person.desk = undefined
       const rand = seeded(i * 3431 + daySeed)
       stops.length = 0
       const home = homes[(group + (i % 3)) % homes.length]
       const classAt = (k: number) =>
         study[(group * 7 + (mw || weekday === 5 ? 0 : 5) + k) % study.length] ?? library
+      const lesson = registered.get(person.ticket)
+      const place = wave.get(person.ticket)
       const appointment = (hour: number, site: Site, action: Activity, meeting?: Meeting) => {
         if (site.building) {
           const [open, close] = hours(site.building, date)
@@ -182,6 +220,7 @@ export function schoolDay(
         }
         const levels = site.building?.floors.filter((f) => f !== 'Loft') ?? []
         const floor =
+          (site.building && site.building.code === person.desk ? site.building.entryFloor : undefined) ??
           meeting?.floor ??
           levels[(group + Math.floor(hour) + weekday) % Math.max(1, levels.length)]
         if (stops.length && stops[stops.length - 1].site === site) return
@@ -204,19 +243,22 @@ export function schoolDay(
           // Leave class as a wave. For an upcoming meeting, work backwards
           // from its time, allowing a few minutes for the indoor walk.
           const ends = prev.meeting ? prev.meeting.end * 60 : prev.scheduled + 50 * 60
+          const slot = prev.meeting && place !== undefined ? 84 + place * 0.94 : 75 + rand() * 80
           const earliest =
-            prev.action === 'in class'
-              ? Math.max(prev.from + 30, ends + 75 + rand() * 80)
-              : prev.from + 45
-          const lead = action === 'in class' ? 105 + rand() * 210 : 0
+            prev.action === 'in class' ? Math.max(prev.from + 30, ends + slot) : prev.from + 45
+          const lead =
+            action !== 'in class'
+              ? 0
+              : meeting && place !== undefined
+                ? rand() < 0.055
+                  ? -15 - rand() * 90
+                  : 115 + rand() * 520
+                : 105 + rand() * 210
           let departure =
             prev.action === 'in class' ? earliest : Math.max(earliest, visit.from - seconds - lead)
           if (prev.site.building) {
             const [, closing] = hours(prev.site.building, date)
-            departure = Math.max(
-              prev.from + 35,
-              Math.min(departure, closing * 3600 - 85 - (i % 38)),
-            )
+            departure = Math.max(prev.from + 35, Math.min(departure, closing * 3600 - 85 - (i % 38)))
           }
           prev.to = departure
           visit.from = departure + seconds
@@ -232,11 +274,21 @@ export function schoolDay(
       const jitter = (i % 3) * 0.00011
       const slot = (group % 6) / 6
       const work = week && group % 8 !== 7
-      const lesson = schedule.find((m) => i >= m.first && i < m.first + m.count)
       const core = group % 4
+      // One student employee per building on weekdays. Most stay near the
+      // lobby between errands. They have a home trip and lunch like peers.
+      const assignment = halls[person.ticket - 333]
+      if (assignment && week) {
+        person.desk = assignment.building!.code
+        appointment(8.2 + rand() * 0.5, assignment, 'waiting')
+        appointment(11.55 + rand() * 0.6, stamp, 'taking a break')
+        appointment(12.69 + rand() * 0.18, assignment, 'waiting')
+        appointment(17.55 + rand() * 0.4, home, 'taking a break')
+        continue
+      }
       // Some students keep unsynchronised hours for projects, work shifts,
       // visits to a service desk, and late library sessions.
-      if (i >= 108) {
+      if (!lesson && i >= 108) {
         const offset = (((i * 17 + weekday * 7) % 36) + 0.7 * rand()) / 36
         const lunch = beyond[i % 3]
         const office = service[i % service.length] ?? library
@@ -269,7 +321,12 @@ export function schoolDay(
       // lunch and study around that time, keeping the same friends and homes.
       if (lesson) {
         const site = buildingsByCode.get(lesson.building)!
-        if (lesson.start >= 660) appointment(8.65 + slot * 1.44 + jitter, library, 'studying')
+        if (lesson.start >= 660)
+          appointment(
+            8.65 + slot * 1.44 + jitter,
+            place !== undefined && i % 3 ? classAt(3) : library,
+            'studying',
+          )
         if (lesson.start >= 750)
           appointment(
             11.4 + slot * 0.41 + jitter,
@@ -323,11 +380,7 @@ export function schoolDay(
       const activeAtThree = group % 3 === 0
       if (i < lawnStops.length && fair) {
         const action: Activity =
-          i === 6 || i === 7
-            ? 'playing catch'
-            : i === 0 || i === 1 || i === 4
-              ? 'chatting'
-              : 'reading'
+          i === 6 || i === 7 ? 'playing catch' : i === 0 || i === 1 || i === 4 ? 'chatting' : 'reading'
         appointment(14.77 + i * 0.006, lawnStops[i], action)
       } else if (work && activeAtThree) {
         appointment(15, classAt(2), 'in class')
@@ -350,13 +403,20 @@ export function schoolDay(
     }
     // Reuse each desk only after its previous occupant has departed.
     for (const list of visits.values()) {
-      list.sort((a, b) => a.from - b.from)
+      list.sort((a, b) => a.from - b.from || a.to - b.to)
       const until: number[] = []
+      const spaces = new Map<string, number[]>()
       for (const stop of list) {
         const free = until.findIndex((t) => t <= stop.from)
         const index = free < 0 ? until.length : free
         stop.seatIndex = index
         until[index] = stop.to
+        const room = stop.meeting && !stop.meeting.discussion ? stop.meeting.room : 'general'
+        const occupied = spaces.get(room) ?? []
+        const next = occupied.findIndex((t) => t <= stop.from)
+        stop.roomIndex = next < 0 ? occupied.length : next
+        occupied[stop.roomIndex] = stop.to
+        spaces.set(room, occupied)
       }
     }
   }

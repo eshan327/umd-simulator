@@ -22,7 +22,12 @@ if (bundle.length !== 1) throw Error('Expected a single module')
 const css = output.find((item) => item.fileName.endsWith('.css')).source
 const text = (file) => readFileSync(file, 'utf8')
 const data = (file, mime) => 'data:' + mime + ';base64,' + readFileSync(file).toString('base64')
-const types = { '.glb': 'model/gltf-binary', '.webp': 'image/webp' }
+const types = {
+  '.glb': 'model/gltf-binary',
+  '.webp': 'image/webp',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+}
 const files = {}
 for (const file of readdirSync('public/assets', { recursive: true })) {
   const mime = types[extname(file)]
@@ -54,4 +59,6 @@ const page = text('index.html')
 if (page.includes('./src/') || !page.includes('<style>')) throw Error('Incomplete portable build')
 mkdirSync('portable', { recursive: true })
 writeFileSync('portable/McKeldin-Mall.html', page)
-console.log('Wrote portable/McKeldin-Mall.html (' + (Buffer.byteLength(page) / 1e6).toFixed(1) + ' MB)')
+console.log(
+  'Wrote portable/McKeldin-Mall.html (' + (Buffer.byteLength(page) / 1e6).toFixed(1) + ' MB)',
+)

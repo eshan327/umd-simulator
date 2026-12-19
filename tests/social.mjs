@@ -14,16 +14,12 @@ try {
   p.setDefaultTimeout(25000)
   p.on('pageerror', (error) => errors.push(error.message))
   p.on('console', (message) => {
-    if (
-      message.type() === 'error' ||
-      message.text().includes('Unable to load the local student models')
-    )
+    if (message.type() === 'error' || message.text().includes('Unable to load the local student models'))
       errors.push(message.text().slice(0, 200))
   })
   const key = (code) => p.keyboard.press(code)
   const click = (id) => p.locator(id).click()
-  const shown = (id, visible = true) =>
-    p.locator(id).waitFor({ state: visible ? 'visible' : 'hidden' })
+  const shown = (id, visible = true) => p.locator(id).waitFor({ state: visible ? 'visible' : 'hidden' })
   const reply = () => p.innerText('#dialogue p')
   const drag = async (dx, dy = 0) => {
     await p.mouse.move(845, 320)
@@ -40,9 +36,7 @@ try {
       () =>
         new Promise((resolve) => {
           const input = (code, down) =>
-            window.dispatchEvent(
-              new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }),
-            )
+            window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }))
           requestAnimationFrame((start) => {
             input('ShiftLeft', true)
             input('KeyW', true)
@@ -84,22 +78,24 @@ try {
   assert.match(await reply(), /Tydings Hall.*metres/)
   await key('Escape')
   await key('t')
+  await click('#clockDetails')
   await click('[data-hour="21.75"]')
-  await shown('#clock:has-text("9:45 PM")')
-  await key('t')
+  await click('#setTime')
+  await p.waitForFunction(() => document.getElementById('clock').textContent.includes('9:45'))
   await shown('#talk', false)
   await key('f')
   assert.equal(await p.locator('#dialogue').isVisible(), false)
   await key('t')
+  await click('#clockDetails')
   await click('[data-hour="15.25"]')
-  await shown('#clock:has-text("3:15 PM")')
   await p.locator('#busy').uncheck()
+  await click('#setTime')
+  await p.waitForFunction(() => document.getElementById('clock').textContent.includes('3:15'))
   await shown('#talk', false)
   await key('t')
-  await shown('#talk', false)
-  await key('t')
+  await click('#clockDetails')
   await p.locator('#busy').check()
-  await key('t')
+  await click('#setTime')
   await shown('#talk')
   await key('f')
   assert.match(await reply(), /Did you find Tydings Hall/)

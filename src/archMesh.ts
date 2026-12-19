@@ -20,6 +20,18 @@ export function pattern(
   return tex
 }
 
+// Floor materials have their own lighting uniforms, but the deterministic
+// surface images are identical. Keep one CPU/GPU copy for the entire visit.
+const shared = new Map<string, THREE.CanvasTexture>()
+export function surfacePattern(name: string, ...options: Parameters<typeof pattern>) {
+  let t = shared.get(name)
+  if (!t) {
+    t = pattern(...options)
+    shared.set(name, t)
+  }
+  return t
+}
+
 function grain(ctx: CanvasRenderingContext2D, random: () => number, intensity: number) {
   const { width, height } = ctx.canvas
   const data = ctx.getImageData(0, 0, width, height)
@@ -183,7 +195,9 @@ function creeper() {
           ctx.translate(x + s * rand() * 17, y)
           ctx.rotate(s * (rand() * 1.78 + 0.54))
           const l = 6 + rand() * 13
-          ctx.fillStyle = ['#445529', '#24381e', '#586637', '#395124', '#74753c'][Math.floor(rand() * 5)]
+          ctx.fillStyle = ['#445529', '#24381e', '#586637', '#395124', '#74753c'][
+            Math.floor(rand() * 5)
+          ]
           ctx.beginPath()
           ctx.moveTo(0, 0)
           ctx.quadraticCurveTo(l, 3, l * 0.23, l * 0.67)
@@ -203,7 +217,11 @@ function creeper() {
 
 export function materials() {
   const solid = new THREE.MeshStandardMaterial({ roughness: 0.88, vertexColors: true })
-  const metal = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.35, vertexColors: true })
+  const metal = new THREE.MeshStandardMaterial({
+    roughness: 0.4,
+    metalness: 0.35,
+    vertexColors: true,
+  })
   const textured = (map: THREE.CanvasTexture, bump = 0, roughness = 0.86) =>
     new THREE.MeshStandardMaterial({
       map,
@@ -257,7 +275,15 @@ export function materials() {
       for (let i = 0; i < 510; i++) {
         ctx.fillStyle = '#fffbf31c'
         ctx.beginPath()
-        ctx.ellipse(random() * 1024, random() * 225, random() * 90, random() * 12, 0, 0, Math.PI * 2)
+        ctx.ellipse(
+          random() * 1024,
+          random() * 225,
+          random() * 90,
+          random() * 12,
+          0,
+          0,
+          Math.PI * 2,
+        )
         ctx.fill()
       }
       // The pale walk extends from the vanishing point to the threshold.
@@ -299,8 +325,12 @@ export function materials() {
     0,
     0.23,
   )
-  // The night occupancy mask stays fixed while lighting, reflections and rain change.
-  const lamp = new THREE.MeshStandardMaterial({ color: 0xffecd6, emissive: 0xffbd69, roughness: 0.24 })
+  // Room assignments stay fixed while lighting, reflections and rain change.
+  const lamp = new THREE.MeshStandardMaterial({
+    color: 0xffecd6,
+    emissive: 0xffbd69,
+    roughness: 0.24,
+  })
   const ambient = { value: 1 },
     dusk = { value: 0 },
     occupied = { value: 0.8 },
@@ -313,6 +343,10 @@ export function materials() {
     uniform float occupied;
     uniform vec3 skyTone;
     uniform vec3 sunlight;
+    float paneRect(vec2 p,vec2 mid,vec2 size,float aa){
+      vec2 q=abs(p-mid)-size;
+      return 1.-smoothstep(-aa,aa,max(q.x,q.y));
+    }
     float occupancy(vec2 room) {
       vec3 p=fract(vec3(room.xyx)*vec3(.1031,.11369,.13787));
       p+=dot(p,p.yzx+19.19);
@@ -344,27 +378,71 @@ export function materials() {
       vec2 panorama=vec2(atan(ray.z,ray.x)*.31831+.5,clamp(.48+ray.y*.74,.01,.99));
       vec3 sky=texture2D(map,panorama).rgb;
       sky=mix(sky,skyTone,.62*smoothstep(.09,.55,ray.y));
-      // Project a back wall and ceiling lamps behind the outer glass. Keep
-      // roller shades anchored to the opening when passing close to the wall.
-      vec2 slope=vec2(dot(toEye,vec3(wallNormal.z,0.,-wallNormal.x)),toEye.y)/facing;
-      vec2 back=uv-slope*vec2(.78,.51);
-      vec2 box=abs(back-.5);
-      float rear=1.-smoothstep(.87,.9,max(box.x*.82,box.y));
-      float transom=step(.72,back.y)*step(back.y,.79)*step(abs(back.x-.2-room*.55),.53);
-      float slats=1.-smoothstep(.004,.021,fwidth(vMapUv.y));
-      float blind=(1.-smoothstep(.32,.37,room))*step(.90-room*1.86,uv.y);
+      // In window widths/heights, intersect view rays with all five walls
+      // of a room behind the opening. Stable UVs keep the room attached to
+      // the wall across camera movement, shadow updates and reflection passes.
+      vec2 slope=-vec2(dot(toEye,vec3(wallNormal.z,0.,-wallNormal.x)),toEye.y)/facing;
+      vec2 travel=slope*vec2(2.62,1.81);
+      vec2 start=vec2((uv.x-.5)*.39+.5,(uv.y+.43)*.58);
+      vec2 delta=travel*vec2(.39,.58);
+      vec2 hit=abs(step(vec2(0.),delta)-start)/max(abs(delta),vec2(.0001));
+      float depthIntoRoom=min(1.,min(hit.x,hit.y));
+      vec2 point=start+delta*depthIntoRoom;
+      float rear=step(1.,depthIntoRoom);
+      float side=(1.-rear)*step(hit.x,hit.y);
+      float horizontal=1.-rear-side;
+      float ceilFace=horizontal*step(.5,point.y);
+      float floorFace=horizontal-ceilFace;
+      vec2 wallUV=vec2(mix(point.x,depthIntoRoom,side),point.y);
+      vec2 ceilUV=vec2(point.x,depthIntoRoom);
+      vec2 pixel=fwidth(vMapUv);
+      float aa=clamp(.39*max(pixel.x,pixel.y),.002,.15);
+      float resolved=1.-smoothstep(.022,.126,aa);
+      float litRoom=smoothstep(room-.041,room+.041,occupied);
+      vec3 warm=mix(vec3(1.,.57,.23),vec3(.95,.83,.66),room);
+      vec3 roomTone=mix(vec3(.135,.129,.115),vec3(.087,.109,.119),room);
+      roomTone*=1.-.21*side+.27*ceilFace-.67*floorFace;
+      roomTone*=1.23-.56*depthIntoRoom;
+      float corner=min(min(point.x,1.-point.x),min(point.y,1.-point.y));
+      float wallEdge=min(min(wallUV.x,1.-wallUV.x),min(wallUV.y,1.-wallUV.y));
+      float edgeDepth=(1.-horizontal)*mix(wallEdge,corner,rear)+horizontal*min(1.-depthIntoRoom,min(point.x,1.-point.x));
+      roomTone*=.68+.32*smoothstep(.0,.109,edgeDepth);
+
+      // Shelving on the back/side wall, a doorway, fluorescent ceiling
+      // strips, and a nearer desk plane produce independent parallax.
+      vec2 alcove=wallUV;
+      if(room>.51)alcove.x=1.-alcove.x;
+      float shelf=paneRect(alcove,vec2(.307,.327),vec2(.218,.304),aa);
+      float door=paneRect(alcove,vec2(.739,.336),vec2(.133,.336),aa);
+      float book=mix(fract(alcove.x*28.+room*8.),.5,smoothstep(.009,.031,aa));
+      float row=mix(fract(alcove.y*6.6),.5,smoothstep(.024,.08,aa));
+      vec3 books=mix(vec3(.041,.025,.016),vec3(.073,.093,.105),book)*(.47+.59*row);
+      books=mix(books,vec3(.102,.073,.051),1.-smoothstep(.04,.1,abs(row-.82)));
+      float trim=paneRect(alcove,vec2(.738,.477),vec2(.092,.132),aa);
+      float furniture=resolved*(1.-horizontal);
+      roomTone=mix(roomTone,books,shelf*furniture);
+      roomTone=mix(roomTone,vec3(.067,.047,.036)+trim*vec3(.081,.12,.15),door*furniture);
+      vec2 desk=start+delta*.39;
+      float deskEdge=paneRect(desk,vec2(.46,.235),vec2(.333,.023),aa);
+      float monitor=paneRect(desk,vec2(.32+.23*room,.322),vec2(.08,.058),aa);
+      float deskLegs=paneRect(vec2(abs(desk.x-.46),desk.y),vec2(.302,.11),vec2(.013,.11),aa);
+      float table=resolved*smoothstep(.38,.42,depthIntoRoom);
+      roomTone=mix(roomTone,vec3(.069,.047,.034),max(deskEdge,deskLegs)*table);
+      roomTone=mix(roomTone,vec3(.018,.027,.035),monitor*table);
+      float panel=paneRect(vec2(abs(ceilUV.x-.5),ceilUV.y),vec2(.203,.52),vec2(.043,.173),aa)*ceilFace;
+      float slats=1.-smoothstep(.004,.021,pixel.y);
+      float blind=(1.-smoothstep(.32,.37,room))*smoothstep(.90-room*1.86-aa,.90-room*1.86+aa,uv.y);
       float edge=smoothstep(.0,.12,min(min(uv.x,1.-uv.x),1.-uv.y));
       float shade=blind*(.87+.13*slats*sin(uv.y*336.));
-      float litRoom=step(room,occupied);
-      float glow=mix(.12+rear*(.1+.27*uv.y+transom*1.5),.31,blind)*litRoom;
-      vec3 warm=mix(vec3(.93,.49,.17),vec3(.93,.80,.56),room);
+      roomTone=mix(roomTone,vec3(.198,.182,.157),shade);
+      vec3 lighting=mix(vec3(.09,.13,.19),vec3(.96,1.,1.04),ambient);
+      vec3 interior=roomTone*(lighting+warm*litRoom*(.23+2.49*dusk));
+      interior+=panel*resolved*litRoom*warm*(.48+.88*dusk)*(1.-shade);
       vec2 mask=mix(vec2(0.,1.),texture2D(wood,vMapUv).rg,step(1.5,vMapUv.y));
-      vec3 reflected=sky*ambient*(.14+.12*room+.52*pow(1.-facing,3.));
+      vec3 reflected=sky*ambient*(.112+.088*room+.58*pow(1.-facing,3.));
       reflected+=vec3(1.,.76,.4)*ambient*(1.-overcast)*pow(max(0.,dot(ray,sunlight)),215.)*1.6;
-      diffuseColor.rgb*=vec3(.74,.71,.64)*mask.r+mask.g*
-        mix(vec3(.008,.017,.026)*(.71+.38*rear),vec3(.32,.3,.247),shade);
-      totalEmissiveRadiance+=mask.g*(.59+.41*edge)*
-        (reflected+warm*glow*(.06+.94*dusk));
+      diffuseColor.rgb*=vec3(.74,.71,.64)*mask.r+mask.g*vec3(.009,.016,.022);
+      totalEmissiveRadiance+=mask.g*(.72+.28*edge)*(reflected+interior);
     `,
         )
         .replace(
@@ -381,7 +459,9 @@ export function materials() {
     overcast.value = Math.max(weather.mist, weather.rain, weather.snow)
     ivy.visible = !weather.winter
     ivy.color.setHex(weather.autumn ? 0xffc39f : 0xebffde)
-    occupied.value = weather.hour < 5 || weather.hour > 23 ? 0.27 : 0.74
+    const morning = THREE.MathUtils.smoothstep(weather.hour, 4.7, 7.3)
+    const evening = THREE.MathUtils.smoothstep(weather.hour, 20.9, 23.9)
+    occupied.value = 0.27 + 0.47 * (morning - evening)
     lamp.emissiveIntensity = 0.08 + 2.1 * weather.night
     slate.color.setScalar(1 - 0.37 * weather.wet).lerp(snowTint, weather.snow)
     slate.roughness = 0.78 - 0.54 * weather.wet

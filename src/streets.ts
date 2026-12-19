@@ -211,10 +211,10 @@ export function crossingSigns(scene: T.Scene, yAt: (x: number, z: number) => num
   }
   const grey = 0x777b76,
     ink = 0x171916,
-    yellow = 0xdde52c
+    yellow = 0xbec454
   add(new T.CylinderGeometry(0.033, 0.04, 3.29, 8).translate(0, 1.537, 0), grey)
   add(new T.CylinderGeometry(0.063, 0.085, 0.11, 10).translate(0, 0.035, 0), 0x535857)
-  const y = 2.77
+  const y = 2.67
   for (const [size, z, color] of [
     [0.806, 0.049, grey],
     [0.799, 0.055, yellow],
@@ -246,17 +246,10 @@ export function crossingSigns(scene: T.Scene, yAt: (x: number, z: number) => num
   const poles = [
     [175, -2.5, 0],
     [194.65, -8.3, Math.PI],
-    [189.4, -66.7, Math.PI],
-    [192.5, 52, Math.PI],
+
     [-40, -179, -Math.PI / 2],
-    [-34, -169.8, Math.PI / 2],
-    [68, 162.6, Math.PI / 2],
   ]
-  const signs = new T.InstancedMesh(
-    geometry,
-    new T.MeshLambertMaterial({ vertexColors: true }),
-    poles.length,
-  )
+  const signs = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({ vertexColors: true }), poles.length)
   signs.castShadow = signs.receiveShadow = true
   poles.forEach(([x, z, a], i) =>
     signs.setMatrixAt(i, new T.Matrix4().makeRotationY(a).setPosition(x, yAt(x, z), z)),

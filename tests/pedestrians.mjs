@@ -73,10 +73,7 @@ function verify() {
     details = fixtures(scene, land),
     pool = createFountain(scene, elevation)
   const blocked = (x, z, r) =>
-    pool.inside(x, z, r) ||
-    arch.blocked(x, z, r) ||
-    trees.blocked(x, z, r) ||
-    details.blocked(x, z, r)
+    pool.inside(x, z, r) || arch.blocked(x, z, r) || trees.blocked(x, z, r) || details.blocked(x, z, r)
   const seat = pool.seats.find((s) => s.z < -5 && Math.abs(s.x - 52.48) < 0.5)
   const route = walkNetwork(blocked, land.paved),
     daily = schoolDay(buildings, seat, route, blocked)
@@ -111,7 +108,10 @@ function verify() {
   daily(people, '2026-10-14', true)
   const building = buildings.find((b) => b.code === 'TYD')
   let enrolled = 0,
-    walking = 0
+    walking = 0,
+    stairSteps = 0,
+    rowSteps = 0
+  const climbing = new Set()
   for (const floor of [building.entryFloor, 'G']) {
     const room = Object.assign(createInterior(building, floor), { building, floor })
     if (floor === 'G') {
@@ -119,6 +119,9 @@ function verify() {
         (p) => p.course === 'GVPT170' && p.activity === 'in class',
       )
       enrolled = cohort.length
+      if (new Set(cohort.map((p) => p.seat)).size !== cohort.length) errors.add('shared lecture seat')
+      if (cohort.filter((p) => p.seat?.aisleIndex > 0).length < 70)
+        errors.add('no interior row participation')
       for (const p of cohort)
         if (!p.seat || room.zone(p.x, p.z) !== 'Lecture hall')
           errors.add(p.person.id + ' is outside the lecture hall (' + room.zone(p.x, p.z) + ')')
@@ -128,6 +131,20 @@ function verify() {
         for (const p of at(people, t, room, camera))
           if (Number.isFinite(p.gait)) {
             walking++
+            // The stair enclosure and open doorway have their own collision
+            // volumes in district.ts. A floor-only collision query treats
+            // their bounding walls as solid.
+            if (p.inStairs) {
+              const side = Math.abs(room.zCore - p.z)
+              const depth = -room.aisle + 1.82 - p.x
+              if (side > 1.14 || depth < 0 || !Number.isFinite(p.y)) errors.add('outside stairwell')
+              if (Math.abs(p.y) > 0.25) climbing.add(p.person.id)
+              stairSteps++
+              continue
+            }
+            if (p.inRow) rowSteps++
+            if (floor === '1' && p.z > room.bridge - 0.6 && Math.abs(p.x) < 1.1 && p.z <= room.bridge)
+              continue
             if (room.blocked(p.x, p.z, 0.17))
               errors.add(
                 'interior walk blocked on floor ' +
@@ -135,7 +152,12 @@ function verify() {
                   ' near ' +
                   p.x.toFixed(1) +
                   ',' +
-                  p.z.toFixed(1),
+                  p.z.toFixed(1) +
+                  ' (' +
+                  p.person.id +
+                  ' ' +
+                  (p.inRow ? 'in row' : 'in corridor') +
+                  ')',
               )
           }
       }
@@ -152,7 +174,7 @@ function verify() {
     ['2026-10-15', 'ECON200', 'TYD', 'G', 800, 21],
     ['2026-10-16', 'HIST200', 'TLF', '2', 555, 6],
     ['2026-10-16', 'SPAN103', 'JMZ', 'G', 615, 6],
-    ['2026-10-16', 'GVPT170', 'TYD', '1', 795, 9],
+    ['2026-10-16', 'GVPT170', 'TYD', '1', 795, 61],
   ]) {
     daily(people, date, true)
     const b = buildings.find((b) => b.code === code)
@@ -171,6 +193,9 @@ function verify() {
     room.dispose()
   }
   return {
+    stairSteps,
+    rowSteps,
+    climbing: climbing.size,
     errors: [...errors],
     paths: paths.size,
     enrolled,
@@ -199,7 +224,10 @@ test('student routes clear real outdoor objects and both floors of the Tydings c
     const { errors, ...stats } = await page.evaluate(verify)
     t.diagnostic(JSON.stringify(stats))
     assert.deepEqual(errors, [])
-    assert.ok(stats.enrolled >= 15 && stats.walking > 0 && stats.paths >= stats.doors)
+    assert.ok(stats.stairSteps > 0 && stats.climbing > 150 && stats.rowSteps > 0)
+    assert.ok(
+      stats.enrolled >= 161 && stats.enrolled <= 225 && stats.walking > 0 && stats.paths >= stats.doors,
+    )
   } finally {
     await browser.close()
   }

@@ -38,7 +38,15 @@ export interface Pose {
   yaw: number
   pitch: number
 }
-export type Seat = { x: number; y: number; z: number; standX: number; standZ: number; yaw: number }
+export type Seat = {
+  x: number
+  y: number
+  z: number
+  standX: number
+  standZ: number
+  yaw: number
+  occupied?: boolean
+}
 export const arrivals = [
   {
     name: 'East lawn',
@@ -81,8 +89,17 @@ export class Walker {
   pitch = 0
   vx = 0
   vz = 0
-  seat: Seat | null = null
+  private sitting: Seat | null = null
+  get seat() {
+    return this.sitting
+  }
+  set seat(next: Seat | null) {
+    if (this.sitting) this.sitting.occupied = false
+    this.sitting = next
+    if (next) next.occupied = true
+  }
   blocked: Blocked
+  slideRow?: (x: number, z: number, dx: number, dz: number) => { x: number; z: number } | undefined
   seats: Seat[]
   constructor(blocked: Blocked, seats: Seat[]) {
     this.blocked = blocked
@@ -144,6 +161,12 @@ export class Walker {
     }
     const x = this.x,
       z = this.z
+    const slide = this.slideRow?.(x, z, dt * this.vx, dt * this.vz)
+    if (slide && this.clear(slide.x, slide.z)) {
+      this.x = slide.x
+      this.z = slide.z
+      return Math.hypot(this.x - x, this.z - z)
+    }
     if (this.clear(this.x + dt * this.vx, this.z)) this.x += dt * this.vx
     else this.vx = 0
     if (this.clear(this.x, this.z + dt * this.vz)) this.z += dt * this.vz
@@ -167,8 +190,10 @@ export class Adaptive {
     this.frames++
     if (this.window < 1000) return false
     const mean = this.window / this.frames
-    this.slow = mean > 18.5 ? this.slow + 1 : 0
-    this.fast = mean < 17.35 ? this.fast + 1 : 0
+    // Leave room for denser views. Two slow seconds degrade detail, or
+    // one if we're already below 30. A sustained 50+ FPS can restore it.
+    this.slow = mean > 32.9 ? 2 : mean > 27.8 ? this.slow + 1 : 0
+    this.fast = mean < 19.8 ? this.fast + 1 : 0
     this.window = this.frames = 0
     if (this.slow >= 2 && this.level > 0) {
       this.level--

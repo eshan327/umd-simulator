@@ -1,3 +1,4 @@
+import { approach } from './approach'
 import { placeParking } from './parking'
 import { crossingSigns } from './streets'
 import * as T from 'three'
@@ -13,6 +14,38 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 type Trunk = { x: number; z: number; r: number }
 const PI = Math.PI
+
+// A single campus-wide batch submits every lamp and parked car in every
+// pass. Partition once at construction, keeping the same geometry, colours
+// and transforms. The mirror and the sun each test their own frustum.
+function streetCells(scene: T.Scene, source: T.InstancedMesh) {
+  const groups = new Map<number, number[]>(),
+    matrix = new T.Matrix4(),
+    color = new T.Color()
+  for (let i = 0; i < source.count; i++) {
+    source.getMatrixAt(i, matrix)
+    const x = matrix.elements[12],
+      z = matrix.elements[14]
+    const cell = Math.floor((x + 24) / 95) + 100 * Math.floor((z + 52) / 90)
+    if (!groups.has(cell)) groups.set(cell, [])
+    groups.get(cell)!.push(i)
+  }
+  for (const ids of groups.values()) {
+    const cell = new T.InstancedMesh(source.geometry, source.material, ids.length)
+    cell.name = source.name
+    cell.castShadow = source.castShadow
+    cell.receiveShadow = source.receiveShadow
+    ids.forEach((id, j) => {
+      source.getMatrixAt(id, matrix)
+      cell.setMatrixAt(j, matrix)
+      if (source.instanceColor) {
+        source.getColorAt(id, color)
+        cell.setColorAt(j, color)
+      }
+    })
+    scene.add(cell)
+  }
+}
 
 function streetLight() {
   const profile = [
@@ -97,7 +130,7 @@ function streetLight() {
   ]
 }
 
-function litter(scene: T.Scene, trees: Tree[]) {
+function litter(scene: T.Scene, trees: Tree[], paved: (x: number, z: number) => boolean) {
   const random = seeded(2771),
     dummy = new T.Object3D()
   // Narrow, curved willow oak leaves with a prominent midrib and curled tips.
@@ -115,10 +148,20 @@ function litter(scene: T.Scene, trees: Tree[]) {
   leaf.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 5, 1, 5, 4, 2, 3, 6, 2, 6, 5, 4, 5, 7, 5, 6, 7, 7, 8, 9])
   leaf.computeVertexNormals()
   const mat = new T.MeshLambertMaterial({ side: T.DoubleSide })
+  // Shrink to zero inside the streaming margin, including a full 6 m
+  // of walking between spatial updates. No leaf appears mid-stride.
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `
+      vec3 transformed=position*(1.-smoothstep(19.,35.,distance(instanceMatrix[3].xz,cameraPosition.xz)));
+    `,
+    )
+  }
   const colors = [0xb55e21, 0xd39d23, 0xa76227, 0x74311c, 0xedad35, 0x9c471d, 0xffbf49, 0xb1a343].map(
     (c) => new T.Color(c),
   )
-  const count = 9600
+  const count = 10720
   const pile = new T.InstancedMesh(leaf, mat, count)
   const rest = new Float32Array(count * 16)
   const colorsAtRest = new Float32Array(count * 3)
@@ -134,11 +177,25 @@ function litter(scene: T.Scene, trees: Tree[]) {
         ? (i % 16 === 0 ? 1.97 : -7.32) - 0.0145 * x + (random() - 0.5) * 1.45
         : t.z + 23 * random() - 11.5
     }
-    const a = x + (random() - 0.5) * 2.2,
+    // A little crosswind collects dry leaves by curbs and the shoulders
+    // of the plaza. Sample the real hard/soft boundary around each patch.
+    let a = x + (random() - 0.5) * 2.2,
       b = z + (random() - 0.5) * 1.32
+    if (!nearWater && i % 5 !== 1) {
+      const hard = paved(a, b)
+      for (let k = 1; k <= 8; k++) {
+        const u = a + k * 0.283,
+          v = b - k * 0.257
+        if (paved(u, v) !== hard) {
+          a = u - random() * 0.31
+          b = v + random() * 0.24
+          break
+        }
+      }
+    }
     const dx = (elevation(a + 0.3, b) - elevation(a - 0.3, b)) / 0.6
     const dz = (elevation(a, b + 0.3) - elevation(a, b - 0.3)) / 0.6
-    dummy.position.set(a, elevation(a, b) + 0.009, b)
+    dummy.position.set(a, approach(a, b, true) + 0.008, b)
     dummy.rotation.set(-dz, random() * PI * 2, dx, 'ZXY')
     dummy.scale.setScalar(0.077 + random() * 0.09)
     dummy.updateMatrix()
@@ -173,12 +230,10 @@ function litter(scene: T.Scene, trees: Tree[]) {
   let lastX = Infinity,
     lastZ = Infinity,
     limit = -1
-  return (time: number, camera?: T.Camera, quality = 2) => {
+  return (time: number, camera?: T.Camera) => {
     const season = weather.autumn * (1 - weather.snow)
     mat.color.setScalar(1 - 0.38 * weather.wet)
-    const target = Math.floor(
-      count * (0.025 * (1 - weather.snow) + 0.975 * season) * (0.56 + 0.22 * quality),
-    )
+    const target = Math.floor(count * (0.025 * (1 - weather.snow) + 0.975 * season))
     const px = camera?.position.x ?? 0,
       pz = camera?.position.z ?? 0
     // Upload nearby litter only when crossing into the next few metres.
@@ -207,11 +262,7 @@ function litter(scene: T.Scene, trees: Tree[]) {
     let n = 0
     for (let i = 0; i < drift.length; i++) {
       const d = drift[i]
-      if (
-        camera &&
-        (d.x - camera.position.x) ** 2 + (d.z - camera.position.z) ** 2 > (28 + quality * 12) ** 2
-      )
-        continue
+      if (camera && (d.x - camera.position.x) ** 2 + (d.z - camera.position.z) ** 2 > 42 ** 2) continue
       const f = (time * d.speed + d.seed) % 1,
         a = time * 1.7 + d.seed
       const x = d.x + Math.sin(a) * 0.72 + f * 3,
@@ -337,8 +388,9 @@ export function grove(
     const s = (mapped ? 0.74 : far ? 0.62 : 0.39) + 0.32 * edgeRandom()
     plant(x, z, s, s * (0.91 + edgeRandom() * 0.18), edgeRandom() > 0.91 ? 1.75 : edgeRandom())
   }
-  const scatter = litter(scene, trees)
+  const scatter = litter(scene, trees, land.paved)
   land.canopy(trees)
+  weather.trees = trees
   const oaks = growOaks(scene, trees)
   function lamp(x: number, z: number) {
     for (const offset of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
@@ -377,21 +429,37 @@ export function grove(
   }
   blockers.push(...lamps)
   const [iron, glass] = streetLight()
-  const metal = new T.MeshStandardMaterial({ color: 0x303538, roughness: 0.41, metalness: 0.34 })
-  const glow = new T.MeshStandardMaterial({ color: 0xece7da, emissive: 0xffbf6f, roughness: 0.29 })
+  const metal = new T.MeshStandardMaterial({
+    color: 0x303538,
+    roughness: 0.41,
+    metalness: 0.34,
+  })
+  const glow = new T.MeshStandardMaterial({
+    color: 0xece7da,
+    emissive: 0xffbf6f,
+    roughness: 0.29,
+  })
   for (const geo of [iron, glass]) {
     const set = new T.InstancedMesh(geo, geo === iron ? metal : glow, lamps.length)
     lamps.forEach(({ x, z }, i) =>
       set.setMatrixAt(i, new T.Matrix4().makeTranslation(x, elevation(x, z) - 0.025, z)),
     )
     set.castShadow = set.receiveShadow = geo === iron
-    scene.add(set)
+    set.name = 'Street lamps'
+    streetCells(scene, set)
   }
   for (const sign of crossingSigns(scene, elevation)) {
     blockers.push(sign)
     land.shade(sign.x, sign.z, 0.6, 0.55)
   }
-  blockers.push(...placeParking(scene, land.shade))
+  const parking = new T.Scene()
+  blockers.push(...placeParking(parking, land.shade))
+  for (const row of parking.children) {
+    if (row instanceof T.InstancedMesh) {
+      row.name = 'Parked cars'
+      streetCells(scene, row)
+    }
+  }
   // Agent paths issue many short clearance checks. Index static poles and
   // trunks by the cells touched by a person walking past them.
   const cells = new Map<number, Trunk[]>()
@@ -421,8 +489,8 @@ export function grove(
     blocked,
     update(seconds: number, camera?: T.PerspectiveCamera, quality = 2) {
       glow.emissiveIntensity = 0.09 + 4.5 * weather.night
-      oaks(seconds, camera, quality)
-      scatter(seconds, camera, quality)
+      oaks(seconds, camera)
+      scatter(seconds, camera)
     },
   }
 }

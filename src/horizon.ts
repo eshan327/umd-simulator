@@ -35,10 +35,7 @@ export function fringeBlocked(x: number, z: number, r: number) {
 function hill(x: number, z: number) {
   const distance = Math.max(west - x, x - east, north - z, z - south)
   const slope =
-    7 -
-    19 * Math.tanh((x - 10) * 0.00174) +
-    Math.sin(x * 0.025 + z * 0.01) * 2.9 +
-    Math.sin(z * 0.022) * 2.5
+    7 - 19 * Math.tanh((x - 10) * 0.00174) + Math.sin(x * 0.025 + z * 0.01) * 2.9 + Math.sin(z * 0.022) * 2.5
   return T.MathUtils.lerp(elevation(x, z), slope, T.MathUtils.smoothstep(distance, 6, 111))
 }
 
@@ -146,8 +143,7 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
     // Split each roof triangle at the ridge, preserving concavities.
     for (const tri of T.ShapeUtils.triangulateShape(ring, [])) {
       const corners = tri.map((i) => ring[i])
-      const draw = (p: T.Vector2) =>
-        put(p, top + rise * (1 - Math.abs(project(p) - center) / half), -1, -1)
+      const draw = (p: T.Vector2) => put(p, top + rise * (1 - Math.abs(project(p) - center) / half), -1, -1)
       if (!rise) {
         corners.forEach(draw)
         continue
@@ -185,22 +181,39 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
     float roof=step(vUv.y,-.5);
     vec2 cell=vec2(vUv.x,(vUv.y-.42)/3.76);
     vec2 d=abs(fract(cell)-.5);
-    float windowPane=(1.-smoothstep(.168,.181,d.x))*(1.-smoothstep(.27,.287,d.y))*(1.-roof);
-    float frame=(1.-smoothstep(.19,.203,d.x))*(1.-smoothstep(.296,.309,d.y));
+    // Pixel-footprint filtering keeps each sash and rail visible at the
+    // appropriate mean coverage beyond the point where bars are resolvable.
+    vec2 footprint=fwidth(cell);
+    vec2 aa=clamp(footprint*.58,vec2(.006),vec2(.214));
+    vec2 unresolved=smoothstep(vec2(.26),vec2(.81),footprint);
+    vec2 span=vec2(.174,.278);
+    vec2 paneCoverage=mix(1.-smoothstep(span-aa,span+aa,d),span*2.,unresolved);
+    span=vec2(.197,.302);
+    vec2 trimCoverage=mix(1.-smoothstep(span-aa,span+aa,d),span*2.,unresolved);
+    float windowPane=paneCoverage.x*paneCoverage.y*(1.-roof);
+    float frame=trimCoverage.x*trimCoverage.y;
     vec3 limestone=vec3(.63,.59,.51);
     vec2 blocks=vec2(vUv.x*15.,vUv.y*12.35);
     blocks.x+=.5*floor(blocks.y);
     vec2 mortar=smoothstep(vec2(.392),vec2(.49),abs(fract(blocks)-.5));
-    float lod=1.-smoothstep(.13,.59,fwidth(blocks.y));
-    vec3 brick=vec3(.23,.074,.044)+lod*(.086*mortar.y+.04*mortar.x);
+    float lod=1.-smoothstep(.13,.59,max(15.*footprint.x,fwidth(blocks.y)));
+    vec3 brick=vec3(.23,.074,.044)+mix(.016,.086*mortar.y+.04*mortar.x,lod);
     brick=mix(brick,limestone,1.-smoothstep(.23,.48,vUv.y));
     vec2 windowGrid=abs(fract(vec2(cell.x*11.5,cell.y*8.5))-.5);
-    float bars=smoothstep(.429,.49,max(windowGrid.x,windowGrid.y))*(1.-smoothstep(.15,.44,fwidth(cell.y*8.5)));
-    vec3 pane=mix(vec3(.025,.045,.061)+.055*fract(cell.y),limestone*.78,bars);
+    float bars=smoothstep(.429,.49,max(windowGrid.x,windowGrid.y));
+    bars=mix(bars,.119,smoothstep(.15,.59,max(footprint.x*11.5,footprint.y*8.5)));
+    float room=fract(sin(dot(floor(cell),vec2(19.26,1.913)))*1158.);
+    float readable=1.-max(unresolved.x,unresolved.y);
+    float lit=mix(.31,step(.69,room),readable);
+    float windowY=1.-fract(cell.y);
+    float shade=(1.-smoothstep(.24,.30,room))*smoothstep(.58-aa.y,.58+aa.y,windowY);
+    vec3 pane=mix(vec3(.054,.084,.108),limestone*.76,bars);
     vec3 slate=mix(vec3(.066,.071,.079),vec3(.6,.65,.69),uWeather.z);
     diffuseColor.rgb=mix(mix(mix(brick,limestone,frame),pane,windowPane),slate,roof);
-    float lit=step(.71,fract(sin(dot(floor(cell),vec2(19.26,1.913)))*1158.));
-    totalEmissiveRadiance+=vec3(.61,.31,.12)*windowPane*lit*uWeather.w;
+    vec3 noon=mix(vec3(.108,.13,.152),vec3(.19,.18,.151),shade*readable);
+    noon*=1.+readable*((windowY-.5)*.63+.19*(room-.5));
+    vec3 evening=vec3(.015,.021,.033)+lit*vec3(.44,.257,.119);
+    totalEmissiveRadiance+=mix(noon,evening,uWeather.w)*windowPane*(1.-bars);
   `,
       )
   }
@@ -218,9 +231,7 @@ export function skylineTrees(scene: T.Scene, material: T.Material) {
     tint = new T.Color()
   const cards = new T.InstancedMesh(new T.PlaneGeometry(), material, 14400)
   let n = 0
-  const boxes = outlines.map((b) =>
-    new T.Box2().setFromPoints(b.outer.map(([x, z]) => new T.Vector2(x, z))),
-  )
+  const boxes = outlines.map((b) => new T.Box2().setFromPoints(b.outer.map(([x, z]) => new T.Vector2(x, z))))
   const p = new T.Vector2()
   for (let i = 0; i < 4800; i++) {
     const x = rng() * 1420 - 700,

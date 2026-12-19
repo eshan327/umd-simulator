@@ -1,5 +1,6 @@
 import { addDay } from './campus'
 import * as T from 'three'
+import { solar } from './solar'
 import { texture } from './land'
 import { weather as w } from './conditions'
 import { elevation, seeded } from './world'
@@ -93,6 +94,8 @@ export function environment(
   const fog = scene.fog as T.FogExp2
   let density = 0,
     previous = NaN,
+    lastDate = '',
+    exposure = NaN,
     lastSky = '',
     lastSeason = ''
   function update(dt: number, t: number, camera: T.Camera, advance: boolean) {
@@ -105,7 +108,8 @@ export function environment(
     }
     time.value = t
     const { hour, sky, season } = climate
-    if (previous !== hour || lastSky !== sky || lastSeason !== season) {
+    if (previous !== hour || lastSky !== sky || lastSeason !== season || lastDate !== climate.date) {
+      lastDate = climate.date
       previous = hour
       lastSky = sky
       lastSeason = season
@@ -117,15 +121,11 @@ export function environment(
       w.mist = +(sky === 'mist')
       w.snow = +(sky === 'snow')
       const grey = w.rain * 0.93 + w.snow * 0.78 + w.mist * 0.62
-      const a = ((hour - 12.95) * Math.PI) / 12
-      const h = Math.cos(a) * (0.88 - w.winter * 0.21) - 0.124 * w.autumn - 0.2 * w.winter
+      const h = solar(climate.date, hour, w.sun)
       const day = (w.day = smoothstep(h, -0.17, 0.15))
       w.night = 1 - day
       const golden = (1 - smoothstep(h, 0.05, 0.48)) * (1 - grey)
       const warm = golden * day
-      w.sun
-        .set(-Math.sin(a), h, (0.51 + 0.38 * w.winter + 0.21 * w.autumn) * (0.63 + 0.37 * Math.cos(a)))
-        .normalize()
       w.sky
         .copy(daySky)
         .lerp(duskSky, warm * 0.6)
@@ -149,11 +149,20 @@ export function environment(
       hemi.groundColor.copy(groundDay).lerp(greyHaze, w.snow).lerp(groundNight, w.night)
       hemi.intensity = lerp(1.06 + grey * 0.83 - 0.28 * warm, 0.48, w.night)
       scene.environmentIntensity = 0.19 * day + 0.028 * w.night
-      renderer.toneMappingExposure = 1.04 - w.snow * 0.08 + warm * 0.12 + w.night * 0.29
+      exposure = 1.04 - w.snow * 0.08 + warm * 0.12 + w.night * 0.29
       air.value.set(day, grey, warm, h)
       glow.opacity = smoothstep(w.night, 0.04, 0.91) + warm * 0.11
       glow.visible = glow.opacity > 0.01
     }
+    const shelter = nearestCover(camera.position)
+    const cover = shelter ? 1 - smoothstep(shelter.distance, 0.01, 0.69) : 0
+    const target = exposure * (1 + cover * (w.day * 0.077 + w.night * 0.041))
+    renderer.toneMappingExposure = T.MathUtils.damp(
+      renderer.toneMappingExposure,
+      target,
+      4.2,
+      Math.max(0, dt),
+    )
     fog.density = density + 0.00089 * smoothstep(camera.position.y, 25, 100)
     drops(camera)
   }
@@ -204,6 +213,22 @@ function lanterns(scene: T.Scene, lamps: { x: number; z: number }[]) {
   scene.add(lights)
   return mat
 }
+function nearestCover(p: T.Vector3) {
+  let distance = 100,
+    chosen: (typeof w.entries)[number] | undefined
+  for (const e of w.entries) {
+    const dx = p.x - e.x,
+      dz = p.z - e.z
+    const depth = dx * e.s + dz * e.c,
+      lateral = Math.abs(dx * e.c - dz * e.s)
+    const d = Math.max(lateral - e.half, depth - e.depth, -depth - 1, p.y - e.top)
+    if (d < distance) {
+      chosen = e
+      distance = d
+    }
+  }
+  return chosen ? { e: chosen, distance } : undefined
+}
 function precipitation(scene: T.Scene, time: { value: number }) {
   const rng = seeded(1054),
     points: number[] = []
@@ -215,8 +240,14 @@ function precipitation(scene: T.Scene, time: { value: number }) {
   const mat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time, mode, light },
-    vertexShader: `uniform float time,mode; varying float alpha;
+    uniforms: {
+      time,
+      mode,
+      light,
+      roof: { value: new T.Vector4() },
+      cover: { value: new T.Vector4() },
+    },
+    vertexShader: `uniform float time,mode; uniform vec4 roof,cover; varying float alpha;
  void main(){
   vec3 p=position;float phase=p.z*7.+p.x;
   p.y-=time*(mode>.5?1.25+.45*sin(phase):13.);
@@ -225,7 +256,12 @@ function precipitation(scene: T.Scene, time: { value: number }) {
   p=mod(p-cameraPosition+vec3(14.,6.,14.),vec3(28.,17.,28.))-vec3(14.,6.,14.);
   float r=length(p);
   alpha=(1.-smoothstep(8.,14.,r))*smoothstep(.65,2.4,r);
-  vec4 v=viewMatrix*vec4(p+cameraPosition,1.);
+  vec3 world=p+cameraPosition;
+  vec2 offset=world.xz-roof.xy;
+  float depth=dot(offset,cover.xy);
+  float distanceFromRoof=max(max(abs(dot(offset,vec2(cover.y,-cover.x)))-cover.z,max(depth-cover.w,-depth-.51)),world.y-roof.z);
+  alpha*=smoothstep(-.02,.19,distanceFromRoof);
+  vec4 v=viewMatrix*vec4(world,1.);
   gl_Position=projectionMatrix*v;
   gl_PointSize=clamp((mode>.5?22.:102.)/max(.1,-v.z),2.,34.);
  }`,
@@ -238,8 +274,16 @@ function precipitation(scene: T.Scene, time: { value: number }) {
   snow.frustumCulled = false
   snow.renderOrder = 100
   scene.add(snow)
-  return (_camera: T.Camera) => {
+  return (camera: T.Camera) => {
     snow.visible = w.rain + w.snow > 0
+    if (!snow.visible) return
+    const area = nearestCover(camera.position)
+    const roof = mat.uniforms.roof.value
+    const e = area?.e
+    if (e && area.distance < 16) {
+      roof.set(e.x, e.z, e.top, 0)
+      mat.uniforms.cover.value.set(e.s, e.c, e.half, e.depth)
+    } else roof.set(0, 0, -100, 0)
     mode.value = w.snow
     light.value = 0.58 + 0.42 * w.day
   }

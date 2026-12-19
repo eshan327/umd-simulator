@@ -1,216 +1,10 @@
 import * as THREE from 'three'
+import { surround } from './facades'
+import type { DoorAssembly } from './exteriorDoors'
 import { Masonry, materials, pattern } from './archMesh'
 
-type Facade = {
-  name: string
-  x: number
-  z: number
-  angle: number
-  width: number
-  eave: number
-  ridge: number
-  columns: number
-  depth: number
-  style?: 'brick' | 'fluted' | 'lintel' | 'glass' | 'arcade' | 'flat'
-  steps?: number
-}
-const north = Math.PI / 2 + 0.024,
-  south = -Math.PI / 2 + 0.024
-// The origin of each section is the centre of its surveyed gable. Heights are in the grade grid datum.
-const fronts: Facade[] = [
-  {
-    name: 'THOMAS V. MILLER, JR. ADMINISTRATION BUILDING',
-    x: 204.4,
-    z: -5.2,
-    angle: Math.PI + 0.022,
-    width: 14.77,
-    eave: 12.08,
-    ridge: 15.11,
-    columns: 6,
-    depth: 4.85,
-  },
-  {
-    name: 'FRANCIS SCOTT KEY HALL',
-    x: -72.1,
-    z: 80.37,
-    angle: north,
-    width: 15.56,
-    eave: 22.1,
-    ridge: 25.8,
-    columns: 6,
-    depth: 2.3,
-  },
-  {
-    name: 'WOODS HALL',
-    x: 36.9,
-    z: 77.9,
-    angle: north,
-    width: 13.49,
-    eave: 17.5,
-    ridge: 19.7,
-    columns: 4,
-    depth: 2.34,
-  },
-  {
-    name: 'SYMONS HALL',
-    x: 126.73,
-    z: -84.4,
-    angle: south,
-    width: 9.72,
-    eave: 15.1,
-    ridge: 18.5,
-    columns: 6,
-    depth: 1.9,
-  },
-  {
-    name: 'H. J. PATTERSON HALL',
-    x: -82.36,
-    z: -88.9,
-    angle: south,
-    width: 10.64,
-    eave: 27,
-    ridge: 30.4,
-    columns: 6,
-    depth: 2.08,
-  },
-  {
-    name: 'JUAN RAMÓN JIMÉNEZ HALL',
-    x: -198.1,
-    z: -72.36,
-    angle: south,
-    width: 11.8,
-    eave: 28.2,
-    ridge: 32.2,
-    columns: 4,
-    depth: 2.08,
-  },
-  {
-    name: 'CHINCOTEAGUE HALL',
-    x: -195.95,
-    z: 72.4,
-    angle: north,
-    width: 11.79,
-    eave: 28.5,
-    ridge: 31.9,
-    columns: 4,
-    depth: 2.49,
-    style: 'arcade',
-    steps: 9,
-  },
-  {
-    name: 'MARIE MOUNT HALL',
-    x: 130.36,
-    z: 76.4,
-    angle: north,
-    width: 10.7,
-    eave: 14.8,
-    ridge: 19.08,
-    columns: 4,
-    depth: 1.85,
-  },
-  {
-    name: 'EDWARD ST. JOHN LEARNING AND TEACHING CENTER',
-    x: 32,
-    z: -81.22,
-    angle: south,
-    width: 12.88,
-    eave: 18.77,
-    ridge: 21.7,
-    columns: 6,
-    depth: 2.24,
-    style: 'fluted',
-  },
-  {
-    name: 'MILLARD E. TYDINGS HALL',
-    x: -151,
-    z: 117.48,
-    angle: north,
-    width: 9.48,
-    eave: 28.827,
-    ridge: 31.3,
-    columns: 4,
-    depth: 2.22,
-    style: 'flat',
-    steps: 5,
-  },
-  {
-    name: 'CLARENCE M. MITCHELL, JR. BUILDING',
-    x: 239,
-    z: -70.75,
-    angle: south,
-    width: 15.36,
-    eave: 10.23,
-    ridge: 14.8,
-    columns: 4,
-    depth: 2.39,
-    style: 'lintel',
-    steps: 3,
-  },
-  {
-    name: 'LEE BUILDING',
-    x: 242,
-    z: 57.19,
-    angle: north,
-    width: 12.41,
-    eave: 11.14,
-    ridge: 13.6,
-    columns: 6,
-    depth: 1.93,
-    style: 'lintel',
-    steps: 3,
-  },
-  {
-    name: 'TALIAFERRO HALL',
-    x: -71,
-    z: 142.64,
-    angle: south,
-    width: 14.57,
-    eave: 25.47,
-    ridge: 28.52,
-    columns: 6,
-    depth: 2.08,
-    style: 'flat',
-  },
-  {
-    name: 'SKINNER BUILDING',
-    x: 38,
-    z: 141,
-    angle: south + 0.01,
-    width: 15.04,
-    eave: 24.255,
-    ridge: 27,
-    columns: 6,
-    depth: 2.06,
-    style: 'brick',
-  },
-  // The recessed wings are set back about two metres from the main south face.
-  {
-    name: 'ACADEMY LOFT',
-    x: 21,
-    z: -83.28,
-    angle: south,
-    width: 4.34,
-    eave: 0,
-    ridge: 0,
-    columns: 0,
-    depth: 1.47,
-    style: 'glass',
-    steps: 2,
-  },
-  {
-    name: 'GROUND ENTRANCE',
-    x: 44,
-    z: -83.63,
-    angle: south,
-    width: 4.34,
-    eave: 0,
-    ridge: 0,
-    columns: 0,
-    depth: 1.47,
-    style: 'glass',
-    steps: 2,
-  },
-]
+import { fronts, stairSection, toe, type Facade } from './entryGrade'
+
 const ivory = 0xfffdf5,
   trim = 0xe4dbce,
   lead = 0x1d292c,
@@ -241,6 +35,7 @@ export function entries(
   city: Masonry,
   m: ReturnType<typeof materials>,
   ground: (x: number, z: number) => number,
+  leaves: DoorAssembly,
 ) {
   // Patterson's lantern is set well behind the south-facing pediment.
   const bellX = -83.6,
@@ -269,20 +64,9 @@ export function entries(
   city.geometry(m.metal, 0xe7b94d, new THREE.SphereGeometry(0.206, 10, 8).translate(bellX, 43.65, bellZ))
   const sections = fronts.map((entry, i) => {
     const { x, z, angle, width: w, columns, depth: d, style, ridge } = entry
-    const c = Math.cos(angle),
-      s = Math.sin(angle),
-      miller = i === 0
     const b = new Masonry()
-    const span = w * 0.5
-    const apron = miller ? 0 : d + 0.15
-    const back = apron - d,
-      front = apron - 0.2
-    const count = entry.steps ?? (miller ? 7 : 4),
-      run = 0.37 * count,
-      stepEnd = apron + 0.44 + run,
-      base = ground(x + stepEnd * c, z - stepEnd * s),
-      rise = 0.14,
-      upper = base + count * rise
+    const section = stairSection(entry, ground)
+    const { miller, span, apron, back, front, count, run, stepEnd, base, rise, upper, radiusOffset } = section
     const sideDoor = style === 'glass',
       eave = sideDoor ? upper + 3.887 : entry.eave,
       top = eave - 0.98
@@ -297,20 +81,22 @@ export function entries(
     }
 
     if (sideDoor) {
+      leaves.trim(b, entry, entry.code, back + 0.443, upper, 0.939, 2.56, entry.floor)
       // The glass side entrances have cantilevered canopies and no free-standing supports.
       b.box(m.stone, ivory, back, upper + 1.71, 0, 0.443, 3.42, w)
       b.box(m.metal, lead, back + 0.251, upper + 1.59, 0, 0.129, 3.18, w - 0.31)
       for (const sign of [-1, 1]) {
         for (const offset of [0.498, 1.415]) {
-          b.front(
-            m.glass,
-            0xc0dfeb,
-            back + 0.329,
-            upper + 1.39,
-            sign * offset,
-            offset < 1 ? 0.903 : 0.789,
-            2.37,
-          )
+          if (offset > 1)
+            b.front(
+              m.glass,
+              0xc0dfeb,
+              back + 0.329,
+              upper + 1.39,
+              sign * offset,
+              offset < 1 ? 0.903 : 0.789,
+              2.37,
+            )
           b.front(
             m.glass,
             0xc0dfeb,
@@ -321,7 +107,7 @@ export function entries(
             0.461,
           )
         }
-        b.box(m.metal, 0xbda57c, back + 0.411, upper + 1.11, sign * 0.153, 0.133, 0.581, 0.041)
+
         b.rod(
           m.metal,
           lead,
@@ -334,8 +120,8 @@ export function entries(
       b.box(m.metal, lead, back + d / 2, upper + 3.197, 0, d + 0.677, 0.16, w + 0.342)
       b.box(m.solid, ivory, apron + 0.19, upper + 3.418, 0, 0.19, 0.502, w + 0.118)
       b.box(m.metal, lead, apron + 0.19, upper + 3.685, 0, 0.275, 0.112, w + 0.272)
-      b.box(m.solid, 0x9d1822, apron + 0.31, upper + 3.153, 0, 0.054, 0.081, w + 0.321)
     } else {
+      surround(b, m, entry.code, back, upper, span, top, apron)
       // Brick back wall, wood-framed fanlights and doors in the shadow of the porch.
       b.box(m.brick, 0xbfa898, back - 0.17, (eave + base) / 2 - 0.55, 0, 0.48, eave - base + 1.1, w, 3.45)
       const door = (u: number) => {
@@ -351,23 +137,29 @@ export function entries(
           b.rod(m.metal, lead, [back + 0.27, upper + 2.8, u], [back + 0.32, upper + 2.8, u], 1.02, 24)
         }
         b.box(m.metal, lead, back + 0.29, upper + 1.405, u, 0.17, 2.81, 2.08)
-        for (const sign of [-1, 1]) {
-          b.front(m.glass, 0xbdced3, back + 0.39, upper + 1.61, u + sign * 0.5, 0.86, 2.07)
-          const handle = u + sign * 0.1
-          for (const y of [1.01, 1.33])
-            b.box(m.metal, 0x866c42, back + 0.453, upper + y, handle, 0.136, 0.034, 0.042)
-          b.rod(
-            m.metal,
-            0xcdab67,
-            [back + 0.516, upper + 0.976, handle],
-            [back + 0.516, upper + 1.364, handle],
-            0.022,
-            8,
-          )
-          b.box(m.metal, 0x776349, back + 0.382, upper + 0.201, u + sign * 0.502, 0.018, 0.236, 0.89)
-          b.box(m.metal, 0x576260, back + 0.389, upper + 0.437, u + sign * 0.502, 0.021, 0.05, 0.91)
+        if (u === 0) {
+          leaves.trim(b, entry, entry.code, back + 0.485, upper, 0.951, 2.39)
+          for (const side of [-1, 1])
+            b.front(m.glass, 0xc7d9db, back + 0.39, upper + 2.63, side * 0.48, 0.91, 0.259)
+        } else {
+          for (const sign of [-1, 1]) {
+            b.front(m.glass, 0xbdced3, back + 0.39, upper + 1.61, u + sign * 0.5, 0.86, 2.07)
+            const handle = u + sign * 0.1
+            for (const y of [1.01, 1.33])
+              b.box(m.metal, 0x866c42, back + 0.453, upper + y, handle, 0.136, 0.034, 0.042)
+            b.rod(
+              m.metal,
+              0xcdab67,
+              [back + 0.516, upper + 0.976, handle],
+              [back + 0.516, upper + 1.364, handle],
+              0.022,
+              8,
+            )
+            b.box(m.metal, 0x776349, back + 0.382, upper + 0.201, u + sign * 0.502, 0.018, 0.236, 0.89)
+            b.box(m.metal, 0x576260, back + 0.389, upper + 0.437, u + sign * 0.502, 0.021, 0.05, 0.91)
+          }
+          b.box(m.metal, 0x384345, back + 0.396, upper + 1.388, u, 0.029, 2.716, 0.027)
         }
-        b.box(m.metal, 0x384345, back + 0.396, upper + 1.388, u, 0.029, 2.716, 0.027)
         b.box(m.stone, ivory, back + 0.443, upper + 0.017, u, 0.195, 0.034, 2.12)
         if (style !== 'lintel' && style !== 'brick')
           for (let a = 0; a <= Math.PI; a += Math.PI / 6)
@@ -534,7 +326,6 @@ export function entries(
           b.box(m.solid, sandstone, relief + 0.16, eave + peak * 0.42 + 0.141 * k, 0, 0.05, 0.039, 0.73)
       }
     }
-    const radiusOffset = entry.name.includes('MITCHELL') ? 0.43 : 0
     b.box(m.stone, sandstone, back + d / 2, upper - 0.92, 0, d + 0.9, 1.84, w)
     for (let j = 0; j < count; j++) {
       const center = apron + 0.44 + (j + 0.5) * 0.37
@@ -587,44 +378,54 @@ export function entries(
     }
     city.append(b, x, 0, z, angle)
     return {
-      x,
-      z,
+      ...section,
       eave,
-      c,
-      s,
-      span,
-      upper,
-      base,
-      back,
-      apron,
-      stepEnd,
-      radiusOffset,
-      front,
       shaft,
       columns,
       columnRadius,
       rails,
     }
   })
-  // One atlas for the inscriptions.
+  // Frieze lettering sits on the actual cornice. Keep unconfirmed faces
+  // and both secondary ESJ canopies free of invented wayfinding labels.
+  const inscribed = (p: Facade) => p.style !== 'glass' && p.code !== 'HJP'
   const letters = m.textured(
     pattern(2048, 128 * fronts.length, (ctx) => {
-      ctx.fillStyle = '#fffdf7'
-      ctx.fillRect(0, 0, 2048, 128 * fronts.length)
-      ctx.font = 'bold 85px Georgia,serif'
-      ctx.fillStyle = '#423d35'
+      ctx.font = '78px Georgia,serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      fronts.forEach((p, i) => ctx.fillText(p.name, 1024, i * 128 + 69, 1900))
+      fronts.forEach((p, i) => {
+        if (!inscribed(p)) return
+        const text = p.name
+        const gap = Math.min(23, (1900 - ctx.measureText(text).width) / text.length)
+        let x = 1024 - (ctx.measureText(text).width + gap * (text.length - 1)) / 2
+        for (const ch of text) {
+          const w = ctx.measureText(ch).width
+          ctx.fillStyle = '#eee6ce'
+          ctx.fillText(ch, x + w / 2 + 1.7, i * 128 + 70)
+          ctx.fillStyle = '#4b473f'
+          ctx.fillText(ch, x + w / 2, i * 128 + 68)
+          x += w + gap
+        }
+      })
     }),
   )
-  fronts.forEach(({ x, z, width, angle, style }, i) => {
-    const { eave } = sections[i],
-      halfHeight = style === 'glass' ? 0.233 : 0.32
+  // Preserve average stroke coverage as the inscription drops below a
+  // pixel. A small depth bias keeps the engraved mask on the frieze.
+  letters.transparent = true
+  letters.depthWrite = false
+  letters.polygonOffset = true
+  letters.polygonOffsetUnits = -1
+  fronts.forEach((p, i) => {
+    if (!inscribed(p)) return
+    const { x, z, width, angle } = p
+    const { eave } = sections[i]
+    // Roughly 17–23 cm capitals, with a smaller setting on long names.
+    const halfHeight = p.name.length > 29 ? 0.177 : 0.231
     const b = new Masonry()
-    const r = 0.425 * width,
-      y = eave - (style === 'glass' ? 0.469 : 0.54),
-      f = sections[i].apron + 0.293
+    const r = Math.min(0.413 * width, halfHeight * 16.16),
+      y = eave - 0.527,
+      f = sections[i].apron + 0.279
     const top = 1 - (i + 0.015) / fronts.length,
       bottom = top - 0.97 / fronts.length
     b.face(
@@ -650,16 +451,17 @@ export function entries(
       if (Math.abs(x - p.x) > 10 || Math.abs(z - p.z) > 10) continue
       const u = (x - p.x) * p.c - (z - p.z) * p.s,
         v = (x - p.x) * p.s + (z - p.z) * p.c
-      const outer = p.stepEnd + p.radiusOffset * Math.max(0, 1 - (v / p.span) ** 2)
+      const outer = toe(p, v)
       if (u < p.back - 1 || u > outer + (r || 0) || Math.abs(v) > p.span + (r || 0)) continue
       if (r === undefined)
         return THREE.MathUtils.lerp(
           p.upper,
           p.base,
-          THREE.MathUtils.clamp((u - p.apron - 0.44) / (outer - p.apron - 0.44), 0, 1),
+          THREE.MathUtils.clamp((u - p.apron - 0.44 + 0.185) / (outer - p.apron - 0.44), 0, 1),
         )
       if (u < p.back + 0.38 + r) return true
       if (u <= p.apron + 0.44 + r && Math.abs(v) > p.span - 0.16 - r) return true
+      if (u > p.apron + 0.44 - r && Math.abs(v) > p.span - 0.16 - r) return true
       if (u > p.apron + 0.44 - r && p.rails.some((rail) => Math.abs(v - rail) < r + 0.04)) return true
       if (Math.abs(u - p.front) > 1.5 * p.columnRadius + r) continue
       for (let j = 0; j < p.columns; j++)

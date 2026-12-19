@@ -7,10 +7,18 @@ const topics: Record<string, string[][]> = {
   GVPT170: [
     ['Who gets represented?', 'Start with a local issue.', 'Who has the power to act?'],
     ['Dividing power', 'Which decisions belong to the states?', 'Where does Congress come in?'],
-    ['A campus case study', 'Imagine a new transit line.', 'Which levels of government could help?'],
+    [
+      'A campus case study',
+      'Imagine a new transit line.',
+      'Which levels of government could help?',
+    ],
   ],
   ECON200: [
-    ['A market for coffee', 'Start with a single campus café.', 'How many drinks would you buy at $4?'],
+    [
+      'A market for coffee',
+      'Start with a single campus café.',
+      'How many drinks would you buy at $4?',
+    ],
     ['Finding equilibrium', 'Compare supply and demand.', 'At what price do the quantities match?'],
     ['A change in demand', 'A second campus café opens.', 'What happens to the original café?'],
   ],
@@ -62,45 +70,87 @@ export function projection(code: string, room: string, lectern: Lectern) {
       (m) => m.building === code && m.room === room && m.start <= minute && minute < m.end,
     )
     const course = active?.course ?? ''
-    const page = active ? Math.floor(((minute - active.start) * 3) / (active.end - active.start)) : 0
+    const page = active
+      ? Math.floor(((minute - active.start) * 3) / (active.end - active.start))
+      : 0
     lectern.course = course
-    const key = course + '-' + page
+    const packing = !!active && minute >= active.end - 2
+    const key = course + '-' + page + '-' + packing
     if (key === lastSlide) return
     lastSlide = key
-    const slide = topics[course]?.[page]
-    const background = slide ? paper : ink
-    rect(0, 0, 1024, 552, background)
-    rect(0, 0, 1024, 12, gold)
+    const slide = packing ? undefined : topics[course]?.[page]
+    const bg = ctx.createRadialGradient(516, 240, 25, 491, 259, 600)
+    bg.addColorStop(
+      0,
+      slide ? '#fdfbf1' : packing ? '#353936' : code === 'TYD' ? '#e5dfce' : '#292e30',
+    )
+    bg.addColorStop(
+      1,
+      slide ? '#e5e7dc' : packing ? '#1e2225' : code === 'TYD' ? '#d4cebe' : '#161a1e',
+    )
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, 1024, 552)
     if (slide) {
-      type(course, 52, 82, 36, red)
-      type(code + '  /  ' + room, 782, 80, 28, ink)
-      rect(52, 112, 920, 2, '#aca69c')
-      type(slide[0], 52, 228, 68, ink, true)
-      type(slide[1], 52, 325, 38, ink)
-      type(slide[2], 52, 387, 38, ink)
-      for (let n = 0; n < 3; n++) rect(52 + n * 82, 493, 72, 7, n <= page ? red : '#c4beb6')
-      type(String(page + 1) + '  /  3', 890, 504, 23, ink)
-    } else {
-      type('UNIVERSITY OF MARYLAND', 52, 87, 30, gold)
-      type(code + '  ' + room, 48, 288, 97, paper, true)
-      type('College Park', 54, 357, 38, paper)
-      rect(52, 469, 920, 2, gold)
-      for (let k = 0; k < 6; k++) {
-        const x = 622 + k * 56
-        rect(x, 260, 22, 133, paper)
-        rect(x - 6, 251, 34, 9, paper)
-        rect(x - 5, 393, 32, 9, paper)
+      // Give each instructor an actual worked example on the screen.
+      const header =
+        course === 'GVPT170'
+          ? ['Representation', 'Federalism', 'Paying for a transit line'][page]
+          : slide[0]
+      type(header, 64, 88, 55, ink)
+      rect(66, 113, 886, 2, '#94948c')
+      ctx.font = '32px Arial,sans-serif'
+      ctx.fillStyle = ink
+      ctx.fillText(slide[1], 68, 180, 878)
+      ctx.fillText(slide[2], 68, 225, 878)
+      const stroke = (color: string, ...pts: number[][]) => {
+        ctx.strokeStyle = color
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+        ctx.stroke()
       }
-      for (let k = 0; k < 3; k++) rect(599 - k * 10, 408 + k * 10, 348 + k * 20, 6, gold)
-      ctx.strokeStyle = paper
-      ctx.lineWidth = 10
-      ctx.beginPath()
-      ctx.moveTo(585, 230)
-      ctx.lineTo(773, 156)
-      ctx.lineTo(961, 230)
-      ctx.closePath()
-      ctx.stroke()
+      if (course === 'GVPT170') {
+        const examples = [
+          ['Representation', 'Voters', 'Elected officials', 'Constituencies'],
+          ['Government', 'National', 'State', 'Local'],
+          ['Transit', 'Federal grant', 'State match', 'Local route'],
+        ][page]
+        type(examples[0], 360, 314, 33, ink)
+        stroke('#61666d', [484, 326], [484, 364])
+        stroke('#61666d', [196, 393], [196, 364], [798, 364], [798, 393])
+        stroke('#61666d', [484, 364], [484, 393])
+        for (let i = 0; i < 3; i++) {
+          ctx.textAlign = 'center'
+          type(examples[i + 1], 196 + 301 * i, 440, 30, i === 1 ? red : ink)
+          ctx.textAlign = 'left'
+        }
+      } else if (course === 'ECON200' || course === 'MATH140') {
+        stroke(ink, [309, 271], [309, 458], [770, 458])
+        if (course === 'ECON200') {
+          stroke(red, [334, 440], [706, 282])
+          stroke(ink, [334, 282], [706, 440])
+          type('S', 718, 289, 27, red)
+          type('D', 718, 439, 27, ink)
+          type('P', 269, 286, 26, ink)
+          type('Q', 775, 471, 26, ink)
+        } else {
+          const pts = Array.from({ length: 51 }, (_, i) => [310 + i * 7.7, 454 - 0.068 * i * i])
+          stroke(ink, ...pts)
+          stroke(red, [310, 497], [695, 327])
+        }
+      } else {
+        type('1. Author and audience', 90, 337, 37, ink)
+        type('2. Context and evidence', 90, 408, 37, ink)
+      }
+      type(course, 67, 513, 22, ink)
+      type(String(page + 1), 922, 513, 22, ink)
+    } else if (packing) {
+      type('Questions?', 84, 293, 78, paper, true)
+      type(course, 88, 378, 31, gold)
     }
+    // Switch off the projector between sessions. In Tydings the teaching
+    // wall itself is the projection surface and has no decorative frame.
+    material.visible = !!active || code !== 'TYD'
     map.needsUpdate = true
   }
   update()

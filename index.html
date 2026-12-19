@@ -16,92 +16,99 @@
     ></canvas>
     <img id="overlay" hidden alt="" />
     <div id="loading" role="status">
-      <img src="./compass.svg" width="62" alt="" /><strong>McKeldin Mall</strong
-      ><span>Preparing the walk…</span>
+      <strong>McKeldin Mall</strong><span>College Park, Maryland</span>
     </div>
     <main id="hud">
-      <header>
-        <img id="compass" src="./compass.svg" alt="" />
-        <div>
-          <h1>McKeldin Mall</h1>
-          <div class="statusline"><span id="where">ODK Fountain</span><time id="clock"></time></div>
-        </div>
-      </header>
-      <nav aria-label="Simulator">
-        <button
-          type="button"
-          id="buildings"
-          aria-label="Buildings and floors (B)"
-          title="Buildings and floors (B)"
-        >
-          <i data-lucide="landmark"></i>
-        </button>
-        <button type="button" id="travel" aria-label="Fast travel (M)" title="Fast travel (M)">
-          <i data-lucide="map"></i>
-        </button>
-        <button
-          type="button"
-          id="light"
-          aria-label="Light and weather (T)"
-          title="Light and weather (T)"
-        >
-          <i data-lucide="sun"></i>
-        </button>
-        <button type="button" id="camera" aria-label="Photo mode (C)" title="Photo mode (C)">
-          <i data-lucide="camera"></i>
-        </button>
-        <button type="button" id="audio" aria-label="Mute sound" title="Mute sound">
-          <i data-lucide="volume-2"></i>
-        </button>
-        <button type="button" id="options" aria-label="Settings" title="Settings">
-          <i data-lucide="settings"></i>
-        </button>
-        <button type="button" id="fullscreen" title="Full screen" aria-label="Full screen">
-          <i data-lucide="maximize"></i>
-        </button>
+      <div id="welcome" hidden>Drag to look <b>·</b> WASD to walk <b>·</b> Esc for menu</div>
+      <button id="menuHandle" aria-label="Open menu" title="Menu (Esc)">Menu</button>
+      <nav id="pause" hidden aria-label="Visit controls">
+        <header>
+          <time id="clock"></time>
+          <h1 id="where">ODK Fountain</h1>
+        </header>
+        <button id="resume">Resume <kbd>Esc</kbd></button>
+        <button id="buildings">Buildings &amp; floors <kbd>B</kbd></button>
+        <button id="travel">Fast travel <kbd>M</kbd></button>
+        <button id="light">Time &amp; weather <kbd>T</kbd></button>
+        <button id="camera">Photo mode <kbd>C</kbd></button>
+        <button id="options">Settings &amp; controls</button>
+        <footer>
+          <button type="button" id="audio" aria-label="Mute sound" title="Mute sound">
+            <i data-lucide="volume-2"></i>
+          </button>
+          <button type="button" id="fullscreen" title="Full screen" aria-label="Full screen">
+            <i data-lucide="maximize"></i>
+          </button>
+        </footer>
       </nav>
-
       <aside id="inspector" hidden aria-label="Scene controls">
         <button id="dismiss" title="Close (Esc)" aria-label="Close panel">
           <i data-lucide="x"></i>
         </button>
         <section id="daylight">
-          <h2>Light &amp; weather</h2>
-          <button class="secondary" id="backToPhoto" hidden>Back to photo mode</button>
-          <div id="times" class="choices">
-            <button data-hour="7.75"><img alt="" id="morningView" />Morning</button>
-            <button data-hour="15.25"><img alt="" id="afternoonView" />Afternoon</button>
-            <button data-hour="17.35"><img alt="" id="duskView" />Sunset</button>
-            <button data-hour="21.75"><img alt="" id="nightView" />Night</button>
+          <div class="dayline"><span id="day"></span><span id="timeHint"></span></div>
+          <div id="readout">
+            <button id="earlier" aria-label="One minute earlier" title="Earlier (←)">−</button>
+            <output for="hour" aria-live="polite"></output>
+            <button id="later" aria-label="One minute later" title="Later (→)">+</button>
+            <button id="setTime" aria-label="Set time" title="Set time (Enter)">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                fill="none"
+                stroke-width="2.4"
+              >
+                <path d="m4 12 5 5 11-11" />
+              </svg>
+            </button>
           </div>
-          <label
-            >Time of day <output for="hour"></output>
-            <input id="hour" min="0" max="1439" step="1" type="range" value="915" />
-          </label>
-          <label>Campus date<input type="date" min="2000-01-01" max="2099-12-31" id="date" /></label>
-          <label class="cycle">Real time · 1×<input type="checkbox" id="cycle" checked /></label>
-          <button class="secondary" id="nextClass">Next class change</button>
-          <fieldset>
-            <legend>Weather</legend>
-            <div class="choices" id="weather">
-              <button data-sky="clear"><i data-lucide="sun"></i>Clear</button>
-              <button data-sky="mist"><i data-lucide="cloud-fog"></i>Mist</button>
-              <button data-sky="rain"><i data-lucide="cloud-rain"></i>Rain</button>
-              <button data-sky="snow"><i data-lucide="snowflake"></i>Snow</button>
+          <div id="clockLinks">
+            <button id="nextClass">Next class change</button
+            ><button id="clockDetails" aria-expanded="false" aria-controls="advanced">
+              Date &amp; weather
+            </button>
+          </div>
+          <div id="advanced" hidden>
+            <button class="secondary" id="backToPhoto" hidden>Back to photo mode</button>
+            <div id="times" class="choices">
+              <button data-hour="7.75"><img alt="" id="morningView" />Morning</button>
+              <button data-hour="15.25"><img alt="" id="afternoonView" />Afternoon</button>
+              <button data-hour="17.35"><img alt="" id="duskView" />Sunset</button>
+              <button data-hour="21.75"><img alt="" id="nightView" />Night</button>
             </div>
-          </fieldset>
-          <label
-            >Season<select id="season">
-              <option value="spring">Spring</option>
-              <option value="summer">Summer</option>
-              <option value="autumn" selected>Autumn</option>
-              <option value="winter">Winter</option>
-            </select></label
-          >
-          <label>Students<input id="busy" type="checkbox" checked /></label>
-          <button id="restoreLight" class="secondary">
-            <i data-lucide="rotate-ccw"></i>Reset to October afternoon
-          </button>
+            <label
+              >Time of day
+              <input id="hour" min="0" max="1439" step="1" type="range" value="915" />
+            </label>
+            <label
+              >Campus date<input type="date" min="2000-01-01" max="2099-12-31" id="date"
+            /></label>
+            <label class="cycle">Real time · 1×<input type="checkbox" id="cycle" checked /></label>
+
+            <fieldset>
+              <legend>Weather</legend>
+              <div class="choices" id="weather">
+                <button data-sky="clear"><i data-lucide="sun"></i>Clear</button>
+                <button data-sky="mist"><i data-lucide="cloud-fog"></i>Mist</button>
+                <button data-sky="rain"><i data-lucide="cloud-rain"></i>Rain</button>
+                <button data-sky="snow"><i data-lucide="snowflake"></i>Snow</button>
+              </div>
+            </fieldset>
+            <label
+              >Season<select id="season">
+                <option value="spring">Spring</option>
+                <option value="summer">Summer</option>
+                <option value="autumn" selected>Autumn</option>
+                <option value="winter">Winter</option>
+              </select></label
+            >
+            <label>Students<input id="busy" type="checkbox" checked /></label>
+            <button id="restoreLight" class="secondary">
+              <i data-lucide="rotate-ccw"></i>Reset to October afternoon
+            </button>
+          </div>
         </section>
         <section id="cameraControls" hidden>
           <h2>Photo mode</h2>
@@ -115,12 +122,13 @@
           /></label>
           <div class="choices" id="frames">
             <button data-frame="start">Eye level</button><button data-frame="pool">Cascades</button
-            ><button data-frame="upper">Upper pool</button> <button data-frame="front">Library</button
-            ><button data-frame="bronze">Terrapin</button><button data-frame="air">Aerial</button>
+            ><button data-frame="upper">Upper pool</button>
+            <button data-frame="front">Library</button><button data-frame="bronze">Terrapin</button
+            ><button data-frame="air">Aerial</button>
           </div>
           <p>
-            Drag to aim. Move with WASD, rise with Space and descend with Q. Press T to adjust the light
-            or H to hide controls.
+            Drag to aim. Move with WASD, rise with Space and descend with Q. Press T to adjust the
+            light or H to hide controls.
           </p>
           <details>
             <summary>Match a reference photo</summary>
@@ -143,23 +151,16 @@
           <button class="quiet" id="walkAgain">Return to walking</button>
         </section>
       </aside>
-      <div id="reticle"></div>
       <div class="bottom">
-        <div id="dialogue" role="status" hidden>
-          <strong></strong>
-          <p></p>
-          <div id="responses"></div>
-        </div>
         <button id="talk" hidden><kbd>F</kbd><span></span></button>
         <button id="action" hidden><kbd>E</kbd><span></span></button>
-        <div id="keys">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span
-          ><span><kbd>Shift</kbd> Sprint</span><span id="look"><i data-lucide="mouse"></i> Look</span
-          ><span><kbd>B</kbd> Buildings</span><span><kbd>M</kbd> Travel</span
-          ><span><kbd>H</kbd> Hide</span>
-        </div>
       </div>
     </main>
+    <div id="dialogue" role="status" hidden>
+      <strong></strong>
+      <p></p>
+      <div id="responses"></div>
+    </div>
     <button id="reveal" hidden aria-label="Show controls"><i data-lucide="eye"></i></button>
     <div id="journey" hidden>
       <span></span
@@ -186,8 +187,8 @@
           <i data-lucide="footprints"></i>Timed walk to the library
         </button>
         <p>
-          Choose any route. The distance to the plaza is measured in a straight line. The timer pauses in
-          menus and hidden tabs.
+          Choose any route. The distance to the plaza is measured in a straight line. The timer
+          pauses in menus and hidden tabs.
         </p>
       </section>
       <section id="settings">
@@ -209,27 +210,47 @@
             >Volume <output for="volume"></output
             ><input type="range" id="volume" min="0" max="100" value="60"
           /></label>
+          <details>
+            <summary>Sound levels</summary>
+            <label
+              >Campus ambience<output for="ambience"></output
+              ><input type="range" id="ambience" min="0" max="100" value="100" /></label
+            ><label
+              >Footsteps<output for="steps"></output
+              ><input type="range" id="steps" min="0" max="100" value="100" /></label
+            ><label
+              >Conversations<output for="voicesGain"></output
+              ><input type="range" id="voicesGain" min="0" max="100" value="100"
+            /></label>
+          </details>
+          <label>Drag to look only<input type="checkbox" id="dragOnly" /></label>
+          <label>Reduce motion<input type="checkbox" id="reduced" /></label>
+          <label>High contrast<input type="checkbox" id="contrast" /></label>
+          <label>Larger type<input type="checkbox" id="large" /></label>
           <label>Local voices<input id="voices" type="checkbox" checked /></label>
-          <div class="guide">
+          <details class="guide">
+            <summary>Keyboard &amp; mouse</summary>
             <p><kbd>WASD</kbd> Walk <kbd>Shift</kbd> Sprint <kbd>E</kbd> Enter, sit or stand</p>
             <p><kbd>B</kbd> Buildings &amp; floors <kbd>F</kbd> Talk to a student</p>
             <p><kbd>M</kbd> Travel <kbd>H</kbd> Hide or show <kbd>R</kbd> Reset</p>
-            <p><kbd>T</kbd> Light &amp; weather <kbd>C</kbd> Photo mode</p>
+            <p><kbd>T</kbd> Time &amp; weather <kbd>C</kbd> Photo mode</p>
             <p>
-              Drag to look around, or click to capture the mouse. Press <kbd>Esc</kbd> to release it.
+              Drag to look around, or click to capture the mouse. Press <kbd>Esc</kbd> to release
+              it.
             </p>
-          </div>
+          </details>
           <button class="secondary" id="reset">Return to the fountain</button>
         </div>
         <div id="video" class="tab" hidden>
           <label
             >Quality<select id="quality">
-              <option value="auto">Auto · 60 FPS</option>
+              <option value="auto">Auto · 30–60 FPS</option>
               <option value="manual">Manual</option>
             </select></label
           >
           <p id="qualityHint"></p>
           <fieldset id="qualityItems">
+            <label>Contact shading<input id="contact" type="checkbox" checked /></label>
             <label
               >Water reflections<select id="water">
                 <option value="0">Sky only</option>

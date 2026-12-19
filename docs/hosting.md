@@ -27,7 +27,7 @@ Open [the preview](http://127.0.0.1:4181/) in desktop Chrome. From another termi
 After a successful publish, check the workflow’s deployment URL in a fresh Chrome window.
 
 1. Confirm that the fountain, trees, skyline and students load. Check the browser network panel for missing scripts, textures or character models.
-2. Choose **B → McKeldin Library**, press **E**, change floors with **B** and try **T → Rain**. Check the indoor sound and the transition back outside.
+2. Choose **B → McKeldin Library → Travel to entrance**, press **E**, change floors with **B** and try **T → Date & weather → Rain → ✓**. Check the indoor sound and the transition back outside.
 3. Use **C → Copy view link** on an indoor floor. Open the link in a second tab and verify the building, floor, lighting and camera. The part after `#view=` encodes the view. Local comparison images and conversations stay out of the link.
 4. Open a missing path under `/umd-simulator/` and confirm the **Return to McKeldin Mall** link brings you back to the game.
 
@@ -41,7 +41,7 @@ Vite gives compiled files content hashes. Files copied from `public/assets/` kee
 
 ## Optional standalone copy
 
-Run `npm run portable` after `npm ci` to create `portable/McKeldin-Mall.html`. Open it directly in Chrome with networking disabled to verify offline playback. The [portable builder](../scripts/portable.mjs) embeds the code, styles, fonts, WebP textures, GLB models and credits. Update that list if adding other file types. The generated copy stays out of Git and the Pages artifact. Rebuild it after changing the scene or notices.
+Run `npm run portable` after `npm ci` to create `portable/McKeldin-Mall.html`. Open it directly in Chrome with networking disabled to verify offline playback. The [portable builder](../scripts/portable.mjs) embeds the code, styles, fonts, WebP textures, GLB models, MP3 and WAV recordings and credits. Update that list if adding other file types. The generated copy stays out of Git and the Pages artifact. Rebuild it after changing the scene or notices.
 
 ## Optional Wrangler preview
 

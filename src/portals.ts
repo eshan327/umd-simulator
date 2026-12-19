@@ -1,0 +1,364 @@
+import * as T from 'three'
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { floorHeight, liftEdge, stairEdge, type Level, type core } from './transit'
+import { elevation } from './world'
+import { skinAt } from './facades'
+import shells from '../study/data/shells.json'
+import type { ExteriorDoor } from './exteriorDoors'
+
+type Point = { x: number; z: number }
+export function atDoor(d: ExteriorDoor, p: Point) {
+  const x = p.x - d.x,
+    z = p.z - d.z,
+    a = Math.sin(d.yaw),
+    b = Math.cos(d.yaw)
+  return { x: x * b - z * a, z: x * a + z * b }
+}
+export function toGround(d: ExteriorDoor, x: number, z: number) {
+  const a = Math.sin(d.yaw),
+    b = Math.cos(d.yaw)
+  return { x: d.x + x * b + z * a, z: d.z - x * a + z * b }
+}
+// The simplified public rooms do not always reach the back of the surveyed
+// building, or account for the drop in grade along a long wing. Recover the
+// extent of the host shell, leaving its neighbours and front portico intact.
+const extents = new WeakMap<ExteriorDoor, number[]>()
+function shellCuts(d: ExteriorDoor) {
+  const saved = extents.get(d)
+  if (saved) return saved
+  const cuts = [0.063, 0, 0, 0]
+  for (const { id, xyz } of shells) {
+    if (skinAt(id, 0)?.code !== d.code && skinAt(id, 140)?.code !== d.code) continue
+    for (let i = 0; i < xyz.length; i += 3) {
+      if (skinAt(id, xyz[i + 2])?.code !== d.code) continue
+      const p = atDoor(d, { x: xyz[i], z: xyz[i + 2] })
+      cuts[1] = Math.min(cuts[1], p.z - 0.65)
+      cuts[2] = Math.min(cuts[2], -p.x - 0.65)
+      cuts[3] = Math.min(cuts[3], p.x - 0.65)
+    }
+  }
+  extents.set(d, cuts)
+  return cuts
+}
+export function floorDatum(r: Level, d: ExteriorDoor) {
+  return d.y + floorHeight(r.building, r.floor) - floorHeight(r.building, d.floor)
+}
+export function toCampus(
+  out: T.PerspectiveCamera,
+  c: T.PerspectiveCamera,
+  r: Level,
+  d: ExteriorDoor,
+) {
+  out.copy(c)
+  const pos = toGround(d, c.position.x, c.position.z - r.bridge)
+  // The outdoor pass must never see the underside of the triangulated
+  // terrain. A sunken floor looks over the lip of a light well. Retain the
+  // exact eye height at usable thresholds, including the swing of each door.
+  const base = floorDatum(r, d)
+  const grade = elevation(pos.x, pos.z)
+  const proximity =
+    r.floor === d.floor
+      ? T.MathUtils.smoothstep(Math.hypot(c.position.x, c.position.z - r.bridge), 1.5, 4.5)
+      : 1
+  const eye = base + c.position.y
+  const clear = Math.max(grade + 0.48, Math.max(grade - 0.88, base) + c.position.y)
+  out.position.set(pos.x, T.MathUtils.lerp(eye, clear, proximity), pos.z)
+  out.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), d.yaw))
+  out.updateMatrixWorld()
+}
+// Stencil apertures are tested against the existing depth buffer. This keeps the
+// scene behind jambs, nearby people, and the actual leaves during the swing.
+export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
+  // Keep the same shaders on either side of the threshold. Restrict clipping
+  // to the architecture so the terrain and skyline also show through side windows.
+  const clips = Array.from({ length: 4 }, () => new T.Plane(new T.Vector3(1, 0, 0), 10000))
+  renderer.localClippingEnabled = true
+  for (const obj of buildings)
+    obj.traverse((m) => {
+      if (!(m instanceof T.Mesh)) return
+      for (const material of Array.isArray(m.material) ? m.material : [m.material]) {
+        material.clippingPlanes = clips
+        material.clipIntersection = true
+      }
+    })
+  function expose(door: ExteriorDoor, front: number) {
+    const a = Math.sin(door.yaw),
+      b = Math.cos(door.yaw)
+    const offsets = shellCuts(door)
+    clips[0].normal.set(a, 0, b)
+    clips[1].normal.set(-a, 0, -b)
+    clips[2].normal.set(b, 0, -a)
+    clips[3].normal.set(-b, 0, a)
+    clips.forEach(
+      (p, i) => (p.constant = (i ? offsets[i] : front) - p.normal.x * door.x - p.normal.z * door.z),
+    )
+  }
+  const mask = new T.Scene()
+  // A fine ordered transition resolves a few pixels of distant door glass
+  // into the live lobby before the player can make out the interior.
+  const coverage = { value: 1 }
+  const mat = new T.ShaderMaterial({
+    uniforms: { coverage },
+    vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform float coverage;
+      void main(){
+        float grain=fract(52.982 * fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+        if(grain>=coverage) discard;
+        gl_FragColor=vec4(0.);
+      }`,
+    colorWrite: false,
+    depthWrite: false,
+    side: T.DoubleSide,
+    stencilWrite: true,
+    stencilFunc: T.AlwaysStencilFunc,
+    stencilZPass: T.ReplaceStencilOp,
+  })
+  const aperture = new T.Mesh(new T.PlaneGeometry(1, 1), mat)
+  mask.add(aperture)
+  // Only reset depth under the stencil. Clearing the whole image here
+  // would lose the contact shading for every object outside a doorway.
+  const resetDepth = new T.ShaderMaterial({
+    vertexShader: 'void main(){gl_Position=vec4(position.xy,1.,1.);}',
+    fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+    depthFunc: T.AlwaysDepth,
+    colorWrite: false,
+    depthWrite: true,
+    stencilWrite: true,
+    stencilFunc: T.EqualStencilFunc,
+    stencilWriteMask: 0,
+  })
+  const reset = new FullScreenQuad(resetDepth)
+  const camera = new T.PerspectiveCamera()
+  const test = new T.Frustum()
+  const sphere = new T.Sphere()
+  const matrix = new T.Matrix4()
+  function opening(
+    c: T.PerspectiveCamera,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    w: number,
+    h: number,
+    id: number,
+  ) {
+    aperture.position.set(x, y + h * 0.5, z)
+    test.setFromProjectionMatrix(matrix.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse))
+    sphere.center.copy(aperture.position)
+    sphere.radius = 0.5 * Math.hypot(w, h)
+    if (!test.intersectsSphere(sphere)) return false
+    aperture.rotation.y = yaw
+    aperture.scale.set(w, h, 1)
+    mat.stencilRef = id
+    renderer.render(mask, c)
+    return true
+  }
+  function layer(sc: T.Scene, c: T.PerspectiveCamera, id = 0) {
+    const originals = new Map<T.Material, [boolean, number, number, number]>()
+    if (id)
+      sc.traverseVisible((obj) => {
+        if (!(obj instanceof T.Mesh || obj instanceof T.Points || obj instanceof T.Line)) return
+        for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+          if (!m || originals.has(m)) continue
+          originals.set(m, [m.stencilWrite, m.stencilRef, m.stencilFunc, m.stencilWriteMask])
+          m.stencilWrite = true
+          m.stencilRef = id
+          m.stencilFunc = T.EqualStencilFunc
+          m.stencilWriteMask = 0
+        }
+      })
+    const bg = sc.background
+    sc.background = null
+    if (id) {
+      resetDepth.stencilRef = id
+      reset.render(renderer)
+    } else renderer.clearDepth()
+    renderer.render(sc, c)
+    sc.background = bg
+    for (const [m, state] of originals) {
+      const [write, ref, fn, mask] = state
+      m.stencilWrite = write
+      m.stencilRef = ref
+      m.stencilFunc = fn as T.StencilFunc
+      m.stencilWriteMask = mask
+    }
+  }
+  const stairClip = [new T.Plane(new T.Vector3(1, 0, 0), 0)]
+  const point = new T.Vector3(),
+    size = new T.Vector2()
+  // A sight line can cross the entrance, the whole lobby and the rear
+  // glazing. Fill the small masked region behind that glazing with the
+  // actual street before painting the lobby over it. The clipped doorway
+  // backing would otherwise be visible through every far window.
+  function beyondLobby(outside: T.Scene, c: T.PerspectiveCamera, d: ExteriorDoor) {
+    renderer.getDrawingBufferSize(size)
+    let minX = 1,
+      minY = 1,
+      maxX = -1,
+      maxY = -1
+    for (const u of [-0.5, 0.5])
+      for (const v of [-0.5, 0.5]) {
+        point.set(u, v, 0).applyMatrix4(aperture.matrixWorld).applyMatrix4(c.matrixWorldInverse)
+        if (point.z >= -c.near) {
+          minX = minY = -1
+          maxX = maxY = 1
+          break
+        }
+        point.applyMatrix4(c.projectionMatrix)
+        minX = Math.min(minX, point.x)
+        minY = Math.min(minY, point.y)
+        maxX = Math.max(maxX, point.x)
+        maxY = Math.max(maxY, point.y)
+      }
+    const x = Math.max(0, Math.floor((minX + 1) * 0.5 * size.x) - 1)
+    const y = Math.max(0, Math.floor((minY + 1) * 0.5 * size.y) - 1)
+    const w = Math.min(size.x, Math.ceil((maxX + 1) * 0.5 * size.x) + 1) - x
+    const h = Math.min(size.y, Math.ceil((maxY + 1) * 0.5 * size.y) + 1) - y
+    if (w <= 0 || h <= 0) return
+    renderer.setScissor(x, y, w, h)
+    renderer.setScissorTest(true)
+    expose(d, -0.19)
+    layer(outside, c, 1)
+    clips[0].constant = 10000
+    renderer.setScissorTest(false)
+  }
+  const none: T.Plane[] = []
+  // Reuse the wall, floor and ceiling buffers for an inexpensive depth
+  // pass. Covered pixels reject the campus before shading the grass, sky,
+  // trees and facades. The real room still draws at its own depth datum.
+  const opaque = new T.MeshBasicMaterial({ colorWrite: false })
+  const occluders = new WeakMap<Level, T.Scene>()
+  function blockWalls(r: Level, c: T.PerspectiveCamera) {
+    let walls = occluders.get(r)
+    if (!walls) {
+      walls = new T.Scene()
+      for (const m of r.scene.children) {
+        if (
+          !(m instanceof T.Mesh) ||
+          m instanceof T.InstancedMesh ||
+          !m.material?.userData?.solidShell
+        )
+          continue
+        walls.add(new T.Mesh(m.geometry, opaque))
+      }
+      occluders.set(r, walls)
+    }
+    const shadow = renderer.shadowMap.needsUpdate
+    renderer.shadowMap.needsUpdate = false
+    renderer.render(walls, c)
+    renderer.shadowMap.needsUpdate = shadow
+  }
+  const Y = new T.Vector3(0, 1, 0),
+    q = new T.Quaternion()
+  function draw(
+    outside: T.Scene,
+    c: T.PerspectiveCamera,
+    worldCamera: T.PerspectiveCamera,
+    r: Level | null,
+    d: ExteriorDoor | null,
+    preview: Level | null,
+    shaft: ReturnType<typeof core> | null,
+    linked: Level | null,
+    carY: number,
+    mode: 'stairs' | 'lift' | null,
+    landing: Level | null,
+    time: number,
+  ) {
+    coverage.value = 1
+    if (!r) {
+      clips[0].constant = 10000
+      renderer.render(outside, c)
+      if (!d || !preview) return
+      const distance = Math.hypot(d.x - c.position.x, d.z - c.position.z)
+      coverage.value = 1 - T.MathUtils.smoothstep(distance, 17, 27)
+      if (coverage.value <= 0) return
+      const loc = atDoor(d, c.position)
+      if (loc.z < -0.04) return
+      renderer.autoClear = false
+      if (
+        opening(
+          c,
+          d.x - 0.042 * Math.sin(d.yaw),
+          d.y,
+          d.z - 0.042 * Math.cos(d.yaw),
+          d.yaw,
+          2 * d.halfWidth,
+          d.height,
+          1,
+        )
+      ) {
+        beyondLobby(outside, c, d)
+        camera.copy(c)
+        camera.position.set(loc.x, c.position.y - d.y, preview.bridge + loc.z)
+        camera.quaternion.premultiply(q.setFromAxisAngle(Y, -d.yaw))
+        preview.update(time, camera)
+        layer(preview.scene, camera, 1)
+      }
+      renderer.autoClear = true
+      return
+    }
+    if (!d || !shaft) {
+      renderer.render(r.scene, c)
+      return
+    }
+    const sx = stairEdge(r),
+      lx = liftEdge(r)
+    const inStairs = mode === 'stairs',
+      inCar = mode === 'lift'
+    // Remove the entire entry assembly on a different floor. Otherwise
+    // a ground-floor pair of doors can hang in front of a lower window.
+    expose(d, r.floor === d.floor ? 0.063 : -8.5)
+    if (!inCar && !inStairs) {
+      blockWalls(r, c)
+      renderer.autoClear = false
+      const oldBackground = outside.background
+      outside.background = null
+      renderer.render(outside, worldCamera)
+      outside.background = oldBackground
+    } else renderer.render(outside, worldCamera)
+    renderer.autoClear = false
+    shaft.openFloor(landing?.floor)
+    if (inStairs) {
+      // Both landings can be seen at the turn. Draw the well first, then
+      // project each corridor only through its own opening.
+      layer(shaft.shell, c)
+      const level = (next: Level, id: number) => {
+        const dy = floorHeight(r.building, next.floor) - floorHeight(r.building, r.floor)
+        if (!opening(c, sx + 0.047, dy, r.zCore, Math.PI / 2, 2.81, 2.35, id)) return
+        camera.copy(c)
+        camera.position.x += stairEdge(next) - sx
+        camera.position.z += next.zCore - r.zCore
+        camera.position.y -= dy
+        if (next !== r) next.update(time, camera)
+        stairClip[0].constant = -stairEdge(next)
+        renderer.clippingPlanes = stairClip
+        layer(next.scene, camera, id)
+        renderer.clippingPlanes = none
+      }
+      level(r, 5)
+      if (landing) level(landing, 6)
+    } else if (inCar) {
+      if (!carY) layer(r.scene, c)
+      layer(shaft.lift, c)
+    } else {
+      layer(r.scene, c)
+      const h = Math.min(2.41, r.ceiling - 0.79)
+      const cores = r.floor !== 'Loft'
+      const stair = cores && opening(c, sx - 0.049, 0, r.zCore, Math.PI / 2, 2.81, h, 2)
+      const car = cores && opening(c, lx + 0.049, carY, r.zCore, -Math.PI / 2, 2.47, h, 3)
+      const rear = -r.depth / 2
+      const other = linked && opening(c, 0, 0, rear - 0.046, 0, 2.86, 2.4, 4)
+      if (stair) layer(shaft.shell, c, 2)
+      if (car) layer(shaft.lift, c, 3)
+      if (other && linked) {
+        camera.copy(c)
+        camera.position.set(-c.position.x, c.position.y, -linked.depth / 2 - (c.position.z - rear))
+        camera.quaternion.premultiply(q.setFromAxisAngle(Y, Math.PI))
+        linked.update(time, camera)
+        layer(linked.scene, camera, 4)
+      }
+    }
+    renderer.autoClear = true
+  }
+  return { draw }
+}

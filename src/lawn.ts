@@ -1,104 +1,156 @@
 import * as T from 'three'
-import { heights as grade, west, north, south, width, depth } from './extension'
+import { west, south, width, depth } from './extension'
 import { seeded } from './world'
 
-// Deterministic rings of crossed blade tufts. Snapping by whole cells keeps individual
-// roots stationary as the camera advances. All roots use the same surveyed elevation field.
+// Fixed world tiles. A row is recycled only after all of its blades have
+// tapered to zero. Frustum culling skips whole tiles in the opposite direction.
 export function createLawn(
   scene: T.Scene,
-  mask: T.Texture,
+  paved: (x: number, z: number) => boolean,
+  surface: (x: number, z: number) => number | undefined,
   climate: { value: T.Vector4 },
   phase: { value: number },
+  contact: T.Texture,
 ) {
-  const rng = seeded(1232)
-  const heights = new T.DataTexture(grade, width + 1, depth + 1, T.RedFormat, T.FloatType)
-  heights.needsUpdate = true
-  const g = new T.InstancedBufferGeometry()
-  const xyz = [],
-    normal = [],
-    colors = []
+  const span = 3.75,
+    side = 7,
+    cells = 49
+  const xyz: number[] = [],
+    normal: number[] = [],
+    colors: number[] = []
   for (let b = 0; b < 3; b++) {
-    const phi = b * 2.0944
-    const x = Math.cos(phi),
+    const phi = b * 2.0944,
+      x = Math.cos(phi),
       z = Math.sin(phi)
+    // Separate narrow root sheaths, folding away from each other toward
+    // the light. Each blade has its own lean, hue and tip height.
+    const w = 0.0051 - 0.00054 * b,
+      lean = 0.24 + b * 0.117
     xyz.push(
-      0.019 * x,
+      w * x,
       0,
-      0.019 * z,
-      -0.019 * x,
+      w * z,
+      -w * x,
       0,
-      -0.019 * z,
-      -0.38 * z + 0.1 * x,
-      1 - b * 0.13,
-      0.38 * x + 0.1 * z,
+      -w * z,
+      -lean * z + 0.18 * x,
+      1 - b * 0.14,
+      lean * x + 0.18 * z,
     )
     for (let i = 0; i < 3; i++) {
-      normal.push(0.18 * x, 0.96, 0.18 * z)
-      colors.push(...(i < 2 ? [0.049, 0.093, 0.015] : [0.17, 0.241, 0.052]))
+      normal.push(0.24 * x, 0.97, 0.24 * z)
+      if (i === 2) colors.push(0.164 + b * 0.011, 0.247 - 0.017 * b, 0.052)
+      else colors.push(0.029, 0.065, 0.009)
     }
   }
-  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
-  g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  const amount = 42500,
-    seeds = new Float32Array(amount * 4)
-  for (let i = 0; i < amount; i++) seeds.set([rng(), rng(), rng(), rng()], 4 * i)
-  g.setAttribute('seed', new T.InstancedBufferAttribute(seeds, 4))
-  g.instanceCount = amount
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  const position = new T.Float32BufferAttribute(xyz, 3)
+  const normals = new T.Float32BufferAttribute(normal, 3)
+  const color = new T.Float32BufferAttribute(colors, 3)
   const center = { value: new T.Vector3() }
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, {
-      climate,
-      phase,
-      center,
-      heights: { value: heights },
-      mask: { value: mask },
-    })
+    Object.assign(s.uniforms, { climate, phase, center, contact: { value: contact } })
     s.vertexShader =
       `uniform vec4 climate;uniform float phase;uniform vec3 center;
- uniform sampler2D heights,mask;
- attribute vec4 seed;
- float ground(vec2 p){
-  vec2 ij=clamp(p+vec2(${-west}.,${-north}.),vec2(0.),vec2(${width - 1}.99,${depth - 1}.99));
-  ivec2 i=ivec2(ij);
-  vec2 f=fract(ij);
-  return mix(mix(texelFetch(heights,i,0).r,texelFetch(heights,i+ivec2(1,0),0).r,f.x),
-  mix(texelFetch(heights,i+ivec2(0,1),0).r,texelFetch(heights,i+ivec2(1),0).r,f.x),f.y);
- }\n` +
+      uniform sampler2D contact;
+      attribute vec4 grassRoot;
+` +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
-  vec2 d=mod(seed.xy*22.-center.xz+11.,22.)-11.;
-  vec2 root=center.xz+d;
-  float h=ground(root);
-  vec2 uv=(vec2(root.x,-root.y)+vec2(${-west}.,${south}.))/vec2(${width}.,${depth}.);
-  float blocked=dot(textureLod(mask,uv,0.).rgb,vec3(1.));
-  float dist=length(d);
-  float vis=(1.-smoothstep(5.6,10.9,dist))*(1.-smoothstep(3.,12.,center.y-h))*step(blocked,.28);
-  if(root.x> -1.&&root.x<75.&&abs(root.y+2.61+.0145*root.x)<3.44)vis=0.;
-  float a=seed.z*6.283;
-  vec2 offset=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xz;
-  float patchiness=sin(root.x*1.55+.16*root.y)*sin(root.y*.95+.42*root.x);
-  float size=(.047+.038*seed.w+.012*patchiness)*vis;
-  float wind=sin(phase*1.66+root.x*.9+root.y*.6)*(.9+climate.z);
-  offset=position.y>0.?size*(offset+vec2(.14*wind,.05)):offset*vis*.42;
-  vec3 transformed=vec3(root.x+offset.x,h-.02+size*position.y,root.y+offset.y);
-  vColor.rgb*=vec3(1.+climate.x*.6,1.-climate.x*.26,1.+climate.y*.42)*(.77+seed.z*.48+.14*patchiness);
- `,
+      vec3 root=grassRoot.xyz;
+      float seed=grassRoot.w;
+      float heightSeed=fract(seed*97.);
+      float angle=seed*6.283185;
+      vec2 offset=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*position.xz;
+      vec2 lawnUV=(vec2(root.x,-root.z)+vec2(${-west}.,${south}.))/vec2(${width}.,${depth}.);
+      vec3 soil=textureLod(contact,lawnUV,0.).rgb;
+      float reach=distance(center.xz,root.xz);
+      float vis=(1.-smoothstep(5.6,10.9,reach))*(1.-smoothstep(3.,12.,center.y-root.y));
+      vis*=1.-smoothstep(.052,.211,(soil.r-soil.b)*(.64+.88*seed));
+      float patchiness=sin(root.x*1.55+.16*root.z)*sin(root.z*.95+.42*root.x);
+      float size=(.043+.037*heightSeed+.012*patchiness)*vis;
+      float wind=sin(phase*1.66+root.x*.9+root.z*.6)*(.9+climate.z);
+      offset=position.y>0.?size*(offset+vec2(.13*wind,.05)):offset*vis;
+      vec3 transformed=root+vec3(offset.x,-.005+size*position.y,offset.y);
+      float straw=smoothstep(.866,.996,fract(seed*17.))*(1.-climate.y);
+      vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(1.96,1.,1.31),straw);
+      vColor.rgb*=vec3(1.+climate.x*.77,1.-climate.x*.24,1.+climate.y*.44)*(.77+seed*.46+.16*patchiness)*soil.r*(1.-.25*climate.z);
+    `,
       )
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n normal*=faceDirection;',
     )
   }
-  const patch = new T.Mesh(g, mat)
-  patch.frustumCulled = false
-  patch.receiveShadow = true
-  scene.add(patch)
-  return (camera: T.Camera, quality: number) => {
+  function tile() {
+    const g = new T.InstancedBufferGeometry()
+    g.setAttribute('position', position)
+    g.setAttribute('normal', normals)
+    g.setAttribute('color', color)
+    const roots = new T.InstancedBufferAttribute(new Float32Array(cells * cells * 4), 4).setUsage(
+      T.DynamicDrawUsage,
+    )
+    g.setAttribute('grassRoot', roots)
+    const bounds = new T.Box3()
+    g.boundingSphere = new T.Sphere()
+    const mesh = new T.Mesh(g, mat)
+    mesh.name = 'Lawn tufts'
+    mesh.receiveShadow = true
+    mesh.visible = false
+    scene.add(mesh)
+    let lastX = Infinity,
+      lastZ = Infinity
+    return (tx: number, tz: number) => {
+      if (tx === lastX && tz === lastZ) return
+      lastX = tx
+      lastZ = tz
+      if (!Number.isFinite(tx)) {
+        mesh.visible = false
+        return
+      }
+      const rng = seeded(Math.imul(tx, 74923) ^ Math.imul(tz, 7243) ^ 1232)
+      let count = 0
+      bounds.makeEmpty()
+      const point = new T.Vector3()
+      for (let i = 0; i < cells * cells; i++) {
+        const x = (tx + ((i % cells) + rng()) / cells) * span,
+          z = (tz + (Math.floor(i / cells) + rng()) / cells) * span
+        const seed = rng()
+        if (paved(x, z)) continue
+        const y = surface(x, z)
+        if (y === undefined) continue
+        bounds.expandByPoint(point.set(x, y, z))
+        roots.setXYZW(count++, x, y, z, seed)
+      }
+      mesh.visible = count > 0
+      g.instanceCount = count
+      if (!count) return
+      bounds.expandByScalar(0.14).getBoundingSphere(g.boundingSphere!)
+      roots.clearUpdateRanges()
+      roots.addUpdateRange(0, count * 4)
+      roots.needsUpdate = true
+    }
+  }
+  const tiles = Array.from({ length: side * side }, tile)
+  const mod = (n: number) => ((n % side) + side) % side
+  let lastX = Infinity,
+    lastZ = Infinity
+  return (camera: T.Camera) => {
     center.value.copy(camera.position)
-    patch.visible = climate.value.w < 0.1 && camera.position.y < 26
-    g.instanceCount = quality === 0 ? 16500 : amount
+    if (climate.value.w > 0.1) {
+      if (Number.isFinite(lastX)) {
+        for (const fill of tiles) fill(Infinity, Infinity)
+        lastX = Infinity
+      }
+      return
+    }
+    const x0 = Math.floor(center.value.x / span) - 3,
+      z0 = Math.floor(center.value.z / span) - 3
+    if (x0 === lastX && z0 === lastZ) return
+    lastX = x0
+    lastZ = z0
+    for (let z = z0; z < z0 + side; z++)
+      for (let x = x0; x < x0 + side; x++) tiles[mod(z) * side + mod(x)](x, z)
   }
 }

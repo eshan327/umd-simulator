@@ -2,6 +2,17 @@ import * as T from 'three'
 
 // Shared physical and artistic inputs. The environment updates these before animating the scene.
 export const weather = {
+  // Populated once by the grove and reused by the sound mixer and weather.
+  entries: [] as {
+    x: number
+    z: number
+    c: number
+    s: number
+    half: number
+    depth: number
+    top: number
+  }[],
+  trees: [] as { x: number; z: number; scale: number }[],
   hour: 15,
   day: 1,
   night: 0,

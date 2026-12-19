@@ -93,10 +93,24 @@ Code builds the architectural details, furniture, branching trees, path
 lights, vehicles, sundial, granite and moving water. The bronze terrapin
 interprets a campus tradition. The four lighting previews are scene views.
 
-Web Audio synthesizes the water, wind, rain, footsteps, birds, hourly
-chime, crowd murmur, doors, chairs, turning pages and keyboards. Optional
-spoken replies use local English voices provided by the visitor’s device.
-The project includes no recordings of identifiable campus conversations.
+Sound recordings edited for this project · Freesound · CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Fission9 · Hiking Boot Footsteps on Stone and Grass
+https://freesound.org/people/Fission9/sounds/521590/
+https://freesound.org/people/Fission9/sounds/521587/
+Brikaro · Waterfall_Small
+https://freesound.org/people/Brikaro/sounds/855677/
+Tom_Kaszuba · Waterfall medium size.
+https://freesound.org/people/Tom_Kaszuba/sounds/660254/
+Nox_Sound · Ambiance_Fountain_Small_Loop_Stereo.wav
+https://freesound.org/people/Nox_Sound/sounds/676173/
+IENBA · Small Crowd Walla
+https://freesound.org/people/IENBA/sounds/653920/
+
+These recordings are independent of the university. Web Audio adds wind,
+rain, birds, hourly chimes, ventilation, door and elevator sounds, chairs,
+pages and keyboards. Optional replies use device voices.
 
 tevy · Casual Walker and Hiker · CC0 1.0
 https://tevy.dev/models/casual-walker

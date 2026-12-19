@@ -23,7 +23,10 @@ const bundle = async () => {
           if (id === entry)
             return `
           export { buildings } from '/src/campus'
-          export { Scene, Texture, TextureLoader } from 'three'
+          export { fronts,stairSection,toe } from '/src/entryGrade'
+          export { world as channel, edges, pavement, tread } from '/src/basinGrade'
+          export { Scene, Texture, TextureLoader, Raycaster, Vector3, PerspectiveCamera } from 'three'
+          export { toCampus, atDoor } from '/src/portals'
           export { createLand } from '/src/land'
           export { createArchitecture } from '/src/architecture'
           export { createFountain } from '/src/fountain'
@@ -74,7 +77,62 @@ function checkRoutes() {
   const scene = new Scene()
   const land = createLand(scene)
   const arch = createArchitecture(scene, elevation)
+  const { PerspectiveCamera, toCampus, atDoor } = window.Mall
+  const eye = new PerspectiveCamera(),
+    projected = new PerspectiveCamera()
+  // Check both registration at the sill and sightlines from compressed floors.
+  // A camera below grade sees the sky beneath the bottoms of nearby buildings.
+  for (const building of window.Mall.buildings) {
+    const doors = arch.doors.filter((d) => d.code === building.code)
+    for (const floor of building.floors) {
+      const door = doors.find((d) => d.floor === floor) ?? doors.find((d) => d.floor === building.entryFloor)
+      const room = { building, floor, bridge: 13 }
+      for (const x of [-18, 0, 18])
+        for (const dz of [0, -5, -16, -25]) {
+          eye.position.set(x, 1.65, room.bridge + dz)
+          toCampus(projected, eye, room, door)
+          const pos = projected.position
+          const local = atDoor(door, pos)
+          const tag = building.code + ' ' + floor + ' at ' + x + ',' + dz
+          check(Math.hypot(local.x - x, local.z - dz) < 1e-6, 'Window registration ' + tag)
+          check(pos.y > elevation(pos.x, pos.z), 'Sightline below terrain ' + tag)
+          if (floor === door.floor && x === 0 && dz === 0)
+            check(Math.abs(pos.y - door.y - 1.65) < 1e-6, 'Door height ' + tag)
+        }
+    }
+  }
   const surface = (x, z) => arch.surface(x, z) ?? elevation(x, z)
+  // Test the actual triangular substrate, including the curved Mitchell
+  // stair and positions on either side of each entrance centerline.
+  const { fronts, stairSection, toe, channel, edges, pavement, tread } = window.Mall
+  for (const entry of fronts) {
+    const p = stairSection(entry, elevation)
+    for (let v = -p.span + 0.35; v <= p.span - 0.35; v += 0.125) {
+      const u = toe(p, v) + 0.002,
+        x = p.x + p.c * u + p.s * v,
+        z = p.z - p.s * u + p.c * v
+      check(Math.abs(land.surface(x, z) - p.base) < 0.023, entry.code + ' raised edge at ' + v)
+      check(
+        Math.abs(surface(x, z) - surface(x - p.c * 0.025, z + p.s * 0.025)) < 0.023,
+        entry.code + ' camera step at ' + v,
+      )
+    }
+  }
+  for (const side of [-1, 1])
+    for (const v of [2.92, 3.51, 4.4]) {
+      for (const drop of edges.slice(1, -1))
+        for (let i = -2; i <= 2; i++) {
+          const center = drop + i * tread
+          for (const dx of [-0.15, 0, 0.15]) {
+            const p = channel(center + dx, v * side)
+            check(land.surface(p.x, p.z) < pavement(center), 'ground intersects fountain stair at ' + center)
+            check(
+              Math.abs(surface(p.x, p.z) - pavement(center)) < 0.064,
+              'camera deviates from stair at ' + center,
+            )
+          }
+        }
+    }
   const trees = grove(scene, land, arch.blocked)
   const details = fixtures(scene, land)
   const pool = createFountain(scene, surface)
@@ -125,8 +183,8 @@ function checkRoutes() {
 
   // The walk layer stores northings. Reverse segments as needed to walk from the east lawn to the library.
   const ids = [
-    147380, 147378, 147376, 147374, 147372, 147371, 147303, 147295, 147203, 146440, 146154, 146145,
-    146149, 146148, 146146, 146143, 146127, 146140, 146139, 146689, 147040, 147313, 147312,
+    147380, 147378, 147376, 147374, 147372, 147371, 147303, 147295, 147203, 146440, 146154, 146145, 146149,
+    146148, 146146, 146143, 146127, 146140, 146139, 146689, 147040, 147313, 147312,
   ]
   const route = [[155, -4]]
   for (const id of ids) {
@@ -158,9 +216,7 @@ function checkRoutes() {
           v = z + (dz * i) / n,
           h = surface(u, v)
         if (!player.clear(u, v))
-          throw new Error(
-            name + ' blocked by ' + (blocker(u, v, 0.26) || 'bounds') + ' at ' + u + ', ' + v,
-          )
+          throw new Error(name + ' blocked by ' + (blocker(u, v, 0.26) || 'bounds') + ' at ' + u + ', ' + v)
         const jump = Math.abs(h - y)
         if (!(jump <= maxJump)) throw new Error(name + ' height jump ' + jump + ' m at ' + u + ', ' + v)
         peak = Math.max(peak, jump)
@@ -196,18 +252,104 @@ function checkRoutes() {
   check(!player.clear(-198.6, 3.8), 'Bronze plinth admits player')
   check(player.clear(-197.2, 3.8), 'Terrapin approach is blocked')
   check(!player.clear(-208.4, 0.4), 'Library doors admit the player')
-  check(!player.clear(-179, 2.55), 'Library handrail missing')
+  check(!player.clear(-188, 2.255), 'Library handrail missing')
   check(!player.clear(-22, -2), 'Sundial blade missing')
   check(!player.clear(35, -3.1), 'Fountain interior admits the player')
   check(!player.clear(trees.lamps[0].x, trees.lamps[0].z), 'Path light admits the player')
   check(!player.clear(details.seats[0].x, details.seats[0].z), 'Bench admits the player')
   for (const seat of details.seats)
     check(player.clear(seat.standX, seat.standZ), 'Seat blocked at ' + JSON.stringify(seat))
+  // Walk through the actual hinge planes in local positive/negative depth.
+  check(arch.doors.length >= 17, 'Missing one or more articulated entrances')
+  const doorChecks = []
+  check(pool.falls.length === 4, 'The fountain must have four falls')
+  check(pool.seats.length === 40, 'The fountain must keep the full rim seating plan')
+  const levels = [...new Set(pool.seats.map((s) => s.y))].sort((a, b) => b - a)
+  check(levels.length === 5 && Math.abs(levels[0] - levels[4] - 2.38) < 0.001, 'Five pools and 2.38 m fall')
+  for (const s of pool.seats) {
+    const rise = s.y - surface(s.standX, s.standZ)
+    check(rise > 0.31 && rise < 0.58, 'Unusable rim height ' + rise)
+  }
+  scene.updateMatrixWorld(true)
+  const facades = []
+  scene.traverse((mesh) => {
+    if (mesh.isMesh && /Campus ·|McKeldin Library|articulated door/.test(mesh.name)) facades.push(mesh)
+  })
+  const ray = new window.Mall.Raycaster()
+  const vec = (x, y, z) => new window.Mall.Vector3(x, y, z)
+  const clearances = []
+  for (const door of arch.doors) {
+    const tag = door.code + ' ' + door.floor
+    const at = (d) => [door.x + d * Math.sin(door.yaw), door.z + d * Math.cos(door.yaw)]
+    check(!player.clear(...at(0)), tag + ' closed leaf admits player')
+    const [tx, tz] = at(-0.063)
+    const out = vec(Math.sin(door.yaw), 0, Math.cos(door.yaw))
+    const right = vec(Math.cos(door.yaw), 0, -Math.sin(door.yaw))
+    const origin = vec(tx, door.y + 1.65, tz)
+    const toward = out.clone().negate()
+    ray.far = 2.24
+    ray.set(origin.clone().addScaledVector(out, 2.163).addScaledVector(right, 0.31), toward)
+    const hit = ray.intersectObjects(facades, false)[0]
+    check(hit?.object.name.includes('articulated'), tag + ' no closed door, first hit ' + hit?.object.name)
+    const pane = hit.object.material
+    check(
+      pane.transparent && !pane.depthWrite && pane.opacity > 0 && pane.opacity < 0.35,
+      tag + ' must retain a translucent, non-depth-writing pane in the closed leaf',
+    )
+    ray.far = 2.16
+    door.open(0.25)
+    check(!player.clear(...at(0)), tag + ' admits the player too early in a swing')
+    door.open(1)
+    for (const offset of [-0.37, 0, 0.37]) {
+      const o = origin.clone().addScaledVector(right, offset)
+      for (const [a, n] of [
+        [o, out],
+        [o.clone().addScaledVector(out, 2.163), toward],
+      ]) {
+        ray.set(a, n)
+        const block = ray.intersectObjects(facades, false)[0]
+        if (block)
+          clearances.push(tag + ' sightline blocked by ' + block.object.name + ' at ' + block.distance)
+      }
+    }
+
+    doorChecks.push(inspect(tag + ' threshold', [at(2.1), at(-0.21)], 0.035))
+    check(Math.abs(surface(...at(0)) - door.y) < 0.025, tag + ' door at wrong elevation')
+    door.open(0)
+    check(!player.clear(...at(0)), tag + ' failed to close')
+  }
+  check(!clearances.length, clearances.join(' / '))
+  const sideChecks = []
+  for (const z of [-11.45, 10.83]) {
+    const transect = [
+      [-192, 0],
+      [-181.92, 0],
+      [-181.92, z],
+      [-175, z],
+    ]
+    sideChecks.push(inspect('Library side approach', transect, 0.035))
+    sideChecks.push(
+      inspect(
+        'Cross old landing seam',
+        [
+          [-181, 0],
+          [-181, z],
+        ],
+        0.035,
+      ),
+    )
+  }
+  for (const sign of [-1, 1]) {
+    const point = (x) => [x - 0.247, -2.606 - 0.01447 * x + 3.54 * sign]
+    sideChecks.push(inspect('Fountain 74.135 m · 51.1 s at 1.45 m/s', [point(0), point(74.135)], 0.035))
+  }
   const bench = Array.from({ length: 3601 }, (_, i) => {
     const { x, z } = testPose('walk', i / 60, pool.seats[0])
     return [x, z]
   })
   return [
+    ...doorChecks,
+    ...sideChecks,
     inspect('East lawn to library', route, 0.05),
     inspect('Library to east lawn', route.slice().reverse(), 0.05),
     inspect(

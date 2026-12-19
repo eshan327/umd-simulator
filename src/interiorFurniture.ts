@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import * as T from 'three'
 import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
@@ -13,7 +14,7 @@ export function furnishings(
   seed: number,
   h: number,
 ) {
-  const { plain, wood, metal, lamp, rug, sign, shadow } = m
+  const { plain, wood, metal, lamp, rug, shadow } = m
   const rng = seeded(seed + 17)
   const dark = 0x262e34,
     timber = theme.wood,
@@ -56,13 +57,38 @@ export function furnishings(
     // Local +Z is behind the seat. Keep a clear point for getting up.
     const w = wide ? 0.87 : 0.52,
       back = wide ? 0.63 : 0.48
-    const color = wide ? theme.color : rng() < 0.47 ? dark : theme.color
-    b.box(rug, color, x, lift + 0.43, z, w, 0.122, back, 1)
-    b.box(rug, color, x, lift + 0.71, z + s * (back * 0.5 - 0.028), w - 0.03, 0.51, 0.085, 1)
+    const color = wide
+      ? [theme.color, 0x586160, 0x6a797e, 0x756d63][Math.floor(rng() * 4)]
+      : rng() < 0.56
+        ? dark
+        : 0x686963
+    if (wide) {
+      b.geometry(
+        rug,
+        color,
+        new RoundedBoxGeometry(0.816, 0.191, 0.617, 1, 0.053).translate(x, lift + 0.398, z),
+      )
+      b.geometry(
+        rug,
+        color,
+        new RoundedBoxGeometry(0.841, 0.593, 0.162, 1, 0.052)
+          .rotateX(0.093 * s)
+          .translate(x, lift + 0.695, z + s * 0.234),
+      )
+      b.box(plain, 0x3e3d3b, x, lift + 0.26, z, 0.823, 0.088, 0.533)
+    } else {
+      b.box(rug, color, x, lift + 0.43, z, w, 0.122, back, 1)
+      b.box(rug, color, x, lift + 0.71, z + s * (back * 0.5 - 0.028), w - 0.03, 0.51, 0.085, 1)
+    }
     for (const i of [-1, 1]) {
       b.box(metal, dark, x + i * (w / 2 - 0.053), lift + 0.213, z + s * 0.18, 0.04, 0.38, 0.04)
       b.box(metal, dark, x + i * (w / 2 - 0.053), lift + 0.213, z - s * 0.18, 0.04, 0.38, 0.04)
-      if (wide) b.box(rug, color, x + i * w * 0.5, 0.49, z, 0.12, 0.39, 0.63)
+      if (wide)
+        b.geometry(
+          rug,
+          color,
+          new RoundedBoxGeometry(0.126, 0.383, 0.62, 1, 0.043).translate(x + i * 0.408, lift + 0.473, z),
+        )
     }
     shadow(x, z, w, back)
     block(x, z, w + 0.025, back + 0.03)
@@ -74,6 +100,34 @@ export function furnishings(
       standZ: z + s * (back / 2 + 0.44),
       yaw: s === 1 ? 0 : Math.PI,
     })
+  }
+  function bench(x: number, z: number, count: number) {
+    const side = Math.sign(x)
+    const span = count * 0.622
+    // Replaceable upholstery sections share a metal rail and a power channel.
+    for (const k of [-1, 1]) {
+      const v = z + k * (span * 0.5 - 0.291)
+      b.box(metal, dark, x, 0.214, v, 0.096, 0.394, 0.082)
+      b.box(metal, dark, x, 0.033, v, 0.493, 0.053, 0.089)
+    }
+    b.box(wood, 0x7b6859, x, 0.364, z, 0.571, 0.089, span)
+    b.box(metal, dark, x, 0.26, z, 0.133, 0.125, span - 0.087)
+    for (let j = 0; j < count; j++) {
+      const v = z + (j - (count - 1) / 2) * 0.622
+      b.geometry(rug, 0x736965, new RoundedBoxGeometry(0.543, 0.096, 0.607, 1, 0.031).translate(x, 0.455, v))
+      b.geometry(
+        rug,
+        0x706460,
+        new RoundedBoxGeometry(0.094, 0.443, 0.605, 1, 0.038)
+          .rotateZ(-0.076 * side)
+          .translate(x + 0.241 * side, 0.685, v),
+      )
+      b.box(metal, 0x272a29, x - 0.292 * side, 0.361, v, 0.029, 0.045, 0.124)
+      b.box(plain, 0x9e9b92, x - 0.317 * side, 0.361, v, 0.014, 0.016, 0.043)
+      seats.push({ x, y: 0.503, z: v, yaw: (side * Math.PI) / 2, standX: x - side * 0.832, standZ: v })
+    }
+    shadow(x, z, 0.638, span)
+    block(x, z, 0.638, span)
   }
   function monitor(x: number, z: number, s: number) {
     b.box(metal, dark, x, 0.777, z, 0.33, 0.046, 0.215)
@@ -149,13 +203,15 @@ export function furnishings(
     }
   }
   function books(x: number, z: number, w: number, low = false) {
-    const top = low ? 1.23 : 2.07
+    const top = low ? 1.194 : 2.072
     b.box(wood, timber, x, top / 2, z, w, top, 0.54)
     for (const s of [-1, 1]) {
       const p = z + s * 0.284,
         a = x - w / 2 + 0.05,
         c = x + w / 2 - 0.05
-      const t = top - 0.084
+      const t = top - 0.084,
+        start = rng(),
+        run = w / (1.794 + rng() * 0.548)
       b.face(
         m.shelf,
         0xffffff,
@@ -173,26 +229,50 @@ export function furnishings(
               [c, t, p],
             ],
         [
-          [0, 0],
-          [w / 2.08, 0],
-          [w / 2.08, low ? 1 : 1.5],
-          [0, low ? 1 : 1.5],
+          [start, 0],
+          [start + run, 0],
+          [start + run, low ? 1 : 1.5],
+          [start, low ? 1 : 1.5],
         ],
       )
     }
     for (let a = x - w / 2 + 0.02; a <= x + w / 2; a += 1.18)
       b.box(wood, timber, a, top / 2, z, 0.045, top, 0.617)
+    // Shelf edges project beyond the printed spines. Offset the uprights
+    // and cloth-covered end volumes to break up long runs at eye height.
+    for (const s of [-1, 1]) {
+      const n = low ? 4 : 6
+      for (let i = 0; i < n; i++) {
+        const y = 0.118 + ((top - 0.199) * i) / n
+        b.box(wood, 0x9a7c57, x, y, z + s * 0.293, w, 0.033, 0.052)
+        for (let k = 0; k < Math.round(w * 0.93); k++) {
+          const u = x + (rng() - 0.5) * (w - 0.39),
+            height = 0.128 + rng() * 0.103
+          b.box(
+            plain,
+            [0x4c4b41, 0x703f37, 0x556467, 0x966a44][(i + k) % 4],
+            u,
+            y + height * 0.5 + 0.014,
+            z + s * 0.304,
+            0.039 + rng() * 0.034,
+            height,
+            0.052,
+          )
+          b.box(plain, 0xe2dcc1, u, y + 0.051, z + s * 0.334, 0.029, 0.043, 0.006)
+        }
+      }
+    }
     b.box(wood, timber, x, top, z, w + 0.073, 0.065, 0.65)
     block(x, z, w, 0.647)
     shadow(x, z, w, 0.73)
   }
-  function welcome(x: number, z: number, w: number, title: string, direction = 1) {
+  function welcome(x: number, z: number, w: number, direction = 1) {
     b.box(wood, timber, x, 0.493, z, w, 0.97, 0.96)
     b.box(plain, 0xdcd0ba, x, 1, z, w + 0.08, 0.104, 1.03)
-    for (let k = -w * 0.5 + 0.05; k < w * 0.5; k += 0.118)
-      b.box(wood, 0x966344, x + k, 0.495, z + 0.499 * direction, 0.047, 0.88, 0.054)
-    b.box(lamp, 0xffdbab, x, 0.899, z + 0.54 * direction, w, 0.021, 0.021)
-    sign(title, x, 0.561, z + 0.54 * direction, Math.min(w - 0.21, 3.4), 0.438, direction === 1 ? 0 : Math.PI)
+    for (let k = -w * 0.5 + 0.413; k < w * 0.5; k += 0.739)
+      b.box(wood, 0x796453, x + k, 0.495, z + 0.499 * direction, 0.017, 0.88, 0.032)
+    b.box(metal, dark, x, 0.061, z + 0.487 * direction, w, 0.114, 0.027)
+
     for (const k of [-1, 1]) {
       const u = x + k * w * 0.27
       b.box(metal, dark, u, 1.17, z, 0.051, 0.24, 0.061)
@@ -234,19 +314,17 @@ export function furnishings(
     const study = r.style === 'reading',
       cafe = r.style === 'cafe'
     if (r.style === 'stack') {
-      let n = 0
       for (let depth = 2.15; depth < d - 1.04; depth += 2.19) {
         for (const side of [-1, 1]) {
           const u = x + side * w * 0.267,
             z = s * (cross + depth)
           books(u, z, w * 0.355)
-          sign(String(++n).padStart(2, '0'), u, 1.851, z - s * 0.319, 0.412, 0.191, s === 1 ? Math.PI : 0)
         }
       }
     } else if (cafe || r.style === 'service') {
       if (cafe) livingWall(x, far, s, Math.min(5.5, w - 0.7))
       const v = center + s * 1.42
-      welcome(x, v, Math.min(w - 0.8, 4.41), r.title, -s)
+      welcome(x, v, Math.min(w - 0.8, 4.41), -s)
       if (cafe) {
         const shelfWidth = 4.72
         b.box(wood, timber, x, 1.22, far - s * 0.51, shelfWidth, 0.125, 0.51)
@@ -255,7 +333,7 @@ export function furnishings(
           cylinder(u, 1.354, far - s * 0.56, 0.058, 0.041, 0.135, 0xf5eee3)
           cylinder(u, 1.43, far - s * 0.56, 0.061, 0.062, 0.019, 0x392319)
         }
-        sign('Coffee   •   Tea   •   Pastries', x, 2.13, far - s * 0.49, 3.71, 0.453, s === 1 ? Math.PI : 0)
+
         block(x, far - s * 0.52, shelfWidth, 0.49)
         for (const i of [-1, 1]) cylinder(x + i * 0.73, 1.143, v, 0.058, 0.046, 0.18, 0xece2d2)
       }
@@ -279,7 +357,7 @@ export function furnishings(
       b.box(metal, dark, x, 1.851, board, 6.047, 2.473, 0.179)
       b.box(plain, 0xe6e2d6, x, 1.851, board - s * 0.105, 5.921, 2.368, 0.043)
       b.box(plain, 0xe7efe9, x, 1.978, board - s * 0.152, 4.337, 1.994, 0.032)
-      sign(r.title, x, 2.604, board - s * 0.178, 4.2, 0.389, s === 1 ? Math.PI : 0)
+
       for (let i = 0; i < 5; i++) {
         const d = 0.83 + rng() * 0.876
         b.box(plain, 0x5e7174, x + s * (1.815 - d / 2), 2.195 - i * 0.218, board - s * 0.179, d, 0.058, 0.012)
@@ -370,9 +448,9 @@ export function furnishings(
       const rows = round ? 4 : d > 11 ? 3 : 2
       for (let j = 0; j < rows; j++)
         for (const a of [-1, 1]) {
-          const v = center + (j - (rows - 1) / 2) * ((d - (round ? 1.31 : 0.56)) / rows)
+          const v = center + (j - (rows - 1) / 2) * ((d - (round ? 1.31 : d < 7.5 ? 1.526 : 0.56)) / rows)
           table(x + a * spacing, v, study ? 'light' : round ? 'round' : 'desk')
-          if (!study) pendant(x + a * spacing, v, 2.49)
+          if (round && a === 1) pendant(x + a * spacing, v, 2.49, 0.93)
         }
     } else {
       for (const a of [-1, 1]) {
@@ -387,5 +465,5 @@ export function furnishings(
     }
     plant(x + w * 0.5 - 0.62, s * (cross + 0.72), 0.88)
   }
-  return { solid: block, surface, decorate, plant, books, chair, welcome, pendant, table, livingWall }
+  return { bench, solid: block, surface, decorate, plant, books, chair, welcome, pendant, table, livingWall }
 }

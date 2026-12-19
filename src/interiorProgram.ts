@@ -136,7 +136,7 @@ const quiet = room('reading', 'Quiet study'),
   lounge = room('lounge', 'Study lounge')
 const library: Record<string, [string, Room[]]> = {
   '1': [
-    'Library Services Desk',
+    'Popular reading',
     [
       room('computer', 'Public computers'),
       room('cafe', 'FootNotes Café'),
@@ -194,6 +194,10 @@ const library: Record<string, [string, Room[]]> = {
       room('reading', 'Study tables'),
       room('stack', 'HD – HN  ·  Stacks'),
       room('stack', 'Folio'),
+      room('stack', 'G – GV'),
+      room('stack', 'H – HC'),
+      room('stack', 'HE – HN'),
+      quiet,
     ],
   ],
   '6': [
@@ -226,6 +230,7 @@ const library: Record<string, [string, Room[]]> = {
 export type Hall = {
   number: string
   capacity: number
+  inventoryFt2: number
   rows: number
   seats: 'tablet' | 'table' | 'group' | 'round' | 'mobile'
   profile: 'flat' | 'tiered' | 'slope'
@@ -234,36 +239,41 @@ export type Hall = {
 type TeachingPlan = { west?: Hall; east?: Hall; hub?: Hall; width: number; depth: number }
 const space = (
   number: string,
+  inventoryFt2: number,
   capacity: number,
   rows: number,
   seats: Hall['seats'],
   profile: Hall['profile'],
   color: number,
-): Hall => ({ number, capacity, rows, seats, profile, color })
-// Room numbers, formats and seat counts identify public teaching spaces. Rows and
-// bank lengths are approximate and preserve walkable aisles in this simulation.
+): Hall => ({ number, inventoryFt2, capacity, rows, seats, profile, color })
+// UMD Facilities room inventories (110C lecture / 110B classroom). These are
+// area constraints, not measured linear dimensions. The depths, bank arrangements,
+// ceiling heights and furniture clearances are a reconstruction in metres.
+export function roomSpan(hall: Hall, depth: number) {
+  return (hall.inventoryFt2 * 0.09290304) / depth
+}
 const teachingPlans: Record<string, TeachingPlan> = {
-  'TYD-G': { west: space('0130', 502, 20, 'tablet', 'slope', 0x68717a), width: 12.12, depth: 26.35 },
+  'TYD-G': { west: space('0130', 4051, 502, 18, 'tablet', 'slope', 0x828586), width: 0, depth: 20.2 },
   'ESJ-G': {
-    west: space('0202', 334, 14, 'group', 'tiered', 0x45444b),
-    east: space('0224', 244, 13, 'group', 'tiered', 0x78212d),
-    width: 13.59,
-    depth: 25.75,
+    west: space('0202', 6410, 334, 14, 'group', 'tiered', 0x45444b),
+    east: space('0224', 5176, 244, 13, 'group', 'tiered', 0x78212d),
+    width: 0,
+    depth: 24.34,
   },
   'ESJ-1': {
-    west: space('1202', 132, 5, 'round', 'flat', 0x972437),
-    east: space('1224', 156, 11, 'table', 'tiered', 0xaa2434),
-    width: 13.59,
-    depth: 26.14,
+    west: space('1202', 3712, 132, 5, 'round', 'flat', 0xabc772),
+    east: space('1224', 3157, 156, 12, 'table', 'tiered', 0xaa2434),
+    width: 0,
+    depth: 18.8,
   },
-  'HJP-G': { west: space('0226', 258, 13, 'tablet', 'slope', 0xb72231), width: 12.36, depth: 21.61 },
-  'JMZ-G': { west: space('0220', 170, 12, 'table', 'slope', 0x364550), width: 17.93, depth: 21.32 },
-  'KEY-G': { west: space('0106', 240, 15, 'tablet', 'tiered', 0x93322d), width: 17.89, depth: 22.35 },
-  'SYM-G': { west: space('0200', 99, 9, 'tablet', 'flat', 0x435458), width: 14.78, depth: 16.46 },
-  'WDS-1': { west: space('1114', 35, 5, 'mobile', 'flat', 0x665d61), width: 10.82, depth: 12.88 },
-  'TLF-1': { west: space('1101', 32, 4, 'mobile', 'flat', 0x475342), width: 13.1, depth: 12.43 },
-  'SKN-G': { hub: space('0200', 280, 14, 'tablet', 'slope', 0x505562), width: 10.34, depth: 21.54 },
-  'MMH-1': { hub: space('1400', 193, 13, 'tablet', 'tiered', 0x444457), width: 12.91, depth: 21.92 },
+  'HJP-G': { west: space('0226', 3354, 258, 13, 'tablet', 'slope', 0xb72231), width: 0, depth: 17.6 },
+  'JMZ-G': { west: space('0220', 2328, 170, 10, 'table', 'slope', 0x364550), width: 0, depth: 15.65 },
+  'KEY-G': { west: space('0106', 2334, 240, 13, 'tablet', 'tiered', 0x93322d), width: 0, depth: 15 },
+  'SYM-G': { west: space('0200', 1245, 99, 9, 'tablet', 'flat', 0x435458), width: 0, depth: 10.86 },
+  'WDS-1': { west: space('1114', 688, 35, 5, 'mobile', 'flat', 0x665d61), width: 0, depth: 8.67 },
+  'TLF-1': { west: space('1101', 481, 32, 4, 'mobile', 'flat', 0x475342), width: 0, depth: 7.26 },
+  'SKN-G': { hub: space('0200', 3125, 280, 14, 'tablet', 'slope', 0x505562), width: 10.34, depth: 17.32 },
+  'MMH-1': { hub: space('1400', 2192, 193, 13, 'tablet', 'tiered', 0x444457), width: 12.91, depth: 15 },
 }
 export function program(b: CampusBuilding, floor: string) {
   const { code } = b,
@@ -284,9 +294,7 @@ export function program(b: CampusBuilding, floor: string) {
       ? 1
       : ['ADM', 'CHC', 'LEE', 'MIT'].includes(code)
         ? 3
-        : (large || (code === 'WDS' && !halls) || (code === 'SKN' && floor !== '4')) &&
-            !loft &&
-            !(code === 'MCK' && floor === '5')
+        : (large || (code === 'WDS' && !halls) || (code === 'SKN' && floor !== '4')) && !loft
           ? 2
           : 1
   let roomWidth = twinWings
@@ -307,19 +315,21 @@ export function program(b: CampusBuilding, floor: string) {
       : loft
         ? 7.5
         : code === 'MCK'
-          ? floor === '5'
-            ? 10.6
-            : 16.4
+          ? 16.4
           : 8.7 + ((seed * 11) % 6)
   const ceiling =
     code === 'TYD' && floor === 'G'
-      ? 4.94
+      ? 3.2
       : code === 'ESJ' && !loft
-        ? 5.84
+        ? floor === 'G'
+          ? 4.475
+          : 4.025
         : loft
           ? 4.5
-          : code === 'MCK' && ['1', '2', '4'].includes(floor)
-            ? 4.55
+          : code === 'MCK'
+            ? floor === '1'
+              ? 3.24
+              : 2.97
             : theme.modern
               ? 3.96
               : 3.55
@@ -545,7 +555,7 @@ export function program(b: CampusBuilding, floor: string) {
     roomWidth = 13.59
   }
   if (halls) {
-    roomWidth = halls.width
+    roomWidth = halls.west ? roomSpan(halls.west, halls.depth) / columns : halls.width
     depth = halls.depth
     if (halls.west) rooms[0] = room('auditorium', code === 'TYD' ? 'Lecture hall' : halls.west.number)
     if (halls.east) rooms[1] = room('auditorium', halls.east.number)
@@ -562,7 +572,7 @@ export function program(b: CampusBuilding, floor: string) {
     columns,
     roomWidth,
     depth,
-    ceiling: halls ? Math.max(halls.west?.seats === 'mobile' ? 4.34 : 5.12, ceiling) : ceiling,
+    ceiling,
     rooms,
     name,
     twinWings,

@@ -20,7 +20,7 @@ async function fixture() {
         },
         load(key) {
           if (key === id)
-            return "export {createInterior} from '/src/interiors';export {program} from '/src/interiorProgram';export {buildings} from '/src/campus';export {climate} from '/src/environment';"
+            return "export {Raycaster, Vector3} from 'three';export {Walker} from '/src/world';export {createInterior} from '/src/interiors';export {program} from '/src/interiorProgram';export {buildings} from '/src/campus';export {climate} from '/src/environment';"
         },
       },
     ],
@@ -38,8 +38,9 @@ async function fixture() {
 }
 
 function verify() {
-  const { createInterior, program, buildings } = window.School
+  const { createInterior, program, buildings, Raycaster, Vector3 } = window.School
   let floors = 0,
+    windows = 0,
     transitions = 0,
     lanes = 0,
     seats = 0,
@@ -58,29 +59,82 @@ function verify() {
         if (!ok) failures.push(id + ' ' + reason)
       }
       check(!blocked(spawn.x, spawn.z, 0.26), 'spawn obstructed')
-      // Flood fill at a third of a metre. Each cell uses the same radius as a walking student.
-      const width = 241,
-        center = 120,
+      // Verify actual transparent geometry, not only front-end portal coordinates.
+      // Cast between the glazing bars. Check the adjacent wall on either side of
+      // every landing window and each additional room window.
+      model.scene.updateMatrixWorld(true)
+      const pane = model.scene.children.find((o) => o.material?.name === 'Indoor window glass')
+      check(
+        pane?.material.transparent && !pane.material.depthWrite && pane.material.opacity < 0.2,
+        'opaque glass',
+      )
+      check(
+        model.windows.length > 0 && pane?.geometry.index.count === model.windows.length * 6,
+        'missing pane geometry',
+      )
+      const solids = model.scene.children.filter(
+        (o) => o.isMesh && !o.isInstancedMesh && !o.material.transparent,
+      )
+      const entry = floor === b.entryFloor || id === 'ESJ G' || id === 'ESJ Loft' || id === 'MCK 2'
+      let frontWindows = 0
+      for (const q of model.windows) {
+        windows++
+        const c = Math.cos(q.yaw),
+          s = Math.sin(q.yaw)
+        const landing = Math.abs(q.x) < model.aisle - 0.01 && Math.abs(q.z - model.bridge) < 1e-4 && c < -0.99
+        if (landing) frontWindows++
+        check(
+          q.height > 0.79 && q.width > 0.63 && q.y - q.height / 2 > 0.5 && q.y + q.height / 2 < model.ceiling,
+          'bad aperture dimensions',
+        )
+        if (floor === 'B') check(q.y - q.height / 2 >= 2.4, 'low basement sill')
+        const u = q.width * 0.153
+        const normal = new Vector3(s, 0, c)
+        const eyes = new Vector3(q.x + c * u, q.y - 0.217 * q.height, q.z - s * u).addScaledVector(
+          normal,
+          0.121,
+        )
+        const ray = new Raycaster(eyes, normal.negate(), 0.0001, 0.246)
+        const hits = pane ? ray.intersectObject(pane, false) : []
+        check(
+          hits.length === 1 && Math.abs(hits[0].distance - 0.121) < 1e-4,
+          'uncovered glass ' + JSON.stringify(q),
+        )
+        check(
+          ray.intersectObjects(solids, false).length === 0,
+          'solid wall covers glazing ' + JSON.stringify(q),
+        )
+      }
+      check(entry ? frontWindows === 0 : frontWindows > 0, 'wrong window/door at the landing')
+      if (!entry)
+        check(
+          model.windows.some((q) => Math.abs(q.x) < 1e-4 && Math.abs(q.z - model.bridge) < 1e-4),
+          'blank center of landing',
+        )
+      // Finer sampling in ESJ resolves the gaps between occupied round tables. Each cell uses the same radius as a walking student.
+      const subdivisions = id === 'ESJ 1' ? 8 : 3
+      const center = subdivisions * 40,
+        width = 2 * center + 1,
         mid = width * center + center
       const visited = new Uint8Array(width * width)
       const queue = new Int32Array(visited.length)
       let head = 0,
         tail = 0
-      const origin = mid + Math.round(spawn.z * 3) * width + Math.round(spawn.x * 3)
+      const origin = mid + Math.round(spawn.z * subdivisions) * width + Math.round(spawn.x * subdivisions)
       queue[tail++] = origin
       visited[origin] = 1
       const zones = new Set()
       while (head < tail) {
         const node = queue[head++]
-        const x = ((node % width) - center) / 3,
-          z = (Math.floor(node / width) - center) / 3
+        const x = ((node % width) - center) / subdivisions,
+          z = (Math.floor(node / width) - center) / subdivisions
         check(Number.isFinite(model.surface(x, z)), 'invalid elevation')
         zones.add(model.zone(x, z))
         for (const diff of [-1, 1, -width, width]) {
           const next = node + diff
           if (visited[next]) continue
-          const u = ((next % width) - center) / 3,
-            v = (Math.floor(next / width) - center) / 3
+          const u = ((next % width) - center) / subdivisions,
+            v = (Math.floor(next / width) - center) / subdivisions
           if (blocked(u, v, 0.26)) {
             visited[next] = 2
             continue
@@ -91,7 +145,7 @@ function verify() {
       }
       const reachable = (x, z) => {
         if (blocked(x, z, 0.26)) return false
-        const target = mid + Math.round(x * 3) + width * Math.round(z * 3)
+        const target = mid + Math.round(x * subdivisions) + width * Math.round(z * subdivisions)
         for (const i of [0, -1, 1, -width, width]) if (visited[target + i] === 1) return true
         return false
       }
@@ -105,7 +159,28 @@ function verify() {
       check(model.seats.length > 0, 'no seats')
       let unreachable = 0
       for (const seat of model.seats) {
-        if (!reachable(seat.standX, seat.standZ)) unreachable++
+        // In a folding-seat row there is less than one grid cell to spare.
+        // Start on an aisle reachable by the flood fill and sweep the full capsule
+        // across every centimetre of the actual approach instead of snapping the row.
+        if (seat.approach) {
+          const path = seat.approach
+          const start = path[0],
+            end = path.at(-1)
+          check(end.x === seat.standX && end.z === seat.standZ, 'approach ends outside seat')
+          if (!reachable(start.x, start.z)) unreachable++
+          for (let k = 1; k < path.length; k++) {
+            const a = path[k - 1],
+              b = path[k],
+              n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) * 100)
+            for (let step = 0; step <= n; step++) {
+              const t = step / n
+              if (blocked(a.x + t * (b.x - a.x), a.z + t * (b.z - a.z), 0.26)) {
+                check(false, 'blocked approach to ' + [seat.room, seat.row, seat.bank, seat.seat].join('/'))
+                break
+              }
+            }
+          }
+        } else if (!reachable(seat.standX, seat.standZ)) unreachable++
         seats++
       }
       check(!unreachable, unreachable + ' unreachable seats')
@@ -124,7 +199,54 @@ function verify() {
         const room = model.markers.find((item) => item.label.startsWith(label))
         check(!!room, 'no room marker for ' + hall.number)
         if (!room) continue
+        check(
+          Math.abs(room.w * room.d - hall.inventoryFt2 * 0.09290304) < 0.01,
+          hall.number + ' inventory area',
+        )
         const aisleSeats = model.seats.filter((q) => model.zone(q.x, q.z).startsWith(label))
+        if (b.code === 'ESJ' && hall.number === '1202')
+          check(aisleSeats.length === 132, '1202 missing chairs')
+        if (b.code === 'TYD') {
+          // Walk from the aisle to the interior of every half-bank and back.
+          // Check the same coordinate conversion and collision radius as the game.
+          const walker = new window.School.Walker(model.blocked, model.seats)
+          walker.slideRow = model.slideRow
+          const deepest = new Map()
+          for (const q of aisleSeats) {
+            const id = q.row + '/' + q.bank + '/' + q.aisleEnd
+            if (!deepest.has(id) || q.aisleIndex > deepest.get(id).aisleIndex) deepest.set(id, q)
+          }
+          check(deepest.size === 18 * 3 * 2, 'incomplete ends of rows')
+          for (const [id, q] of deepest) {
+            const a = q.approach[0]
+            check(walker.place({ ...a, yaw: Math.PI, pitch: 0 }), 'row start ' + id)
+            function reach(x, z, side) {
+              let steps = 0
+              while (Math.abs(walker.x - x) > 0.027 && steps++ < 240) {
+                const tick = walker.step(0, side, false, 1 / 60)
+                if (tick > 1.45 / 60 + 0.00001 || model.blocked(walker.x, walker.z, 0.26)) return false
+              }
+              return Math.hypot(walker.x - x, walker.z - z) < 0.05
+            }
+            check(reach(q.standX, q.standZ, q.aisleEnd), 'walking into ' + id)
+            check(walker.yaw === Math.PI, 'walking changed camera yaw')
+            check(walker.toggleSeat() && walker.seat === q && q.occupied, 'sitting in ' + id)
+            check(walker.toggleSeat() && !q.occupied, 'standing from ' + id)
+            check(reach(a.x, a.z, -q.aisleEnd), 'walking out of ' + id)
+          }
+          check(
+            aisleSeats.length === 502 && aisleSeats.every((q) => q.approach?.length >= 2),
+            'missing 0130 seat',
+          )
+          check(
+            new Set(aisleSeats.map((q) => [q.row, q.bank, q.seat].join('/'))).size === 502,
+            'duplicate 0130 seat',
+          )
+          check(
+            aisleSeats.some((q) => q.bank === 2 && q.aisleIndex >= 6 && Math.abs(q.x - room.x) < 0.3),
+            'missing center bank',
+          )
+        }
         check(aisleSeats.length > 0, 'missing playable seats for ' + hall.number)
         for (const q of aisleSeats)
           check(
@@ -203,6 +325,7 @@ function verify() {
     buildings: buildings.length,
     floors,
     transitions,
+    windows,
     lanes,
     seats,
     visits,

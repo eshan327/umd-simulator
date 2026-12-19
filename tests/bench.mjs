@@ -1,5 +1,6 @@
 import { chromium, webkit } from 'playwright'
 import { writeFileSync, mkdirSync } from 'node:fs'
+import { slowestSecond } from './frameRate.mjs'
 const wk = process.argv.includes('--webkit')
 const browser = await (wk ? webkit : chromium).launch(
   wk ? { headless: false } : { channel: 'chrome', headless: false },
@@ -20,8 +21,11 @@ try {
   const ready = Math.round(await page.evaluate(() => performance.now()))
   console.log('Fresh page ready after', ready, 'ms in', browser.version(), { width, height })
   await page.waitForTimeout(3000)
+  await page.keyboard.press('Escape')
   await page.click('#options')
-  for (const [i, config] of (process.env.RUNS || 'walk,walk,walk,auto,seat,sky').split(',').entries()) {
+  for (const [i, config] of (process.env.RUNS || 'walk,walk,walk,auto,seat,sky')
+    .split(',')
+    .entries()) {
     await page.click('[data-tab="video"]')
     const manual = config !== 'auto' && config !== 'autoseat'
     await page.selectOption('#quality', manual ? 'manual' : 'auto')
@@ -50,6 +54,7 @@ try {
     }
     writeFileSync(record + '-' + (i + 1) + '-' + config + '.json', JSON.stringify(result))
     const { intervalsMs, ...stats } = result
+    stats.slowestSecond = slowestSecond(intervalsMs)
     console.log(JSON.stringify(stats))
   }
 } finally {

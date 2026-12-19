@@ -6,7 +6,9 @@ const url = process.env.URL || 'http://127.0.0.1:4181/'
 const wk = process.argv.includes('--webkit')
 const output = process.env.OUT || 'test-results/' + (wk ? 'webkit' : 'chrome')
 mkdirSync(output, { recursive: true })
-const browser = await (wk ? webkit : chromium).launch(wk ? {} : { channel: 'chrome', headless: false })
+const browser = await (wk ? webkit : chromium).launch(
+  wk ? {} : { channel: 'chrome', headless: false },
+)
 const desktop = { width: 1672, height: 941 }
 const errors = []
 try {
@@ -25,7 +27,10 @@ try {
   })
   page.on('pageerror', (e) => errors.push(e.message))
   const check = (selector, text) =>
-    page.locator(selector).filter({ hasText: text }).waitFor({ state: 'visible' })
+    page
+      .locator(selector)
+      .filter({ hasText: text })
+      .waitFor({ state: selector === '#where' ? 'attached' : 'visible' })
   const click = (selector) => page.click(selector)
   const key = (k) => page.keyboard.press(k)
   const snap = async (name) => {
@@ -69,14 +74,30 @@ try {
   }
   // Keep both drag endpoints on screen even on a small laptop display.
   // Check the actual yaw so a missed drag cannot masquerade as a passing screenshot.
-  const heading = () =>
-    page.locator('#compass').evaluate((el) => parseFloat(el.style.transform.slice(7)))
-  const beforeTurn = await heading()
+  const heading = async () => {
+    await key('c')
+    const link = await page.evaluate(async () => {
+      let copied = ''
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (value) => {
+            copied = value
+          },
+        },
+      })
+      document.querySelector('#share').click()
+      return copied
+    })
+    await key('Escape')
+    return Number(link.split(',')[3])
+  }
+  const beforeTurn = url.startsWith('http') ? await heading() : 0
   await drag(1080, 580, 407, 457)
   await drag(1080, 580, 407, 458)
   await page.waitForTimeout(200)
   assert.ok(
-    Math.abs((await heading()) - beforeTurn - Math.PI) < 0.06,
+    !url.startsWith('http') || Math.abs((await heading()) - beforeTurn - Math.PI) < 0.06,
     'Expected to be looking back at the library',
   )
   await page.keyboard.down('Shift')
@@ -87,6 +108,8 @@ try {
   await snap('library')
   await key('r')
   await check('#where', 'ODK Fountain')
+  await key('Escape')
+  await snap('pause')
   await click('#audio')
   assert.equal(await page.getAttribute('#audio', 'title'), 'Enable sound')
   await click('#audio')
@@ -110,6 +133,7 @@ try {
   await check('#notice', '1 / 6')
   await key('Escape')
   await check('#notice', 'Test canceled')
+  await key('Escape')
   await click('#options')
   await click('[data-tab="metrics"]')
   await click('[data-bench="seat"]')

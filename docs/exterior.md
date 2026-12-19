@@ -1,0 +1,74 @@
+# Walking the Mall
+
+The outdoor model uses metres. Positive X points east, positive Y points up and positive Z points south. Survey inputs use northings, so the scene negates the map's second coordinate. The [survey notes](../study/SOURCES.md) describe the county building, paving and cultural layers and the USGS terrain grid. The [district guide](district.md) links the University of Maryland records for each building.
+
+## Library approach
+
+The county sidewalk approaching McKeldin branches. Feature 147318 ends on the transverse landing. Features 147319 and 147517 turn off it toward the lawn. Concrete polygon 188222 traces the two side approaches. The model follows those routes with a centered upper flight, a gently cross-sloped landing and two lower flights separated by grass. The local terrain mesh has finer triangles there. Walking, grass and paving agree on the landing height.
+
+| Modeled stair | Width | Elevation change | Risers | Riser height |
+| --- | ---: | ---: | ---: | ---: |
+| Central upper | 11.65 m | 1.433 m | 9 | 15.9 cm |
+| North lower | 7.93 m | 1.009 m | 6 | 16.8 cm |
+| South lower | 7.86 m | 0.948 m | 6 | 15.8 cm |
+
+The [stairs and local grade](../src/approach.ts) use estimates for individual treads, rails and risers. The elevation grid samples at one metre intervals. Walkers follow a continuous profile over the stepped geometry. On the former edge of the landing, X = −181 m, a jump of about 64 cm has been replaced by a height change below 5 mm per 25 mm walking sample on the two test paths.
+
+The library front spans approximately 74.72 m, close to the county shell’s 74.88 m north–south extent. The modeled entry elevation is 13.58 m above the local vertical origin. [The campus photo](https://umd-main.transforms.svdcdn.com/production/umd/images/default/FirstDayClasses_08292022_SC_32861.jpg?auto=compress&dm=1729799877&fit=crop&h=1012&s=b1f1c692b00f3fb4a1857ae796c604d8&w=1800) provides a visual reference for the portico, green trees and wings.
+
+## Doors and building fronts
+
+Seventeen working door pairs serve fifteen buildings. At Edward St. John the ground floor and Academy Loft use their own entrances. Each pair shares its sill location, inward-facing yaw, open fraction and passage width with the crossing logic. The hardware includes bilateral handles, hinge barrels, kickplates and a closer housing. The moving panes tint the visible scene without writing to the depth buffer. Closed glass still blocks the walker. Decorative side bays remain fixed.
+
+The [county shell assignments and trim](../src/facades.ts) separate adjoining halls even when two buildings share a survey mesh. The roof silhouettes and massing come from the county geometry. Window pitch, finish, fanlight details, masonry courses, lamp locations and hardware are interpretations. The brick facades now have recessed upper and lower window openings. Viewed from outside, stationary glass combines a sky and canopy panorama with a perspective projection of an enclosed room. Shelves, desks, shades and ceiling strips move in perspective as you pass. These are illustrative spaces and do not reflect actual layouts or occupancy. Entry glazing shows the modeled lobby when its doorway view is active and a recessed projection beyond that range.
+
+| Front | Details to look for |
+| --- | --- |
+| McKeldin | Three arches, columns, stepped base, grilles and balcony rails |
+| Miller Administration | Wide flight, deep coffers and paired porch lanterns |
+| Jiménez | Three recessed door bays and shallow limestone panels |
+| H.J. Patterson | Tower, grouped vertical trim and relief over the fanlight |
+| Edward St. John | Metal glazing bars, lit side jambs and two smaller covered entrances |
+| Symons | Alternating masonry blocks and low vents |
+| Chincoteague | Stone arcade with three openings and elevated columns |
+| Francis Scott Key | Wide stairs, lamp brackets, raised head trim and keyed lintels |
+| Woods | Narrow window bays, simpler surround and vents |
+| Marie Mount | Wider windows, raised door cornice and bronze lanterns |
+| Tydings | Courtyard entry, fluted shafts and shallow door surround |
+| Lee | Six columns, long transom and slim vertical lights |
+| Mitchell | Curved treads and layered door jambs |
+| Taliaferro | Asymmetric wings, deep side blocks and brick lintels |
+| Skinner | Brick columns, stepped portal trim and stone window keys |
+
+## Outdoor lettering
+
+The model retains lettering on the masonry only where a photographic reference indicates a building name. McKeldin uses the [Facilities facade](https://www.facilities.umd.edu/node/290). The shorter Tydings inscription follows the [departmental entrance image](https://econweb.umd.edu/~coughlin/). [Key](https://alumni.umd.edu/networks/academic), [Woods](https://drupal-setup3.bsos.umd.edu/gradprofile/efird/mary), [Symons](https://www.arec.umd.edu/graduate/ms), [Chincoteague](https://www.gvpt.umd.edu/research-lab-researchers), [Lee](https://www.facilities.umd.edu/node/319), [Mitchell](https://admissions.umd.edu/connect) and [Edward St. John](https://sustainability.umd.edu/buildings) provide other entrance references. The model uses smaller engraved lettering over the original stone. Size, punctuation, apparent depth and historic wording are approximate. Both secondary ESJ canopies and the Patterson frieze remain unlettered where the exact display was uncertain.
+
+The west capstone retains the [ODK name](https://odk.umd.edu/). The duplicate east inscription was removed. The actual [commemorative panels](https://odk.umd.edu/odk-fountain) are not reproduced. Numbers around the sundial serve as hour markers. Three pedestrian symbols remain beside modeled street crossings. Their precise post locations are estimated.
+
+## Fountain and planting
+
+County pad 49005 anchors the modeled 74.135 × 5.21 m fountain. Its identification is inferred from position and shape. Five pool surfaces descend a total of 2.38 m through four falls. The model leaves 4.25 m clear between the coping edges, with a 2.93 m opening at each spillway. Pool levels, freeboard and stone sizes are estimates informed by the [spillway](https://mdi.umd.edu/sites/default/files/styles/optimized/public/2020-11/CommencementVirtualBackgrounds_UMD_0012-3.jpg?itok=Ure9fKC5) and [upper pool](https://odk.umd.edu/sites/default/files/styles/optimized/public/2026-05/ODK-Fountain-McKeldin-Mall.JPG?itok=3jEu6NMm) views.
+
+At 1.45 m/s a straight walk along the fountain takes approximately 51 seconds. The 40 modeled rim spots sit about 33–55 cm above adjacent standing points. Seated eyes are 93.5 cm above water. The dark bed, wet stone, fine surface ripples and foam remain visible at low graphics quality. At higher quality the nearest live reflection fades between pools over 0.31 seconds. The old camera projection stays paired with its image. Only one new reflection is rendered per refresh. More distant and low-quality views use a sky and campus approximation.
+
+The [oak rows](https://arboretum.umd.edu/sustainable-projects/tree-appraisal-mckeldin-mall-oaks) and mapped canopy guide tree locations. Individual trees vary in flare, branching, pruned limbs, width, height and color. Soft contact shadows follow the coping, bench feet, porch slabs and brick stair cheeks. Concrete panels vary in weathering, with discoloration collecting at joints and along the edge. Ground contact tint carries a second mask for exposed soil at the roots. Mowing lines rotate toward the side lawns. Fallen leaves collect along paving edges. The precise tree inventory, leaf distribution and furniture placement are approximate.
+
+## Distant views
+
+The same branch meshes and folded foliage remain in place from all viewpoints. Seasons determine the leaf count and the shape of exposed winter branches. Camera movement and quality changes leave those meshes intact. The lawn uses a fixed number of tufts that shrink into the soil between 5.6 and 10.9 m. Scattered leaves taper out between 19 and 35 m, inside the 42 m upload radius. The larger buildings beyond the district retain their footprint and roof silhouette with simpler windows. Window grids, masonry joints, lawn stripes and paving seams soften as their projected size falls below a pixel. Exterior lettering uses filtered transparency.
+
+## Daylight and sound
+
+The model uses [NOAA’s fractional-year solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) at approximately 38.986° N, 76.942° W with the Eastern time offset on the simulated date. On October 14 at 3:15 pm the sun is about 33° above the southwest horizon. Choosing a visual season changes vegetation while the selected calendar date governs solar direction. Entry cover suppresses precipitation under the nearest porch and slightly adjusts exposure.
+
+Four separately positioned [cascades](water-source.md) use a mix of three field recordings. The pool's high frequencies and faint pump follow a distance-weighted position between the falls. The [footsteps](step-source.md) alternate among six takes per surface. Nearby walkers make an impact only after moving a stride. The [crowd bed](crowd-source.md) follows nearby people. The mixer transforms the listener through the entry, reduces high frequencies as doors close and varies ventilation, paper movement and reflections with the room and occupancy. These are interpretations. The source recordings were made elsewhere.
+
+## Checks
+
+- `node --test tests/grade.test.mjs` checks the terrain for open seams, samples the full sundial perimeter and compares the walking height with all eight fountain flights. The test samples each tread at three distances from the pool.
+- `node --test tests/tiles.test.mjs` checks that splitting the large district meshes for visibility testing preserves the triangles and bounds at tile edges.
+- `node --test tests/exterior.mjs` checks window brightness, the evening light transition and the invariance of tree geometry in an isolated software WebGL fixture.
+- `node --test tests/exterior.test.mjs` checks solar direction, daylight-saving offsets, stair elevations and lateral grade continuity.
+- `node --test tests/route.mjs` probes the two side approaches, both full-length fountain paths, standing points, closed door leaves, open passages and standing-height sightlines from either side of each doorway.
+- `node --test tests/audio.mjs` uses offline stereo output to check listener rotation, distance, open and shut doors, wall attenuation, master mute and separate channel levels.

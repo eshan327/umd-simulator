@@ -2,7 +2,7 @@
 
 ## Watching a class change
 
-Choose Wednesday, October 14, 2026. At 12:55 pm the GVPT170 group approaches Tydings Hall and moves through the lobby toward the elevator. Go to G and follow the west wing to Lecture hall. The lecture runs from 1 to 1:50 pm. Allow a few minutes after the bell for the group to stand up, file out, ride the elevator and cross the entrance.
+Choose Wednesday, October 14, 2026. At 12:55 pm the GVPT170 group approaches Tydings Hall and moves through the lobby toward the stairs and elevator. Go to G and follow the west wing to Lecture hall. The lecture runs from 1 to 1:50 pm. Allow a few minutes after the bell for the group to stand up, file out, climb back up or ride the elevator and cross the entrance.
 
 On Thursday, October 15, the same hall hosts successive ECON200 groups. Watch students leave after 10:45 am or 12:15 pm, then advance the clock ten minutes to catch the next group arriving. On Friday, try following a GVPT170 student to a smaller discussion instead.
 
@@ -12,7 +12,7 @@ The links in the first column open the University of Maryland’s public Testudo
 
 | Course                                                         | Section          | Days          | Time        | Building and room | Meeting        |
 | -------------------------------------------------------------- | ---------------- | ------------- | ----------- | ----------------- | -------------- |
-| [GVPT170](https://app.testudo.umd.edu/soc/202608/GVPT/GVPT170) | 0101, 0102, 0103 | Mon, Wed      | 13:00–13:50 | TYD 0130          | Shared lecture |
+| [GVPT170](https://app.testudo.umd.edu/soc/202608/GVPT/GVPT170) | 0101–0109 | Mon, Wed      | 13:00–13:50 | TYD 0130          | Shared lecture |
 | [GVPT170](https://app.testudo.umd.edu/soc/202608/GVPT/GVPT170) | 0101             | Fri           | 09:00–09:50 | TYD 0101          | Discussion     |
 | [GVPT170](https://app.testudo.umd.edu/soc/202608/GVPT/GVPT170) | 0102             | Fri           | 10:00–10:50 | TYD 0111          | Discussion     |
 | [GVPT170](https://app.testudo.umd.edu/soc/202608/GVPT/GVPT170) | 0103             | Fri           | 13:00–13:50 | TYD 1101          | Discussion     |
@@ -32,9 +32,9 @@ The [registrar’s 2026–27 academic calendar, page 4](https://www.registrar.um
 
 ## Simulation choices
 
-- A fixed roster of 144 fictional students includes groups of 6–21 per sampled meeting. A smaller visible class keeps animation costs bounded even in a large lecture hall. These counts, individual names, friendships, travel plans and attendance are fictional.
+- A fixed roster of 432 fictional students includes nine [Friday discussion groups](student-life.md) sharing the GVPT170 lecture. The October 14 lecture has 183 simulated attendees. These counts, individual names, friendships, travel plans and attendance are fictional.
 - A course uses its listed building and floor. Room numbers beginning with 0 map to G. Rooms such as 0130 use a dedicated teaching space where available. Other classes share representative classroom layouts on that floor. Building access, movement between floors and individual seats are approximations.
-- Walking routes, time for the elevator and small differences in arrival and departure affect when a person is visible. Moving the clock reconstructs each schedule deterministically. Other routines and unnamed classes are illustrative year-round campus activity.
+- Walking routes, time for the elevator and small differences in arrival and departure affect when a person is visible. Advancing the clock preserves active delays. Rewinding rebuilds scheduled activity while retaining recognition for this session. Other routines and unnamed classes are illustrative year-round campus activity.
 - All meeting data ships locally in [studentCourses.ts](../src/studentCourses.ts). The simulator never connects to registration services or reads student records. Use Testudo for current course information.
 
 ## Checks

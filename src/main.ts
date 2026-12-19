@@ -1,3 +1,6 @@
+import { optics } from './optics'
+import { splitDistrict } from './tiles'
+import { portals, toCampus } from './portals'
 import { district } from './district'
 import { conversation } from './conversation'
 import { isOpen } from './campus'
@@ -19,17 +22,25 @@ import { Trace, testPose } from './trace'
 
 function start() {
   const canvas = el<HTMLCanvasElement>('world')
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    stencil: true,
+    antialias: true,
+    powerPreference: 'high-performance',
+  })
+  const finish = optics(renderer)
+  if (!finish.supported) input('contact').disabled = true
   renderer.info.autoReset = false
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
+  const worldCamera = new T.PerspectiveCamera()
   const scene = new T.Scene()
   scene.background = new T.Color(0xc7dce6)
   scene.fog = new T.FogExp2(0xcddde5, 0.00195)
-  const camera = new T.PerspectiveCamera(52, 1, 0.13, 1050)
+  const camera = new T.PerspectiveCamera(52, 1, 0.035, 1050)
   const sun = new T.DirectionalLight(0xffedcb, 2.78)
   const hemi = new T.HemisphereLight(0xddecff, 0xf0c9a7, 1.36)
   sun.castShadow = true
@@ -38,8 +49,17 @@ function start() {
   sun.shadow.normalBias = 0.029
   sun.shadow.radius = 1.65
   scene.add(hemi, sun, sun.target)
+  // Hold the opening until every ground, canopy and sky texture has
+  // settled. The compressed figures use a separate loader and promise.
+  let texturesReady = false
+  T.DefaultLoadingManager.onLoad = () => {
+    texturesReady = true
+  }
   const land = createLand(scene)
+  const startOfCampus = scene.children.length
   const arch = createArchitecture(scene, elevation)
+  const viewshed = portals(renderer, scene.children.slice(startOfCampus))
+  splitDistrict(scene.children.slice())
   const ground = (x: number, z: number) => arch.surface(x, z) ?? elevation(x, z)
   const trees = grove(scene, land, arch.blocked)
   const { lamps } = trees
@@ -50,9 +70,10 @@ function start() {
   const reserved = pool.seats.find((s) => s.z < -5 && Math.abs(s.x - 52.48) < 0.5)
   const seats = [...pool.seats.filter((s) => s !== reserved), ...details.seats]
   const students = createStudents(scene, ground, reserved, renderer)
+  students.setDoors(arch.doors)
   let figuresReady = false
   students.ready.then(() => (figuresReady = true))
-  const sounds = new Soundscape(pool.falls)
+  const sounds = new Soundscape(pool.falls, land.paved)
   const player = new Walker(
     (x, z, r) =>
       pool.inside(x, z, r) ||
@@ -96,20 +117,27 @@ function start() {
     player.stop()
     accum = stepDistance = 0
   }
-  const campus = district(player, (room) => {
-    clear()
-    students.setInterior(room)
-    chat.end()
-    sounds.door(!!room)
-    views.cancel()
-    snap = dirtyShadows = true
-    prevHUD = 0
-    camera.near = room ? 0.06 : 0.13
-    camera.updateProjectionMatrix()
-    document.body.classList.toggle('inside', !!room)
-  })
+  let closedNotice = false
+  const campus = district(
+    player,
+    (room, walking) => {
+      closedNotice = false
+      if (!walking) clear()
+      students.setInterior(room)
+      chat.end()
+      if (walking && Boolean(room) !== document.body.classList.contains('inside'))
+        sounds.door(!!room)
+      views.cancel()
+      snap = dirtyShadows = true
+      prevHUD = 0
+      camera.near = 0.035
+      camera.updateProjectionMatrix()
+      document.body.classList.toggle('inside', !!room)
+    },
+    arch.doors,
+  )
   const chat = conversation(player, students, campus)
-  const surface = (x: number, z: number) => campus.room?.surface(x, z) ?? ground(x, z)
+  const surface = (x: number, z: number) => campus.surface(x, z) ?? ground(x, z)
   function travel(index: number) {
     notify('')
     chat.end()
@@ -128,7 +156,9 @@ function start() {
     const w = suite ? 1440 : innerWidth,
       h = suite ? 900 : innerHeight
     canvas.style.objectFit = suite ? 'contain' : 'fill'
-    const maxPixels = [1e6, 1.5e6, 2.1e6, Infinity][pixels]
+    const maxPixels = auto.auto
+      ? [1.65e6, 2.65e6, 3.36e6][auto.level]
+      : [1e6, 1.5e6, 2.1e6, Infinity][pixels]
     const scale = Math.min(suite ? 2 : devicePixelRatio, Math.sqrt(maxPixels / (w * h)))
     const W = Math.max(1, Math.floor(w * scale)),
       H = Math.max(1, Math.floor(h * scale))
@@ -146,7 +176,7 @@ function start() {
     auto.auto = next
     if (auto.auto) {
       water = shadows = auto.level
-      pixels = auto.level === 0 ? 1 : 2
+      pixels = auto.level + 1
       input('water').value = String(water)
       input('shadows').value = String(shadows)
       input('pixels').value = String(pixels)
@@ -158,6 +188,7 @@ function start() {
     dirtyShadows = true
     size()
     sounds.volume(value('volume') / 100)
+    sounds.mix(value('ambience') / 100, value('steps') / 100, value('voicesGain') / 100)
     reflectSettings()
   }
   function compare() {
@@ -176,7 +207,11 @@ function start() {
     if (campus.room) travel(1)
     views.cancel()
     if (mode === 'suite') {
-      suite = { settings: options.map((id) => input(id).value), level: auto.level, reports: [] }
+      suite = {
+        settings: options.map((id) => input(id).value),
+        level: auto.level,
+        reports: [],
+      }
       compare()
       return
     }
@@ -249,7 +284,15 @@ function start() {
       const rows = table.createTBody()
       reports.forEach((v, i) => {
         const row = rows.insertRow()
-        for (const n of [runs[i], v.fps, v.p95Ms, v.p99Ms, v.worstMs, v.worstAtMs / 1000, v.over50]) {
+        for (const n of [
+          runs[i],
+          v.fps,
+          v.p95Ms,
+          v.p99Ms,
+          v.worstMs,
+          v.worstAtMs / 1000,
+          v.over50,
+        ]) {
           row.insertCell().textContent = typeof n === 'number' ? String(+n.toFixed(2)) : n
         }
       })
@@ -258,7 +301,10 @@ function start() {
         (p) => ['Low', 'Balanced', 'High'][p.level] + ' ' + Math.floor(p.time) + 's',
       )
       el('results').querySelector('p')!.textContent =
-        'Frame times in ms · 1833 × 1145 · Loaded in ' + readyMs + ' ms · Auto ' + changes.join(' → ')
+        'Frame times in ms · 1833 × 1145 · Loaded in ' +
+        readyMs +
+        ' ms · Auto ' +
+        changes.join(' → ')
     } else {
       if (!r) {
         notify('Test canceled')
@@ -290,7 +336,9 @@ function start() {
       Date.now() +
       '.json'
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' }),
+      new Blob([JSON.stringify(lastReport, null, 2)], {
+        type: 'application/json',
+      }),
     )
     a.href = url
     a.click()
@@ -309,6 +357,7 @@ function start() {
     },
     travel,
     campus,
+    students,
   )
   const ui = initMenu(player, apply, travel, run, campus.exterior)
   const directory = () => {
@@ -345,6 +394,20 @@ function start() {
   const hideLocked = () => {
     if (document.pointerLockElement === canvas) document.exitPointerLock?.()
   }
+  function reachableSeat() {
+    if (campus.core) return
+    const seat = player.nearby()
+    if (!seat || seat.occupied) return
+    const dx = seat.standX - player.x,
+      dz = seat.standZ - player.z
+    if (campus.room) {
+      const d = Math.hypot(dx, dz)
+      if (d > 0.94 && dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw) > 0.22) return
+      for (let n = 0.12; n < d; n += 0.12)
+        if (campus.room.blocked(player.x + (dx * n) / d, player.z + (dz * n) / d, 0.06)) return
+    }
+    return seat
+  }
   function interact() {
     if (views.openPanel) return
     if (!player.seat && campus.interact()) return
@@ -352,7 +415,8 @@ function start() {
       notify('A little luck for the walk back.')
       return
     }
-    const seat = player.nearby()
+    const seat = reachableSeat()
+    if (!player.seat && !seat) return
     if (
       !player.seat &&
       seat &&
@@ -370,11 +434,14 @@ function start() {
   el('action').onclick = interact
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (ready) el('welcome').hidden = true
     if (bench) {
       if (e.code === 'Escape') stopRun(false)
       return
     }
+    if (views.handleKey(e)) return
     if (menu.open) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
       if (['KeyM', 'KeyB'].includes(e.code) && !e.repeat) {
         e.preventDefault()
         menu.close()
@@ -387,7 +454,16 @@ function start() {
     )
       return
     if (e.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(e.code)) return
+    if (!e.repeat && e.code === 'Escape' && ui.paused()) {
+      ui.pause(false)
+      return
+    }
     if (!e.repeat && chat.key(e.code)) return
+    if (campus.busy && ['KeyB', 'KeyT', 'KeyC'].includes(e.code)) {
+      notify('Wait for the elevator doors.')
+      return
+    }
+    if (ui.paused()) ui.pause(false)
     keys.add(e.code)
     if (e.code.startsWith('Arrow') || (e.code === 'Space' && views.photo)) e.preventDefault()
     if (e.repeat) return
@@ -424,6 +500,10 @@ function start() {
       case 'Escape':
         if (document.pointerLockElement) hideLocked()
         else if (views.openPanel) views.dismiss()
+        else {
+          clear()
+          ui.pause(true)
+        }
         break
     }
   })
@@ -446,17 +526,28 @@ function start() {
   document.addEventListener('pointerlockerror', () => notify('Drag to look around'))
   let drag: null | { x: number; y: number; distance: number } = null
   const look = (dx: number, dy: number) => {
-    if (menu.open || bench) return
+    if (menu.open || bench || views.preview || ui.paused()) return
     const sensitivity = (0.00235 * value('sensitivity')) / 75
     player.yaw -= dx * sensitivity
     player.pitch = clamp(player.pitch - dy * sensitivity, -1.46, 1.46)
   }
+  canvas.oncontextmenu = (e) => {
+    e.preventDefault()
+    if (!bench && !views.openPanel) {
+      clear()
+      ui.pause(!ui.paused())
+    }
+  }
   canvas.onpointerdown = (e) => {
+    if (views.preview || ui.paused()) {
+      if (e.button === 0) ui.pause(false)
+      return
+    }
     if (bench || document.pointerLockElement || e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
     drag = { x: e.clientX, y: e.clientY, distance: 0 }
   }
-  canvas.onpointermove = (e) => {
+  const dragTo = (e: PointerEvent) => {
     if (!drag || document.pointerLockElement) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
@@ -465,12 +556,20 @@ function start() {
     drag.y = e.clientY
     look(dx, dy)
   }
+  canvas.onpointermove = dragTo
   document.onmousemove = (e) => {
     if (document.pointerLockElement === canvas) look(e.movementX, e.movementY)
   }
   canvas.onpointerup = (e) => {
     if (!drag) return
-    if (drag.distance < 5 && e.pointerType === 'mouse' && canvas.requestPointerLock) {
+    // Chrome may coalesce the final move while the first frame of a room compiles.
+    dragTo(e)
+    if (
+      !input('dragOnly').checked &&
+      drag.distance < 5 &&
+      e.pointerType === 'mouse' &&
+      canvas.requestPointerLock
+    ) {
       const p = canvas.requestPointerLock()
       p?.catch(() => notify('Drag to look around'))
     }
@@ -498,19 +597,29 @@ function start() {
       if (el('notice').textContent !== text) notify(text, 0)
     } else if (views.photo && !menu.open) {
       views.move(dt)
+      campus.observe()
     } else if (!menu.open) {
       accum += dt
       const forward = getKey('KeyW', 'ArrowUp') - getKey('KeyS', 'ArrowDown')
       const side = getKey('KeyD', 'ArrowRight') - getKey('KeyA', 'ArrowLeft')
       const sprint = !!getKey('ShiftLeft', 'ShiftRight')
-      while (accum >= step) {
-        stepDistance += player.step(forward, side, sprint, step)
-        if (stepDistance > (sprint ? 1.25 : 0.74)) {
-          stepDistance = 0
-          sounds.step(!!campus.room || land.paved(player.x, player.z), sprint)
+      // Subdivide long frames for collision, then integrate the remainder
+      // immediately. Quantizing the view to 60 Hz jitters at intermediate rates.
+      while (accum > 1e-7) {
+        const delta = Math.min(accum, step)
+        if (!campus.busy) {
+          stepDistance += player.step(forward, side, sprint, delta)
+          campus.cross()
         }
-        accum -= step
+        const stairs = campus.core === 'stairs'
+        const stride = stairs ? (sprint ? 0.86 : 0.54) : sprint ? 1.39 : 0.746
+        if (stepDistance > stride) {
+          stepDistance %= stride
+          sounds.step(!!campus.room || land.paved(player.x, player.z), sprint, stairs)
+        }
+        accum -= delta
       }
+      campus.update(dt, !!(forward || side), students.atDoor)
     } else {
       clear()
     }
@@ -520,33 +629,66 @@ function start() {
       : seat
         ? seat.y + 0.78
         : surface(x, z) + 1.65
-    eye = snap ? goal : T.MathUtils.damp(eye, goal, 14, dt)
+    eye =
+      snap || (input('reduced').checked && campus.core !== 'stairs')
+        ? goal
+        : T.MathUtils.damp(eye, goal, 14, dt)
     snap = false
     camera.position.set(x, eye, z)
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     const seconds = bench ? bench.time(now) : clock
-    updateEnvironment(elapsed, seconds, camera, !bench && !menu.open)
     const room = campus.room
+    // A longer near plane buys distant depth precision in the 24-bit
+    // buffer. Interpolate back to centimetres before crossing a stencil.
+    const entryDistance = campus.nearest().d
+    const near = room
+      ? 0.035
+      : 0.035 +
+        0.085 * T.MathUtils.smoothstep(entryDistance, 0.6, 3) +
+        (views.photo ? 0.23 * T.MathUtils.smoothstep(value('altitude'), 8, 50) : 0)
+    if (near !== camera.near) {
+      camera.near = near
+      camera.updateProjectionMatrix()
+    }
+    if (room && campus.portal) toCampus(worldCamera, camera, room, campus.portal)
+    const outdoor = room ? worldCamera : camera
+    updateEnvironment(
+      elapsed,
+      seconds,
+      outdoor,
+      readyMs > 0 && !bench && !menu.open && !views.preview,
+    )
     students.setPlayerSeat(seat)
+    students.ride(campus.ride)
+    students.portals(campus.preview, campus.shaft?.shell)
     students.update(seconds, camera, auto.auto ? auto.level : 2)
-    sounds.update(x, eye, z, yaw, clock, students.nearby(), room, campus.nearest().d)
+    sounds.elevator(campus.ride?.phase)
+    sounds.update(
+      x,
+      eye,
+      z,
+      yaw,
+      clock,
+      students.nearby(),
+      room,
+      entryDistance,
+      room ? campus.portal : null,
+    )
     if (room) {
       room.update(seconds, camera)
-      if (!isOpen(room.building, climate.date, climate.hour)) {
-        if (views.openPanel) views.close()
-        campus.leave()
-        notify(room.building.name + ' has closed.')
-        return
-      }
-      renderer.shadowMap.needsUpdate = dirtyShadows
-      dirtyShadows = false
-      return
+      const closed = !isOpen(room.building, climate.date, climate.hour)
+      if (closed && !closedNotice)
+        notify(room.building.name + ' has closed. Please use the main exit.')
+      closedNotice = closed
     }
-    land.update(seconds, camera, auto.auto ? auto.level : 2)
+    land.update(seconds, outdoor, auto.auto ? auto.level : 2)
     arch.update(seconds)
-    trees.update(seconds, camera, auto.auto ? auto.level : 2)
-    pool.update(seconds, camera, water)
-    if (dirtyShadows || clock - lastShadow >= [0.12, 0.07, 0.033][shadows]) {
+    trees.update(seconds, outdoor, auto.auto ? auto.level : 2)
+    pool.update(seconds, outdoor, room ? 0 : water)
+    if (
+      dirtyShadows ||
+      clock - lastShadow >= (room?.building ? 0.55 : [0.12, 0.07, auto.auto ? 0.052 : 0.033][shadows])
+    ) {
       // Expand the shadow camera in aerial photo mode, with a smooth
       // handoff to the broad ground shadows outside the close-up view.
       const lift = views.photo ? T.MathUtils.smoothstep(value('altitude'), 5, 57) : 0
@@ -563,8 +705,8 @@ function start() {
         })
         sun.shadow.camera.updateProjectionMatrix()
       }
-      const cx = Math.round((x * (1 - lift) + 10 * lift) / 4) * 4,
-        cz = Math.round((z * (1 - lift)) / 4) * 4
+      const cx = Math.round((outdoor.position.x * (1 - lift) + 10 * lift) / 4) * 4,
+        cz = Math.round((outdoor.position.z * (1 - lift)) / 4) * 4
       sun.target.position.set(cx, 6, cz)
       sun.position.copy(weather.sun)
       if (weather.sun.y < 0) sun.position.set(-0.9, 0.35, 0.32)
@@ -576,11 +718,11 @@ function start() {
     }
   }
   function hud(now: number) {
-    const { x, z, yaw, seat } = player
+    const { x, z, seat } = player
     if (now - prevHUD < 100 && !menu.open) return
     prevHUD = now
     views.tick()
-    chat.update(!!bench || views.openPanel || menu.open || el('hud').hidden)
+    chat.update(!!bench || views.openPanel || menu.open)
     const room = campus.room
     const nearDoor = campus.nearest()
     const area = room
@@ -589,10 +731,11 @@ function start() {
         ? nearDoor.door.label
         : areaName(x, z)
     if (el('where').textContent !== area) el('where').textContent = area
-    el('compass').style.transform = 'rotate(' + yaw + 'rad)'
-    const near = player.nearby()
+
+    const near = reachableSeat()
     const bronze = !room && nearBronze(x, z)
     const prompt = campus.prompt()
+    if (prompt && campus.core !== 'lift') el('talk').hidden = true
     el('action').hidden = !(seat || near || bronze || prompt)
     el('action').querySelector('span')!.textContent = seat
       ? 'Stand up'
@@ -609,7 +752,7 @@ function start() {
       el('stats').textContent = rate + ' FPS · ' + canvas.width + ' × ' + canvas.height
   }
   function frame(now: number) {
-    if (menu.open && !bench && !dirtyShadows) {
+    if (ready && (views.preview || ui.paused() || (menu.open && !bench && !dirtyShadows))) {
       previous = now
       clear()
       return
@@ -630,18 +773,40 @@ function start() {
     tick(dt, now, ms / 1000)
     hud(now)
     renderer.info.reset()
-    renderer.render(campus.room?.scene ?? scene, camera)
+    finish.begin(camera, auto.auto ? auto.level >= 1 : input('contact').checked, dt)
+    viewshed.draw(
+      scene,
+      camera,
+      worldCamera,
+      campus.room,
+      campus.portal,
+      campus.preview,
+      campus.shaft,
+      campus.linked,
+      campus.ride?.offset ?? 0,
+      campus.core,
+      campus.landing,
+      clock,
+    )
+    finish.finish()
     views.afterRender(canvas)
     if (bench) {
-      bench.timer.frame(now, { ...renderer.info.render, cpuMs: performance.now() - before })
+      bench.timer.frame(now, {
+        ...renderer.info.render,
+        cpuMs: performance.now() - before,
+      })
       if (bench.time(now) >= bench.duration) stopRun(true)
     }
-    if (!ready && clock > 0.22 && (figuresReady || clock > 3)) {
+    if (!ready && clock > 0.22 && figuresReady && texturesReady) {
       ready = true
       el('loading').style.opacity = '0'
       setTimeout(() => {
         el('loading').hidden = true
+        // A shared classroom view starts at its requested time even on
+        // a cold connection. Do not charge shader compilation to the visit.
+        previous = 0
         readyMs = Math.round(performance.now())
+        ui.welcome()
       }, 380)
     }
   }
