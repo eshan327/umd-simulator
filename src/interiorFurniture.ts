@@ -176,7 +176,7 @@ export function furnishings(
     s = 1,
     aisleSide = 0,
   ) {
-    if (classic && kind === 'light' && (Math.abs(x) < 6.2 || (x < 0 && z > 0))) return reading.table(x, z)
+    if (classic && kind === 'light') return reading.table(x, z)
     const circle = kind === 'round',
       w = circle ? 1.28 : 1.78,
       d = circle ? 1.28 : kind === 'class' ? 0.639 : 0.91

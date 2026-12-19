@@ -6,7 +6,7 @@ import { program } from '../src/interiorProgram.ts'
 import { buildings } from '../src/campus.ts'
 const browser = await chromium.launch({
   channel: 'chrome',
-  headless: false,
+  headless: process.env.HEADLESS === '1',
   args: ['--mute-audio'],
 })
 const p = await browser.newPage({ viewport: { width: 1080, height: 675 } })
@@ -17,16 +17,32 @@ p.on('console', (e) => {
 })
 const url = process.env.URL || 'http://127.0.0.1:4181/'
 const out = process.env.OUT || 'test-results/windows'
+// The two ends are not necessarily equidistant from the door. Use the
+// actual outside faces and move the photographer along the wall where
+// furniture or a setback interrupts the middle bay. Values are in metres.
+const endBays = {
+  'MCK-1': [-0.275, 6.625],
+  'MCK-7': [1.75, 1.75],
+  'JMZ-G': [-3.858, 11.075],
+  'JMZ-4': [11.075, 11.075],
+  'HJP-4': [8.071, 8.071, 1.6],
+  'ESJ-B': [4.667, -9.688, 1.6],
+  'ESJ-Loft': [1.375, 1.375],
+  'CHC-1': [-1.5, -1.5, 1.14],
+}
 try {
   await p.goto(url)
   await p.locator('#loading').waitFor({ state: 'hidden' })
   for (const b of buildings) {
     for (const floor of [b.floors[0], b.floors.at(-1)]) {
-      const { bridge, halfWidth: W, halfDepth: D } = program(b, floor).frame
+      const { bridge, wings } = program(b, floor).mapped
+      const left = Math.min(...wings.map(([x]) => x))
+      const right = Math.max(...wings.map(([, , x]) => x))
+      const [leftZ, rightZ, inset = 2] = endBays[b.code + '-' + floor] ?? [0, 0]
       for (const [name, x, z, yaw] of [
-        ['east', W - 2, 0, -1.57],
+        ['east', right - inset, rightZ, -1.57],
         ['front', 0, bridge - 2.4, 3.14],
-        ['west', -W + 2, 0, 1.57],
+        ['west', left + inset, leftZ, 1.57],
       ]) {
         const id = b.code + '-' + floor + '-' + name
         await p.goto(
@@ -52,13 +68,17 @@ try {
           (s) => document.getElementById('where').textContent.startsWith(s),
           b.code + ' · ' + floor,
         )
-        if (await p.locator('#cameraControls').isVisible()) await p.keyboard.press('h')
-        await p.waitForTimeout(170)
-        if (await p.isVisible('#notice'))
-          assert.doesNotMatch(await p.locator('#notice').textContent(), /nearest landing/i, id)
+        // A hash change within one floor doesn't change the floor label.
+        // Wait for restored photo controls before checking for a fallback.
+        await p.locator('#cameraControls').waitFor({ state: 'visible' })
+        assert.doesNotMatch(await p.locator('#notice').textContent(), /nearest landing/i, id)
+        await p.keyboard.press('h')
+        await p.evaluate(async () => {
+          for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+        })
         await p.screenshot({ path: out + '/' + id + '.jpg', quality: 88 })
       }
-      console.log(b.code, floor, Math.round(W), Math.round(D))
+      console.log(b.code, floor, left, right)
     }
   }
   assert.deepEqual(errors, [])

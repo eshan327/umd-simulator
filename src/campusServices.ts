@@ -359,8 +359,25 @@ export function campusServices(
         0.005,
       )
   } else if (service === 'cafe') {
-    // The espresso group and its grinders are attached in interiorLandmarks.
-    const v = d * 0.5 + 1.42
+    // 1137 is seating, 1135 is the smaller shop beyond the wooden glazed front.
+    const v = d + 2.49
+    b.box(metal, 0xbab8aa, 0, 1.326, v, 1.131, 0.52, 0.453)
+    b.box(metal, ink, 0, 1.288, v - 0.235, 1.046, 0.253, 0.028)
+    for (let i = -1; i <= 1; i++) {
+      const u = i * 0.306
+      b.rod(metal, 0xd5d3c8, [u, 1.318, v - 0.281], [u, 1.452, v - 0.281], 0.054, 8)
+      b.rod(metal, ink, [u, 1.359, v - 0.286], [u + 0.071, 1.359, v - 0.426], 0.021, 6)
+      b.box(lamp, 0xb2df99, u, 1.485, v - 0.231, 0.06, 0.033, 0.021)
+      b.rod(plain, cream, [u, 1.079, v - 0.291], [u, 1.172, v - 0.291], 0.052, 12)
+    }
+    for (const s of [-1, 1]) {
+      const u = s * 1.635
+      b.box(plain, ink, u, 1.211, v, 0.244, 0.322, 0.28)
+      b.rod(glass, 0xb7b1a2, [u, 1.378, v], [u, 1.62, v], 0.105, 14)
+      b.rod(wood, 0x4b3121, [u, 1.383, v], [u, 1.551, v], 0.099, 14)
+      b.rod(metal, ink, [u, 1.62, v], [u, 1.642, v], 0.118, 14)
+    }
+
     counter(0, v, 4.49, 1.05, 1.052, walnut)
     for (const q of [-1, 1]) {
       counter(q * 2.914, v, 1.321, 1.05, 1.052, walnut)
@@ -387,6 +404,19 @@ export function campusServices(
     const top = Math.min(2.98, h - 0.033)
     b.box(wood, walnut, 0, (top + 2.316) * 0.5, v, 7.181, top - 2.316, 0.335)
     b.box(wood, 0x8d593d, 0, 2.323, v, 7.219, 0.085, 0.393)
+    b.box(wood, walnut, 0, (h + 2.315) / 2, d + 0.13, 9.24, h - 2.315, 0.29)
+    for (const side of [-1, 1]) {
+      const u = 2.845 * side
+      b.box(glass, 0xb6c2c1, u, 1.18, d + 0.09, 3.52, 2.36, 0.041)
+      for (let j = 0; j < 7; j++)
+        b.box(wood, walnut, side * (1.08 + j * 0.585), 1.16, d + 0.09, j % 2 ? 0.041 : 0.112, 2.32, 0.124)
+      for (let j = 0; j < 8; j++)
+        b.box(wood, walnut, u, 0.11 + j * 0.315, d + 0.09, 3.58, j ? 0.04 : 0.22, 0.117)
+      solid(u, d + 0.09, 3.58, 0.125)
+      b.box(wood, walnut, side * 4.59, h / 2, v, 0.12, h, 4.9)
+      solid(side * 4.59, v, 0.12, 4.9)
+    }
+    b.box(m.tile, 0xac7b56, 0, 0.005, v, 9.2, 0.01, 4.9, 1.56)
     const logo = m.surfaceMap(
       pattern(512, 128, (ctx) => {
         ctx.fillStyle = '#4a291c'
@@ -395,7 +425,7 @@ export function campusServices(
         ctx.font = 'italic 96px Georgia, serif'
         ctx.textAlign = 'center'
         ctx.fillText('footnotes', 256, 81)
-        ctx.fillStyle = '#41503f'
+        ctx.fillStyle = '#34683b'
         ctx.fillRect(62, 92, 388, 36)
         ctx.fillStyle = '#fff3d6'
         ctx.font = '23px Georgia, serif'
@@ -406,10 +436,10 @@ export function campusServices(
       logo,
       0xffffff,
       [
-        [1.03, 2.39, v - 0.17],
-        [-1.03, 2.39, v - 0.17],
-        [-1.03, top - 0.043, v - 0.17],
-        [1.03, top - 0.043, v - 0.17],
+        [1.03, 2.39, d - 0.025],
+        [-1.03, 2.39, d - 0.025],
+        [-1.03, top - 0.043, d - 0.025],
+        [1.03, top - 0.043, d - 0.025],
       ],
       [
         [0, 0],
@@ -434,7 +464,7 @@ export function campusServices(
       }
     // The 21 by 8 ft biowall is inset just beside the seating area.
     const x = w / 2 - 0.55,
-      z = 4.813,
+      z = d * 0.5,
       rng = seeded(314)
     b.box(plain, 0x20341e, x, 1.496, z, 0.173, 2.439, 6.4)
     b.box(metal, ink, x - 0.111, 0.162, z, 0.51, 0.324, 6.544)

@@ -59,11 +59,7 @@ export function crossroads(b: Masonry, m: Finish, x: number, z: number, h: numbe
     }
     g.restore()
   })
-  const display = m.screen({
-    map: screen,
-    material: new T.MeshBasicMaterial({ map: screen, toneMapped: false }),
-    update() {},
-  })
+  const display = m.screen(screen)
   const wall = new Masonry()
   wall.box(plain, 0x272427, 0, h / 2, 0, 5.76, h - 0.03, 0.066)
   for (let i = 0; i < 33; i++)

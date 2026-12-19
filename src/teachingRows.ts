@@ -11,6 +11,20 @@ type Tier = { x: number; z: number; w: number; d: number; h: number }
 type Finish = ReturnType<typeof interiorMaterials>
 type Barrier = (x: number, z: number, w: number, d: number) => void
 
+// The same floor can carry several finishes. These are tint estimates from
+// the numbered layouts indexed in docs/room-photos.md, before the tile grain.
+const floorColors: Record<string, number> = {
+  'JMZ 2123': 0x94a5b0,
+  'KEY 0102': 0xd2c3a7,
+  'KEY 0117': 0xded7c4,
+  'KEY 0123': 0xc79c54,
+  'KEY 0126': 0xc6ae8e,
+  'SKN 1115': 0xd2cfc0,
+  'SYM 0215': 0xa7abaa,
+  'WDS 1131': 0xc19a5c,
+  'HJP 2242': 0x4b4c50,
+}
+
 // Local +Z is the front of the chair. Build only one set of molded shells,
 // writing tablets and tubular frames per room and instance the whole unit.
 function chairModel(m: Finish, style: TeachingRoom['style'], code: string, color: number, seed: number) {
@@ -19,7 +33,7 @@ function chairModel(m: Finish, style: TeachingRoom['style'], code: string, color
   const arm = style !== 'table' && style !== 'fixedTable'
   const eye = (style === 'eyeTablet' && code !== 'MMH') || style === 'fixedTable' || style === 'table'
   const fixed = style === 'tieredTablet' || (style === 'fixedTablet' && code !== 'JMZ')
-  const steel = eye || code === 'KEY' || fixed ? 0x383a3a : 0xa9aaab
+  const steel = eye || (code === 'KEY' && seed !== 123) || fixed ? 0x383a3a : 0xa9aaab
   const rod = (a: [number, number, number], c: [number, number, number], r = 0.014) =>
     b.rod(p, steel, a, c, r, 7)
   for (const k of [-1, 1]) {
@@ -79,7 +93,7 @@ function chairModel(m: Finish, style: TeachingRoom['style'], code: string, color
   }
   b.box(p, color, 0, 0.455, 0.012, 0.439, 0.061, 0.381)
   if (style === 'tieredTablet') {
-    b.box(p, 0x79524a, 0, 0.484, 0.031, 0.425, 0.066, 0.407)
+    b.box(p, 0x7f3141, 0, 0.484, 0.031, 0.425, 0.066, 0.407)
     for (const k of [-1, 1]) {
       b.box(p, 0xa3774d, k * 0.244, 0.361, -0.046, 0.04, 0.583, 0.345)
       b.box(p, 0x323435, k * 0.244, 0.66, -0.026, 0.058, 0.034, 0.385)
@@ -160,17 +174,19 @@ export function classroom(
     (tlf && seed < 1000) ||
     (tyd && (seed === 1101 || seed === 1102))
   const upperJimenez = jimenez && seed >= 2120 && seed <= 2125
-  const floorTint = carpet
-    ? esj
-      ? 0x757771
-      : 0x636366
-    : key
-      ? 0xc09966
-      : skinner || upperJimenez
-        ? 0xaaaead
-        : tyd
-          ? 0xb8b6a8
-          : 0xc9bba2
+  const floorTint =
+    floorColors[code + ' ' + number] ??
+    (carpet
+      ? esj
+        ? 0x757771
+        : 0x636366
+      : key
+        ? 0xc09966
+        : skinner || upperJimenez
+          ? 0xaaaead
+          : tyd
+            ? 0xd3d0c4
+            : 0xc9bba2)
   if (esj && (style === 'round' || style === 'media')) studioFloor(b, m, w, depth, cross, x, s)
   else
     b.box(
@@ -286,6 +302,7 @@ export function classroom(
       0.02,
     )
   b.box(plain, dark, x - board * 0.377, 0.97, z(front - 0.182), 0.162, 0.058, 0.068)
+  if (esj && number === '1215') b.box(metal, 0x50585b, x, 0.811, z(front - 0.103), end - 0.049, 0.121, 0.067)
   // The surfaces and accessories here follow individual photographs, with
   // local coordinates so the same detail works in either wing.
   const sideWall = x + corridorSide * (w * 0.5 - 0.151)
@@ -305,17 +322,23 @@ export function classroom(
       b.box(plain, 0xbabcb9, u, h - 0.117, z(depth / 2), 0.167, 0.178, depth - 1.005)
       b.box(m.lamp, 0xf8fbff, u, h - 0.207, z(depth / 2), 0.118, 0.015, depth - 1.034)
     }
-    if (esjColors[number])
-      b.box(
-        plain,
-        number === '2212' ? 0x228385 : wallTint,
-        sideWall,
-        h - 0.813,
-        z(depth / 2),
-        0.025,
-        1.559,
-        depth - 0.272,
-      )
+    if (number === '2212') b.box(plain, 0x228385, x, h - 0.447, z(0.143), w - 0.291, 0.873, 0.033)
+    else if (esjColors[number])
+      b.box(plain, wallTint, sideWall, h - 0.813, z(depth / 2), 0.025, 1.559, depth - 0.272)
+  }
+  if ((key && (seed === 119 || seed === 121)) || (skinner && seed === 104)) {
+    const color = skinner ? 0xf2f1e9 : 0x986b47
+    b.box(skinner ? plain : wood, color, sideWall, 0.983, trimCenter, 0.068, 0.085, trimLength)
+  }
+  if (code === 'WDS' && seed === 1131) {
+    // Stepped white crown in the room with the broad drop screen.
+    for (const [offset, height, projection] of [
+      [0.06, 0.12, 0.205],
+      [0.151, 0.063, 0.134],
+    ]) {
+      b.box(plain, 0xf9f7ed, sideWall, h - offset, trimCenter, projection, height, trimLength)
+      b.box(plain, 0xf9f7ed, x, h - offset, z(front - 0.073), end, height, projection)
+    }
   }
   if (code === 'WDS' || hm) {
     const height = hm ? 2.415 : 1.081
@@ -335,7 +358,7 @@ export function classroom(
         )
       }
   }
-  if (tlf || code === 'SYM' || code === 'WDS' || jimenez) {
+  if (tlf || code === 'SYM' || code === 'WDS' || jimenez || (key && seed === 121)) {
     // Painted CMU joints on the interior side wall.
     b.box(m.blockwork, 0xf4f0e4, sideWall, h / 2, trimCenter, 0.022, h - 0.01, trimLength, 1.632)
     b.box(metal, 0x544e47, sideWall - corridorSide * 0.02, 0.06, trimCenter, 0.022, 0.12, trimLength)
@@ -410,23 +433,42 @@ export function classroom(
     block(u, v, 2.118, 0.566)
   }
   if (!esj) {
-    const u = key ? x - 0.243 * board : x + (jimenez && [118, 1122, 2122].includes(seed) ? -0.18 * board : 0)
+    const u =
+      key && seed !== 121
+        ? x - 0.243 * board
+        : x + (jimenez && [118, 1122, 2122].includes(seed) ? -0.18 * board : 0)
     const drop =
       (key && [100, 116, 119, 120, 123].includes(seed)) ||
       (code === 'WDS' && (seed === 104 || seed === 1131)) ||
       code === 'HJP'
         ? 1.51
         : 0.148
-    b.box(metal, 0xa3a198, u, 2.466, z(front - 0.216), 2.468, 0.133, 0.137)
-    b.box(plain, 0xebe9e1, u, 2.404 - drop / 2, z(front - 0.216), 2.348, drop, 0.016)
-    b.box(metal, 0x292c2c, u, 2.41 - drop, z(front - 0.216), 2.363, 0.028, 0.042)
-    const v = z(front - Math.min(4.7, depth * 0.45))
-    b.box(metal, 0x797d7a, u, h - 0.244, v, 0.062, 0.46, 0.062)
-    b.box(plain, 0xdbdcd7, u, h - 0.493, v, 0.405, 0.127, 0.32)
-    b.rod(metal, dark, [u + 0.1, h - 0.486, v + s * 0.143], [u + 0.1, h - 0.486, v + s * 0.182], 0.045, 9)
+    const wide = (code === 'WDS' && seed === 1131) || (key && seed === 100) || (jimenez && seed === 118)
+    const span = wide ? Math.min(3.22, w - 2 * Math.abs(u - x) - 0.57) : 2.348
+    b.box(metal, 0xa3a198, u, 2.466, z(front - 0.216), span + 0.12, 0.133, 0.137)
+    b.box(plain, 0xebe9e1, u, 2.404 - drop / 2, z(front - 0.216), span, drop, 0.016)
+    b.box(metal, 0x292c2c, u, 2.41 - drop, z(front - 0.216), span + 0.015, 0.028, 0.042)
+    if (key && seed === 120)
+      for (const side of [-1, 1])
+        b.box(
+          plain,
+          dark,
+          u + side * (span / 2 - 0.025),
+          2.404 - drop / 2,
+          z(front - 0.216),
+          0.051,
+          drop,
+          0.022,
+        )
+    const v = z(front - (jimenez && seed === 1103 ? 0.968 : Math.min(4.7, depth * 0.45)))
+    const pole = key && seed === 125 ? 0.865 : 0.46
+    const y = h - pole - 0.033
+    b.box(metal, 0x797d7a, u, h - pole / 2, v, 0.062, pole, 0.062)
+    b.box(plain, 0xdbdcd7, u, y, v, 0.405, 0.127, 0.32)
+    b.rod(metal, dark, [u + 0.1, y, v + s * 0.143], [u + 0.1, y, v + s * 0.182], 0.045, 9)
     for (let l = 0; l < 7; l++)
-      b.box(plain, 0x929391, u - 0.151 + l * 0.021, h - 0.49, v - s * 0.163, 0.012, 0.063, 0.01)
-    if (code === 'HJP')
+      b.box(plain, 0x929391, u - 0.151 + l * 0.021, y, v - s * 0.163, 0.012, 0.063, 0.01)
+    if (code === 'HJP' && number === '2217')
       for (const k of [-1, 1]) {
         const a = x + k * w * 0.316
         b.box(metal, chrome, a, h - 0.267, z(depth * 0.37), 0.039, 0.526, 0.039)
@@ -439,9 +481,9 @@ export function classroom(
       b.box(plain, 0xeceee7, x, 1.83, z(front - 0.208), 3.1, 1.628, 0.028)
       b.box(metal, dark, x, 1.017, z(front - 0.21), 3.13, 0.032, 0.04)
     }
-  } else {
+  } else if (style === 'media' || number === '1309') {
     for (const side of [-1, 1]) {
-      const u = x + side * board * 0.252
+      const u = x + side * (number === '1309' ? 2.895 : board * 0.252)
       b.box(metal, 0x1f2021, u, 2.882, z(front - 0.126), 1.898, 1.11, 0.071)
       b.box(plain, 0x283039, u, 2.882, z(front - 0.173), 1.866, 1.063, 0.026)
     }
@@ -483,8 +525,9 @@ export function classroom(
       shadow(q, v, 1.151, 0.53)
       block(q, v, 1.158, 0.541)
     }
-    const stain = jimenez ? 0xe3e0d9 : esj ? 0xb4977b : 0x936642
-    b.box(jimenez ? plain : wood, stain, u, 0.549, d, 0.766, 0.929, 0.568)
+    const black = (jimenez && seed === 1224) || (key && seed === 124)
+    const stain = black ? dark : jimenez ? 0xe3e0d9 : esj ? 0xb4977b : 0x936642
+    b.box(jimenez || black ? plain : wood, stain, u, 0.549, d, 0.766, 0.929, 0.568)
     b.box(plain, 0x343739, u, 1.037, d, 0.894, 0.054, 0.631)
     b.box(metal, dark, u, 1.179, d, 0.072, 0.272, 0.06)
     b.box(plain, dark, u, 1.332, d, 0.501, 0.293, 0.055)
@@ -518,7 +561,7 @@ export function classroom(
     block(u, d, 0.896, 0.651)
   }
   if (style === 'round' || style === 'media' || style === 'eyeTable') {
-    teachingGroups(b, m, seats, block, x, s, w, depth, cross, code, number, capacity, style, scene)
+    teachingGroups(b, m, seats, block, x, s, w, depth, cross, h, code, number, capacity, style, scene)
     return
   }
 
@@ -546,7 +589,7 @@ export function classroom(
   function tier(a: number, t: number, lift: number) {
     const v = z((a + t) / 2)
     tiers.push({ x, z: v, w: w - 0.2, d: t - a, h: lift })
-    b.box(rug, 0x787776, x, lift / 2, v, w - 0.215, lift, t - a, 2.01)
+    b.box(rug, 0x535356, x, lift / 2, v, w - 0.215, lift, t - a, 2.01)
     b.box(metal, 0x998467, x, lift - 0.014, z(t), w - 0.216, 0.028, 0.044)
   }
   const rise = 0.101
@@ -608,7 +651,8 @@ export function classroom(
           const u = mid + ((part + 0.5) / parts - 0.5) * span,
             v = z(t + 0.503)
           b.box(metal, dark, u, 0.706, v, len, 0.049, 0.503)
-          b.box(wood, movable ? 0xd5c5a5 : 0xc4b496, u, 0.742, v, len, 0.038, 0.509)
+          const top = tyd ? (seed === 2106 ? 0xd8ab71 : 0xe6c796) : 0xc4b496
+          b.box(wood, top, u, 0.742, v, len, 0.038, 0.509)
           if (!movable || (tyd && (seed === 2111 || seed === 2102)))
             for (let k = 0; k < Math.ceil(n / 2); k++) {
               const a = u + ((k + 0.5) / Math.ceil(n / 2) - 0.5) * len

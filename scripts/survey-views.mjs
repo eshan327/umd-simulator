@@ -1,10 +1,8 @@
 // Camera positions shared by Chrome captures, geometry checks and the local room audit.
 import assert from 'node:assert/strict'
-import { teachingFit, meetingFit } from '../src/teachingFit.ts'
-import { huddlePlan } from '../src/huddle.ts'
 import { campusBounds, clamp } from '../src/world.ts'
 import { buildings } from '../src/campus.ts'
-import { program, roomSpan } from '../src/interiorProgram.ts'
+import { program } from '../src/interiorProgram.ts'
 import { shellBuilding } from '../src/facades.ts'
 import shells from '../study/data/shells.json' with { type: 'json' }
 
@@ -99,15 +97,15 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
   }
   for (const b of buildings)
     for (const floor of b.floors) {
-      const { depth, halls, roomWidth, plan, frame } = program(b, floor)
-      const { aisle, cross, flank, spawn } = frame
+      const { frame, mapped } = program(b, floor)
+      const { spawn } = frame
       if (suites) {
-        for (const q of plan.suites) {
+        for (const q of mapped.suites) {
           const k = q.rotate ?? 0
           const small = Math.min(q.w, q.d) < 3.1
-          const approach = q.d / 2 - (small ? 0.29 : 0.49)
-          const x = q.x + Math.sign(q.x) * (aisle + flank) - k * approach
-          const z = q.z + q.s * (cross - (k ? 0 : approach))
+          const approach = q.d / 2 - (small || q.use.startsWith('030') ? 0.29 : 0.49)
+          const x = q.x + q.s * k * approach
+          const z = q.z - q.s * (k ? 0 : approach)
           const yaw = (q.s > 0 ? Math.PI : 0) - (k * Math.PI) / 2
           shot(
             'suite-' + b.code + '-' + q.number,
@@ -134,81 +132,28 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
           b,
           floor,
         )
-      for (const [index, { j, s, k, hall, room: slot }] of plan.bays.entries()) {
-        if (!slot || hall) continue
-        const x = k * (aisle + flank + (j + 0.5) * roomWidth)
-        const room = slot.teaching
-        if (!room) {
-          if (slot.title === 'Huddle rooms') {
-            for (const { number, side, start, d } of huddlePlan(depth))
-              shot(
-                'huddle-' + number,
-                x,
-                -cross - start - d / 2,
-                (-side * Math.PI) / 2,
-                -0.214,
-                1.63,
-                68,
-                b,
-                floor,
-              )
-          } else {
-            const extra = meetingFit(slot.title, roomWidth, depth)
-            assert(extra, 'Missing meeting room fit for ' + slot.title)
-            shot(
-              'stop-' + b.code + '-' + slot.title.split(' · ')[0].replaceAll(' ', '-'),
-              x + (k * extra.returnWidth) / 2,
-              s * (cross + extra.inset + 0.53),
-              s === 1 ? Math.PI : 0,
-              -0.113,
-              1.65,
-              69,
-              b,
-              floor,
-            )
-          }
-          if (allRooms)
-            shot(
-              'bay-' + b.code + '-' + floor + '-' + (index + 1),
-              x,
-              s * (cross + 0.51),
-              s === 1 ? Math.PI : 0,
-              -0.093,
-              1.66,
-              68,
-              b,
-              floor,
-            )
-          continue
-        }
-        const size = teachingFit(room, roomWidth, depth, b.code)
+      for (const q of mapped.huddles)
         shot(
-          'room-' + b.code + '-' + room.number,
-          x + k * (size.returnWidth / 2 + (size.across ? size.w / 2 - 0.58 : 0)),
-          s * (cross + size.inset + (size.across ? size.d / 2 : 0.56)),
-          size.across ? (k * Math.PI) / 2 : s === 1 ? Math.PI : 0,
-          -0.105,
-          1.66,
-          61,
+          'huddle-' + q.number,
+          q.x + (q.lobby ? 0 : 1.53),
+          q.z - (q.lobby ? 1.53 : 0),
+          q.lobby ? Math.PI : Math.PI / 2,
+          -0.214,
+          1.63,
+          68,
           b,
           floor,
         )
-      }
-      if (!halls) continue
-      for (const [side, room] of [
-        [-1, halls.west],
-        [1, halls.east],
-        [0, halls.hub],
-      ]) {
-        if (!room) continue
-        const x = side * (aisle + flank + roomSpan(room, depth) / 2)
+      for (const { number, x, z, w, door, s, fit, hall, seminar } of mapped.classrooms) {
+        const k = Math.sign(x) || 1,
+          across = fit?.across
         shot(
-          'room-' + b.code + '-' + room.number,
-          x,
-          (side ? 1 : -1) * (cross + 0.82),
-          side ? Math.PI : 0,
-          -0.115,
-          1.68,
+          (seminar ? 'stop-' : 'room-') + b.code + '-' + number,
+          x + (across ? k * (w / 2 - 0.58) : 0),
+          across ? z : door + s * (hall ? 0.82 : 0.56),
+          across ? (k * Math.PI) / 2 : s === 1 ? Math.PI : 0,
+          -0.105,
+          1.66,
           65,
           b,
           floor,
@@ -219,7 +164,10 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
     const floor = b.entryFloor
     const { bridge } = program(b, floor).frame
     shot('lobby-' + b.code, 0, bridge - 2.66, 0, -0.045, 1.65, 63, b, floor)
-    shot('hall-' + b.code, 4.8, 0, -Math.PI / 2, -0.042, 1.65, 63, b, floor)
+    // Jiménez's central bridge and Marie Mount's auditorium divide their
+    // two cross corridors. Keep the reference camera inside the near one.
+    const hallZ = b.code === 'JMZ' ? 11 : b.code === 'MMH' ? 14.9 : 0
+    shot('hall-' + b.code, 4.8, hallZ, -Math.PI / 2, -0.042, 1.65, 63, b, floor)
   }
   return views
 }

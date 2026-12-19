@@ -32,7 +32,7 @@ try {
     errors.push(e.message)
   })
   p.on('console', (m) => {
-    if (m.type() === 'error' || m.text().includes('Unable to load the local student models')) {
+    if (m.type() === 'error') {
       console.log(m.text().slice(0, 200))
       errors.push(m.text())
     }
@@ -153,7 +153,7 @@ try {
     buildings.flatMap((b) =>
       b.floors.flatMap((f) =>
         program(b, f)
-          .plan.suites.filter((r) => /^B?\d{4}[A-Z]?$/.test(r.number))
+          .mapped.suites.filter((r) => /^B?\d{4}[A-Z]?$/.test(r.number))
           .map((r) => [b.code, r.number]),
       ),
     ),
@@ -220,15 +220,17 @@ try {
   await snap('tyd-guide')
   await key('Escape')
   await key('t')
-  await click('#nextClass')
+  await click('#clockDetails')
+  await setHour(830)
   assert.equal(await p.inputValue('#hour'), '830')
   await key('Escape')
   await key('t')
   assert.equal(await p.inputValue('#hour'), '800')
-  await click('#nextClass')
+  await click('#clockDetails')
+  await setHour(830)
   await click('#setTime')
   await p.waitForFunction(() => document.getElementById('clock').textContent.includes('1:50'))
-  await snap('class-change')
+  await snap('time-change')
   await key('t')
   await click('#clockDetails')
   await setHour(144)
@@ -271,8 +273,8 @@ try {
   await key('r')
   await snap('rainy-night')
   const views = [
-    ['auditorium', '-17.976,4.08,3.1416,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G'],
-    ['esj-1202', 'v2,-14.5,3.9,3.14,-.11,1.65,52,13.34,autumn,clear,1,2026-10-14,ESJ,1'],
+    ['auditorium', 'v2,-23.67,-2.47,0,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G'],
+    ['esj-1202', 'v2,-4.1,-7.62,0,-.11,1.65,52,13.34,autumn,clear,1,2026-10-14,ESJ,1'],
     ['mck-inside', 'v2,0,27.85,3.1416,-.085,1.65,56,15.25,autumn,clear,1,2026-10-14,MCK,1'],
     ['aerial', '185,22,1.45,-.43,64,48,15.25,autumn,clear,1'],
     ['front-door', '-147,0,1.579,.115,1.65,48,15.25,autumn,clear,1'],
@@ -307,7 +309,7 @@ try {
     await key('Escape')
   }
   assert.deepEqual(errors, [])
-  console.log(count + 1, 'levels visited, class change, clock, closed door and indoor camera OK')
+  console.log(count + 1, 'levels visited, clock, closed door and indoor camera OK')
 } finally {
   await browser.close()
 }

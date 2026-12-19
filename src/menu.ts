@@ -30,8 +30,7 @@ import buildings from '../study/data/buildings.json'
 import canopy from '../study/data/canopy.json'
 import pads from '../study/data/pads.json'
 
-export const el = <T extends HTMLElement = HTMLElement>(id: string) =>
-  document.getElementById(id) as T
+export const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const input = (id: string) => el<HTMLInputElement>(id)
 export const value = (id: string) => Number(input(id).value)
 export const menu = el<HTMLDialogElement>('menu')
@@ -60,17 +59,8 @@ export function notify(msg: string, timeout = 2300) {
   el('notice').textContent = msg
   if (timeout) timer = window.setTimeout(() => (el('notice').hidden = true), timeout)
 }
-export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: number) => void) {
-  const canvas = el<HTMLCanvasElement>('plan')
-  const ctx = canvas.getContext('2d')!
-  ctx.resetTransform()
-  ctx.clearRect(0, 0, 940, 384)
-  // Keep the Mall large on screen. Zoom out only for the edges of the survey.
-  const wide = !!select || player.x < -250 || player.x > 177 || Math.abs(player.z) > 83
-  const scale = wide ? 0.99 : 2.1,
-    left = wide ? 470 : 549,
-    center = wide ? 202 : 192
-  ctx.setTransform(scale, 0, 0, -scale, left, center)
+// The directory and the live compass use the same survey coordinates.
+export function paintCampus(ctx: CanvasRenderingContext2D) {
   const paint = (features: { xy: number[][][] }[], fill: string) => {
     ctx.fillStyle = fill
     for (const f of features) {
@@ -92,6 +82,19 @@ export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: nu
     pads.filter((p) => p.id === 49005),
     '#288488',
   )
+}
+export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: number) => void) {
+  const canvas = el<HTMLCanvasElement>('plan')
+  const ctx = canvas.getContext('2d')!
+  ctx.resetTransform()
+  ctx.clearRect(0, 0, 940, 384)
+  // Keep the Mall large on screen. Zoom out only for the edges of the survey.
+  const wide = !!select || player.x < -250 || player.x > 177 || Math.abs(player.z) > 83
+  const scale = wide ? 0.99 : 2.1,
+    left = wide ? 470 : 549,
+    center = wide ? 202 : 192
+  ctx.setTransform(scale, 0, 0, -scale, left, center)
+  paintCampus(ctx)
   ctx.resetTransform()
   function dot(x: number, z: number, r: number, color: string) {
     ctx.beginPath()
@@ -212,18 +215,17 @@ export function initMenu(
   for (const id of ['resume', 'options', 'camera', 'light', 'travel', 'buildings'])
     el(id).addEventListener('click', () => pause(false), { capture: true })
   function welcome() {
-    if (preference('introduced') || document.body.dataset.panel || menu.open || paused()) return
-    remember('introduced', '1')
+    if (preference('navigationIntro') || document.body.dataset.panel || menu.open || paused()) return
+    remember('navigationIntro', '1')
     const tip = el('welcome')
     tip.hidden = false
     setTimeout(() => (tip.hidden = true), 5900)
   }
-  for (const id of ['contact', 'voices', 'dragOnly', 'reduced', 'contrast', 'large']) {
+  for (const id of ['minimap', 'contact', 'dragOnly', 'reduced', 'contrast', 'large']) {
     const control = input(id)
     const saved = preference(id)
     if (saved !== null) control.checked = saved === '1'
-    else if (id === 'reduced')
-      control.checked = matchMedia('(prefers-reduced-motion: reduce)').matches
+    else if (id === 'reduced') control.checked = matchMedia('(prefers-reduced-motion: reduce)').matches
     const change = () => document.body.classList.toggle(id, control.checked)
     change()
     control.oninput = () => {
@@ -234,10 +236,10 @@ export function initMenu(
   for (const id of [
     'fov',
     'sensitivity',
+    'turnSpeed',
     'volume',
     'ambience',
     'steps',
-    'voicesGain',
     'meter',
     'water',
     'shadows',
@@ -271,8 +273,7 @@ export function initMenu(
   menu.onclick = (e) => {
     if (e.target !== menu || e.detail === 0) return
     const r = menu.getBoundingClientRect()
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-      menu.close()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) menu.close()
   }
   menu.onclose = () => el('world').focus({ preventScroll: true })
   el('reset').onclick = () => {
@@ -333,7 +334,7 @@ export function reflectSettings() {
   el('audio').replaceChildren(createElement(muted ? VolumeX : Volume2))
   el('audio').title = muted ? 'Enable sound' : 'Mute sound'
   el('audio').setAttribute('aria-label', el('audio').title)
-  for (const id of ['fov', 'sensitivity', 'volume', 'ambience', 'steps', 'voicesGain'])
+  for (const id of ['fov', 'sensitivity', 'turnSpeed', 'volume', 'ambience', 'steps'])
     document.querySelector('output[for="' + id + '"]')!.textContent =
       input(id).value + (id === 'fov' ? '°' : '%')
   const auto = input('quality').value === 'auto'

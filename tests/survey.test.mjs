@@ -30,7 +30,7 @@ test('camera coverage includes both sides of the door and every modeled room', (
     assert(views['front-' + b.code])
     for (const side of ['west', 'east', 'north', 'south']) assert(views['side-' + b.code + '-' + side])
     for (const floor of b.floors) {
-      const { plan, slots, halls, frame } = program(b, floor)
+      const { mapped, slots, halls, frame } = program(b, floor)
       const check = (name) => {
         const view = views[name]
         assert(view?.link.endsWith(',' + b.code + ',' + floor), name)
@@ -38,7 +38,7 @@ test('camera coverage includes both sides of the door and every modeled room', (
       }
       const landing = check('landing-' + b.code + '-' + floor)
       assert(Math.abs(landing.z - frame.spawn.z) < 1e-5)
-      for (const r of plan.suites) check('suite-' + b.code + '-' + r.number)
+      for (const r of mapped.suites) check('suite-' + b.code + '-' + r.number)
       for (const h of [halls?.west, halls?.east, halls?.hub]) if (h) check('room-' + b.code + '-' + h.number)
       for (const slot of slots) {
         if (slot?.teaching) check('room-' + b.code + '-' + slot.teaching.number)

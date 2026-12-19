@@ -1,4 +1,4 @@
-// Exercise the end of the Tydings lecture in real time, including turns and
+// Measure the Tydings auditorium in real time, including turns and
 // a partial traverse of the rear aisle. Keep screenshots outside the sample.
 import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -24,13 +24,11 @@ try {
   })
   const key = (k) => page.keyboard.press(k)
   const snap = (name) => page.screenshot({ path: out + '/' + name + '.jpg', quality: 92 })
-  await page.goto(
-    url + '#view=v2,-17.976,4.08,3.1416,-.108,1.67,52,13.832,autumn,clear,1,2026-10-14,TYD,G',
-  )
+  await page.goto(url + '#view=v2,-23.67,-2.47,0,-.108,1.67,52,13.832,autumn,clear,1,2026-10-14,TYD,G')
   await page.locator('#loading').waitFor({ state: 'hidden' })
   await page.locator('body.inside #cameraControls').waitFor()
   await key('h')
-  await snap('closing')
+  await snap('start')
   await key('h')
   await key('t')
   await page.click('#clockDetails')
@@ -45,8 +43,7 @@ try {
       deltas = []
     const canvas = document.getElementById('world')
     let walk = false
-    const move = (type) =>
-      window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyD', bubbles: true }))
+    const move = (type) => window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyD', bubbles: true }))
     while (previous - start < 24000) {
       const next = await now()
       deltas.push(next - previous)
@@ -84,12 +81,12 @@ try {
   const metrics = await sample
   const end = await page.textContent('#clock')
   assert.match(end, /1:50/)
-  await snap('departure')
+  await snap('end')
   assert.deepEqual(errors, [])
-  writeFileSync(out + '/class-change.json', JSON.stringify(metrics))
+  writeFileSync(out + '/auditorium.json', JSON.stringify(metrics))
   const { intervalsMs, ...summary } = metrics
   summary.slowestSecond = slowestSecond(intervalsMs)
-  console.log('Tydings 0130 · 24 seconds through end of class', summary)
+  console.log('Tydings 0130 · 24 seconds across the rear aisle', summary)
 } finally {
   await browser.close()
 }

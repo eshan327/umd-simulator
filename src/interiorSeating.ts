@@ -5,7 +5,7 @@ import type { IndoorSeat } from './interiors'
 import type { Hall } from './interiorProgram'
 
 // All seat locations, including the interior of each 0130 bank, share the
-// object used by pedestrians, the player, and the moving tablet hardware.
+// object used by the player and the moving tablet hardware.
 export function seating(
   scene: T.Scene,
   b: Masonry,
@@ -480,10 +480,11 @@ export function seating(
     }
   }
   if (positions.length !== capacity) throw Error('Incorrect seat count in ' + chairs.name)
-  const blocked = (x: number, z: number, r: number) => {
+  const blocked = (x: number, wz: number, r: number) => {
+    const z = wz * orientation
     if (!tyd || Math.abs(x - origin) > edge || z < rear || z > rear + depth) return false
     for (const q of rowObstacles) {
-      const dx = x - origin - q.x
+      const dx = (x - origin) * orientation - q.x
       if (Math.abs(dx) > q.half + r) continue
       if (Math.abs(z - q.z - q.tangent * dx) < 0.156 + r * Math.hypot(1, q.tangent)) return true
     }
@@ -491,15 +492,15 @@ export function seating(
   }
 
   // The empty row leaves about 3 cm of lateral tolerance around a player.
-  // Guide a sideways step along the same bends used by students, including
+  // Guide a sideways step along the seating rows, including
   // the jog around the two rear columns. Standing still never moves the player.
   const slideRow = (x: number, z: number, dx: number, dz: number) => {
     if (
       Math.abs(dx) < 0.00001 ||
       Math.abs(dx) < Math.abs(dz) ||
       Math.abs(x - origin) > edge ||
-      z < rear ||
-      z > rear + depth
+      z * orientation < rear ||
+      z * orientation > rear + depth
     )
       return
     const next = x + dx

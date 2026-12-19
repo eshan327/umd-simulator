@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { buildings, isOpen } from '../src/campus.ts'
 import { program } from '../src/interiorProgram.ts'
+import { surveyViews } from './survey-views.mjs'
 import { huddleRooms } from '../src/huddle.ts'
 
 import { mallBaseline } from './mall-baseline.mjs'
@@ -26,6 +27,7 @@ const sum = (items, key) => items.reduce((n, item) => n + item[key], 0)
 const row = (...cols) => '| ' + cols.join(' | ') + ' |'
 const date = '2026-10-14'
 const hour = 13.35
+const cameras = surveyViews({ bounds: false, suites: false })
 const base = 'https://eshan327.github.io/umd-simulator/#view=v2,'
 
 // Match createInterior().spawn. The geometry test checks this point on every floor.
@@ -107,7 +109,11 @@ for (const b of buildings) {
         ),
         'Check photo-study.md for ' + key,
       )
-      assert(entry.startsWith(base), 'Missing game link for ' + key)
+      assert.equal(
+        entry.split(')')[0],
+        'https://eshan327.github.io/umd-simulator/' + cameras['room-' + code + '-' + r.number].link,
+        'Stale camera for ' + key,
+      )
       numbers.push('[' + r.number + '](' + entry.split(')')[0] + ')')
     }
     if (numbers.length) classFloors++

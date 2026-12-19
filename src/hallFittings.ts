@@ -39,19 +39,16 @@ export function hallFittings(
 ) {
   const spec = sections[code]
   if (!spec || plan.loft) return
-  const { ceiling: h, entry, index, roomWidth: w, columns, twinWings, theme } = plan
-  const { metal, plain, rug, wood, tile, lamp, glass } = m
+  const { ceiling: h, entry, index, theme } = plan
+  const { metal, plain, rug, wood, lamp, glass } = m
   const [drop, returnWidth, paint, base, inlay] = spec
   const gold = 0xa38b62,
     iron = 0x303638,
     silver = 0xa6a49a,
     ivory = 0xf2eddf
-  const wing = aisle + (twinWings ? 3.22 : 0),
-    W = wing + plan.plan.extent
   const sides = [-1, 1],
     first = index === 0
-  const miller = code === 'ADM',
-    key = code === 'KEY',
+  const key = code === 'KEY',
     tyd = code === 'TYD',
     mount = code === 'MMH',
     woods = code === 'WDS',
@@ -160,18 +157,6 @@ export function hallFittings(
     b.rod(plain, iron, [x + 0.167, 0.65, z - 0.119], [x + 0.167, 0.673, z - 0.119], 0.052, 12)
     solid(x, z, 0.655, 0.655)
   }
-  // A narrow fan convector with individually modelled fins, below the sash.
-  function convector(q: number) {
-    const x = q * (W - 0.314)
-    b.box(plain, 0xbcb9ae, x, 0.263, 0, 0.344, 0.44, 2.247)
-    b.box(metal, iron, x - q * 0.173, 0.235, 0, 0.014, 0.246, 2.064)
-    for (let n = 0; n < 9; n++)
-      b.box(metal, 0xa29f93, x - q * 0.19, 0.126 + n * 0.027, 0, 0.035, 0.017, 2.066)
-    b.box(plain, paint, x, 0.505, 0, 0.423, 0.051, 2.319)
-    b.box(metal, 0x55534a, x, 0.533, 0, 0.208, 0.012, 1.938)
-    for (let n = -19; n <= 19; n++) b.box(metal, silver, x, 0.541, n * 0.049, 0.215, 0.012, 0.026)
-    solid(x, 0, 0.421, 2.329)
-  }
   function drinkCase(x: number, z: number, yaw: number, accent: number) {
     const a = new Masonry()
     a.box(metal, 0x2a3034, 0, 0.968, 0, 1.026, 1.88, 0.846)
@@ -203,137 +188,31 @@ export function hallFittings(
     solid(x, z, 1.07, 1.07)
   }
 
-  // Side bays absorb the depth of the return ducts. Preserve at least
-  // 2.6 m headroom and a wide pass-through under each structural rib.
-  const beam = Math.max(2.61, ceiling - 0.038),
-    half = Math.min(0.71, returnWidth * 0.59)
-  for (const side of sides) {
-    const span = W - wing - 0.248,
-      center = side * (wing + span * 0.5)
-    const r = code === 'ESJ' || code === 'HJP'
-    const panel = woods || terra || code === 'SKN' || mount || tyd || code === 'SYM' || code === 'JMZ'
-    for (const facing of sides) {
-      const z = facing * (cross - returnWidth * 0.5)
-      b.box(plain, paint, center, h - drop * 0.5, z, span, drop, returnWidth)
-      b.box(plain, 0xcfcec5, center, ceiling - 0.015, z, span, 0.029, returnWidth + 0.014)
-      b.box(
-        metal,
-        r ? iron : inlay,
-        center,
-        ceiling + 0.032,
-        facing * (cross - returnWidth - 0.009),
-        span,
-        0.036,
-        0.025,
-      )
-      if (r || code === 'LEE' || code === 'CHC') {
-        b.box(
-          lamp,
-          0xfff5dc,
-          center,
-          ceiling - 0.034,
-          facing * (cross - returnWidth + 0.11),
-          span - 0.09,
-          0.011,
-          0.049,
-        )
+  // Face the corridor specified for each non-public block. This keeps the
+  // trim, junctions and floor borders on their walls as the plan changes.
+  for (const [a, p, c, q, faces] of plan.mapped.blocks) {
+    for (const f of faces) {
+      const side = f === 'E' || f === 'W',
+        t = f === 'E' || f === 'S' ? 1 : -1
+      const length = side ? q - p : c - a
+      const strip = new Masonry()
+      strip.box(plain, paint, 0, h - drop / 2, returnWidth / 2, length, drop, returnWidth)
+      strip.box(plain, ivory, 0, ceiling - 0.015, returnWidth / 2, length, 0.029, returnWidth + 0.014)
+      strip.box(metal, inlay, 0, 0.002, returnWidth * 0.75, length, 0.003, 0.049)
+      strip.box(metal, iron, 0, ceiling - 0.033, returnWidth - 0.081, length, 0.014, 0.046)
+      for (let i = 0; i < Math.floor(length / 3.45); i++) {
+        const u = (i + 0.5) * 3.45 - length / 2
+        strip.box(lamp, 0xffeedc, u, ceiling - 0.032, returnWidth / 2, 1.15, 0.022, 0.088)
       }
-      if (!miller) {
-        // Inlays in the terrazzo run parallel to the room fronts.
-        const line = facing * (cross - (r ? 0.613 : 0.88))
-        b.box(tile, inlay, center, 0.0022, line, span, 0.0023, key ? 0.126 : 0.074)
-        if (key || woods || code === 'SKN' || mount)
-          b.box(plain, base, center, 0.0022, line - facing * 0.129, span, 0.0028, 0.014)
-      }
-      if (plan.elbow && side === 1 && facing === -1) continue
-      if (!panel) continue
-      // Reserve the inner four metres of each bay for the door, its
-      // latch-side plaque, frame, sidelights and approach. No graphic decals.
-      const hall = side === -1 ? plan.halls?.west : plan.halls?.east
-      if (hall && facing === 1) continue
-      const rail = tyd ? 0.712 : woods ? 0.881 : terra ? 0.769 : 0.907
-      for (let j = 0; j < columns; j++) {
-        if(!plan.plan.reserved.has([j,facing,side].join('/')))continue
-        const size = w * 0.5 - 2.087
-        if (size < 0.635) continue
-        for (const offset of sides) {
-          const u = side * (wing + w * (j + 0.5) + offset * (w - size) * 0.5)
-          const edge = facing * (cross - 0.108)
-          const lower = mount ? 0xcbc0ac : woods ? 0xb7a589 : terra ? 0xb3bbae : tyd ? 0xe8d09b : 0xc5c6ba
-          b.box(plain, lower, u, (0.126 + rail) * 0.5, edge, size, rail - 0.126, 0.045)
-          b.box(wood, base, u, rail, edge, size, 0.049, 0.086)
-          b.box(plain, paint, u, rail + 0.032, edge, size, 0.019, 0.064)
-          if (woods || code === 'SKN') {
-            const n = Math.max(1, Math.round(size / 0.377))
-            for (let k = 1; k < n; k++)
-              b.box(plain, paint, u + (k / n - 0.5) * size, 0.487, edge - facing * 0.026, 0.011, 0.644, 0.015)
-          }
-          if (tyd && entry) {
-            b.box(plain, 0xe5c893, u, (rail + 2.48) * 0.5, facing * (cross - 0.093), size, 2.48 - rail, 0.023)
-          }
-          if (offset === 1 && size > 1.34) {
-            const p = u - 0.11 * side
-            b.box(plain, ivory, p, 0.393, facing * (cross - 0.141), 0.091, 0.135, 0.027)
-            for (const v of [0.365, 0.42])
-              b.box(plain, 0x555557, p, v, facing * (cross - 0.157), 0.036, 0.015, 0.007)
-          }
-        }
-      }
-    }
-    // Structural returns break the perspective at room boundaries. They
-    // stay well outside the two east-west pedestrian tracks.
-    const n = columns * (w > 11.7 ? 2 : 1)
-    for (let j = 0; j <= n; j++) {
-      const u = side * (wing + 0.363 + ((span - 0.747) * j) / n)
-      if (key || miller || mount || code === 'SKN' || (j + index) % 2 === 0 || j === 0) {
-        const t = mount ? 0.265 : key ? 0.378 : 0.183
-        b.box(plain, paint, u, (beam + h) * 0.5, 0, t, h - beam, 2 * cross - 0.169)
-        b.box(plain, ivory, u, beam, 0, t + 0.073, 0.062, 2 * cross - 0.199)
-        if (key || terra || code === 'SYM')
-          for (const q of sides) {
-            b.box(plain, 0xc7bca8, u + (q * t) / 2, beam + 0.049, 0, 0.057, 0.053, 2 * cross - 0.241)
-          }
-        if (tyd || mount || miller) {
-          for (const q of sides) {
-            b.rod(metal, base, [u, beam - 0.039, q * 1.276], [u, beam - 0.027, q * 1.276], 0.086, 14)
-            b.rod(lamp, 0xfff2d8, [u, beam - 0.042, q * 1.276], [u, beam - 0.039, q * 1.276], 0.069, 12)
-          }
-        }
-      }
-      if (j % (n / columns) !== 0 || j === n) continue
-      for (const q of sides) {
-        if (plan.elbow && side === 1 && q === -1) continue
-        if(!plan.plan.reserved.has([j * columns / n,q,side].join('/')))continue
-        // An auditorium spans multiple bays with a single door on their seam.
-        if (q === 1 && (side < 0 ? plan.halls?.west : plan.halls?.east)) continue
-        if (
-          j === 0 &&
-          ['KEY', 'MMH', 'TLF', 'WDS', 'SKN', 'CHC', 'ADM', 'MIT', 'SYM', 'JMZ', 'HJP'].includes(code)
-        )
-          continue
-        const z = q * (cross - half * 0.5)
-        b.box(plain, paint, u, ceiling * 0.5, z, 0.313, ceiling, half)
-        b.box(plain, base, u, 0.081, z, 0.354, 0.162, half + 0.058)
-        b.box(plain, ivory, u, ceiling - 0.119, z, 0.365, 0.095, half + 0.06)
-        solid(u, z, 0.351, half + 0.058)
-      }
-    }
-    if ((woods || terra || mount || code === 'SKN' || code === 'SYM' || key) && (index + side + 1) % 2 === 1)
-      convector(side)
-    else if (!miller && !r && w > 6.91) {
-      // Perch below the window. The outer edge stays inside the sill.
-      const kind = code === 'CHC' ? 'leather' : key || woods ? 'wood' : 'vinyl'
-      settee(
-        side * (W - 0.682),
+      b.append(
+        strip,
+        side ? (t > 0 ? c : a) : (a + c) / 2,
         0,
-        (side * Math.PI) / 2,
-        w > 10.111 ? 3 : 2,
-        code === 'CHC' ? 0x802734 : theme.color,
-        kind,
+        side ? (p + q) / 2 : t > 0 ? q : p,
+        side ? (t * Math.PI) / 2 : t > 0 ? 0 : Math.PI,
       )
     }
   }
-
   // A thin bronze valance over the original opening and shallow return
   // blocks make each junction read as a change of room at walking height.
   function frame(z: number, half: number, head: number, trim: number) {
@@ -441,7 +320,7 @@ export function hallFittings(
       settee(u, center + 0.5, (side * Math.PI) / 2, 3, 0x782b30, 'leather')
       lowTable(u, center - 1.107)
       settee(u, center - 2.091, (side * Math.PI) / 2, 1, 0x64252a, 'leather')
-      settee(side * 2.555, -cross + 0.729, Math.PI, 2, 0x77282a, 'leather')
+      settee(side * 2.555, -0.895, Math.PI, 2, 0x77282a, 'leather')
     }
   } else if (tyd && first) {
     // Tydings' vending lobby was catalogued near 0102.
@@ -450,8 +329,9 @@ export function hallFittings(
   }
   if (mount && plan.halls?.hub) {
     // Floor-mounted posts underpin the freestanding waveform in landmarks().
-    const exhibitX = aisle + (w - 3.45) * 0.25
-    const exhibitZ = cross - 0.48
+    const hallDoor = plan.mapped.classrooms.find((room) => room.hall)!.door
+    const exhibitX = 6.95
+    const exhibitZ = hallDoor + 2.4
     for (const q of sides) {
       const x = exhibitX + q * 0.852
       b.box(metal, iron, x, 0.386, exhibitZ, 0.061, 0.772, 0.066)
@@ -460,9 +340,9 @@ export function hallFittings(
     }
     m.shadow(exhibitX, exhibitZ, 2.17, 0.61)
     // Upholstered benches with side tables at the documented 1399 atrium.
-    const mid = (start + cross) * 0.5
+    const mid = hallDoor + 4.62
     for (const q of sides) {
-      const x = q * 3.77
+      const x = q * 5.12
       settee(x, mid + 1.76, (q * Math.PI) / 2, 3, 0x5d727a)
       settee(x, mid - 1.76, (q * Math.PI) / 2, 3, 0x526974)
       lowTable(x, mid, true)
@@ -477,15 +357,15 @@ export function hallFittings(
       }
       for (const z of [mid - 2.567, mid + 2.567]) pendent(q * 3.53, z, 2.562, true)
       const reach = aisle - 3.442
-      b.box(wood, 0x654434, q * (2.663 + reach * 0.5), 1.554, -cross + 0.123, reach, 2.914, 0.089)
+      b.box(wood, 0x654434, q * (2.663 + reach * 0.5), 1.554, hallDoor + 0.133, reach, 2.914, 0.089)
       for (let j = 0; j < 27; j++) {
         const u = 2.68 + ((j + 0.5) * reach) / 27
-        b.box(wood, theme.wood, q * u, 1.529, -cross + 0.184, reach / 44, 2.863, 0.093)
+        b.box(wood, theme.wood, q * u, 1.529, hallDoor + 0.252, reach / 44, 2.863, 0.093)
       }
-      b.box(plain, 0x4f6369, q * 3.966, 1.659, -cross + 0.243, 1.665, 1.231, 0.056)
-      b.box(metal, gold, q * 3.966, 1.659, -cross + 0.274, 1.464, 0.02, 0.017)
+      b.box(plain, 0x4f6369, q * 3.966, 1.659, hallDoor + 0.317, 1.665, 1.231, 0.056)
+      b.box(metal, gold, q * 3.966, 1.659, hallDoor + 0.349, 1.464, 0.02, 0.017)
     }
-    frame(-cross + 0.184, 2.703, 2.635, 0x784835)
+    frame(hallDoor + 0.252, 2.703, 2.635, 0x784835)
   }
   if (code === 'SKN') {
     if (first) {
@@ -498,7 +378,7 @@ export function hallFittings(
       settee(-2.758, 3.961, -Math.PI / 2, 2, 0x554658)
       lowTable(-2.758, 2.802)
       settee(2.768, 3.585, Math.PI / 2, 3, 0x605268)
-      frame(-cross + 0.377, 2.67, 2.614, 0x858678)
+      frame(1.376, 2.67, 2.614, 0x858678)
       for (const u of [-2.131, 0, 2.131]) pendent(u, 1.223, 2.59, false)
     }
   }
@@ -540,7 +420,7 @@ export function hallFittings(
       b.box(plain, paint, q * 2.147, 2.654, -bridge + 2.749, 0.218, 0.447, 3.158)
       b.box(plain, paint, q * 2.13, h - 0.221, -bridge + 3.745, 0.334, 0.444, 6.415)
     }
-    frame(-bridge + 4.285, 2.037, 2.638, base)
+    frame(-bridge + 4.719, 2.037, 2.638, base)
     for (const z of [-bridge + 2.819, -bridge + 5.927, 1.377]) pendent(0, z, 2.458, false)
   }
   if (code === 'CHC' && entry) {
@@ -559,21 +439,21 @@ export function hallFittings(
         1.5,
       )
     }
-    for (const q of sides) settee(q * 3.121, 3.448, (q * Math.PI) / 2, 3, 0x842a34, 'leather')
+    for (const q of sides) settee(q * 3.121, 2.712, (q * Math.PI) / 2, 3, 0x842a34, 'leather')
   }
   if (code === 'JMZ' && entry) {
-    sillWork(0, -cross + 0.561, Math.PI, 4)
+    sillWork(3.12, 12.62, Math.PI, 3)
     for (const q of sides) {
-      b.box(wood, 0x976c51, q * 3.971, 0.852, -cross + 0.257, 2.253, 1.651, 0.153)
+      b.box(wood, 0x976c51, q * 3.971, 0.852, 12.51, 2.253, 1.651, 0.153)
       for (let i = 0; i < 6; i++)
-        b.box(plain, 0xb8825b, q * (3.115 + i * 0.328), 0.931, -cross + 0.341, 0.025, 1.217, 0.019)
+        b.box(plain, 0xb8825b, q * (3.115 + i * 0.328), 0.931, 12.59, 0.025, 1.217, 0.019)
     }
   }
   if (code === 'HJP' && entry) {
     settee(-2.425, 6.469, -Math.PI / 2, 3, 0x3b5c64)
     lowTable(-2.361, 8.017, true)
-    settee(2.631, 8.235, Math.PI / 2, 2, 0x704640)
-    lowTable(2.632, 6.992, true)
+    settee(2.15, 8.235, Math.PI / 2, 2, 0x704640)
+    lowTable(2.15, 6.992, true)
   }
   if (code === 'LEE' && entry) {
     for (const q of sides) settee(q * 3.363, 3.767, (q * Math.PI) / 2, 3, 0x4b626b)
@@ -676,7 +556,7 @@ export function hallFittings(
   if (code === 'SYM' && entry) {
     // A seed drawer cabinet and work surface for the plant exhibit.
     const x = aisle - 0.494,
-      z = 8.584
+      z = 3.329
     b.box(wood, 0x855837, x, 0.449, z, 0.652, 0.897, 2.71)
     b.box(plain, 0xd6c8ad, x, 0.934, z, 0.729, 0.074, 2.789)
     for (let i = -4; i <= 4; i++)

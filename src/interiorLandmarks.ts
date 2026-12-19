@@ -15,22 +15,17 @@ export function landmarks(
   building: CampusBuilding,
   layout: ReturnType<typeof program>,
   aisle: number,
-  cross: number,
   D: number,
 ) {
   const { wood, metal, plain, glass, rug, lamp } = m
   const { code } = building
-  const { theme, entry, index, ceiling: h, roomWidth: w } = layout
-  if (!entry && code !== 'MCK' && !(code === 'JMZ' && index === 2)) return
+  const { theme, entry, index, ceiling: h } = layout
+  if (!entry && !(code === 'JMZ' && index === 2)) return
   const { color, wood: timber } = theme
   const stone = 0xece6d4,
     ink = 0x283134,
     bronze = 0xaf884b
-  const side = layout.twinWings ? 3.22 : 0
-  // First corridor reveal beside a room opening. Every addition is in the
-  // solid half of the corridor bay, leaving the signs and doorway visible.
-  const mount = aisle + side + (w - 3.45) * 0.25,
-    z = -cross + 0.455
+  // The exhibit cases sit on the edges of the lobby on these particular floors.
   const pedestal = (x: number, d: number, length: number) => {
     b.box(wood, timber, x, 0.427, d, length, 0.824, 0.457)
     b.box(metal, ink, x, 0.087, d, length + 0.019, 0.142, 0.476)
@@ -41,7 +36,8 @@ export function landmarks(
   }
   if (code === 'ADM' && entry) {
     // A small section model of the Mall, with the library at the west end.
-    const x = mount
+    const x = 4.4,
+      z = -5.1
     pedestal(x, z, 2.562)
     b.box(plain, 0x778b47, x, 0.893, z, 2.438, 0.041, 0.44)
     b.box(plain, 0xc7b98d, x, 0.917, z, 2.304, 0.011, 0.087)
@@ -93,7 +89,8 @@ export function landmarks(
     b.box(glass, 0xe3f3ff, x, 1.075, z, 2.481, 0.426, 0.489)
   } else if (code === 'JMZ') {
     // Listening stations with felt screens, headphones and a compact audio interface.
-    const x = -mount - 1.543
+    const x = -3.85,
+      z = 12.81
     pedestal(x, z, 2.566)
     for (const s of [-1, 1]) {
       const u = x + s * 0.611
@@ -123,35 +120,31 @@ export function landmarks(
     }
   } else if (code === 'HJP' && entry) {
     // The timber-backed display faces into the Global Commons, clear of both side doors.
-    const x = -aisle - w + 0.151,
-      d = cross + layout.depth * 0.5
-    crossroads(b, m, x, d, h)
-    fit.solid(x + 0.091, d, 0.252, 5.76)
+    const x = 9.827,
+      d = 4.831
+    const display = new Masonry()
+    crossroads(display, m, 0, 0, h)
+    b.append(display, x, 0, d, Math.PI)
+    fit.solid(x - 0.097, d, 0.283, 5.76)
     // Small suspended textiles, based on the bunting in Maryland Global's atrium view.
     for (let i = 0; i < 23; i++) {
       const x = (i - 11) * 0.392
       const y = (u: number) => h - 0.568 + 0.009 * u * u
-      b.rod(
-        metal,
-        ink,
-        [x - 0.196, y(x - 0.196), -cross + 0.145],
-        [x + 0.196, y(x + 0.196), -cross + 0.145],
-        0.005,
-        4,
-      )
+      b.rod(metal, ink, [x - 0.196, y(x - 0.196), 1.326], [x + 0.196, y(x + 0.196), 1.326], 0.005, 4)
       b.box(
         rug,
         [0x884139, 0xe8ba53, 0x36717a, 0x6f8f5b, 0x374268, 0x973131, 0xe1ccac][i % 7],
         x,
         y(x) - 0.124,
-        -cross + 0.145,
+        1.326,
         0.153,
         0.248,
         0.016,
       )
     }
   } else if (code === 'SYM') {
-    const x = -mount
+    const x = -4.76,
+      z = 2.18
     pedestal(x, z, 1.643)
     for (let n = -1; n <= 1; n++) {
       const u = x + n * 0.486
@@ -173,7 +166,8 @@ export function landmarks(
     }
   } else if (code === 'CHC') {
     // Long continuous map cabinets under a latitude/longitude relief.
-    const x = mount
+    const x = 4.759,
+      z = 2.18
     pedestal(x, z, 1.88)
     for (let k = 0; k < 5; k++) {
       b.box(wood, 0x8e6947, x, 0.194 + k * 0.128, z + 0.236, 1.755, 0.106, 0.048)
@@ -215,7 +209,8 @@ export function landmarks(
         b.rod(wood, 0x774534, [u, 0.911 + k * 0.067, z - 0.011], [u, 0.911 + k * 0.067, z + 0.017], 0.037, 10)
       }
   } else if (code === 'KEY') {
-    const x = mount
+    const x = 3.66,
+      z = -2.16
     pedestal(x, z, 1.963)
     for (const s of [-1, 1]) {
       const frame = new Masonry()
@@ -236,7 +231,8 @@ export function landmarks(
       b.append(frame, x + s * 0.441, 1.359, z - 0.074, -s * 0.119)
     }
   } else if (code === 'WDS') {
-    const x = -mount
+    const x = -4.456,
+      z = 2.194
     pedestal(x, z, 1.612)
     for (let k = 0; k < 5; k++) {
       const u = x - 0.616 + k * 0.306,
@@ -272,8 +268,8 @@ export function landmarks(
         fit.books(x, -D + 0.518, 1.419)
       }
   } else if (code === 'MMH') {
-    const x = mount,
-      d = cross - 0.48
+    const x = 6.95,
+      d = layout.mapped.classrooms.find((room) => room.hall)!.door + 2.4
     // Acoustic baffles arranged as a standing waveform beside the central theatre.
     b.box(wood, timber, x, 1.404, d, 2.093, 1.314, 0.146)
     for (let i = -13; i <= 13; i++) {
@@ -292,7 +288,8 @@ export function landmarks(
 
     fit.solid(x, d, 2.14, 0.415)
   } else if (code === 'SKN') {
-    const x = -mount
+    const x = -4.36,
+      z = 2.115
     pedestal(x, z, 1.939)
     for (let i = -1; i <= 1; i++) {
       const u = x + i * 0.56
@@ -321,7 +318,8 @@ export function landmarks(
       }
     }
   } else if (code === 'MIT') {
-    const x = mount
+    const x = 4.639,
+      z = 1.69
     pedestal(x, z, 1.984)
     for (let k = 0; k < 4; k++) {
       const u = x - 0.635 + k * 0.422
@@ -345,31 +343,6 @@ export function landmarks(
         b.box(glass, 0xa8c6cf, u, y - 0.079, d + 0.043, 0.337, 0.136, 0.039)
         b.box(metal, ink, u, y - 0.138, d + 0.043, 0.367, 0.026, 0.091)
       }
-    }
-  } else if (code === 'MCK') {
-    if (entry) {
-      // Espresso machine and two grinders on the café worktop.
-      const cafe = layout.plan.suites.find((r) => r.number === '1137')!
-      const x = aisle + cafe.x,
-        d = cross + cafe.z + 1.42
-      b.box(metal, 0xbab8aa, x, 1.326, d, 1.131, 0.52, 0.453)
-      b.box(metal, ink, x, 1.288, d - 0.235, 1.046, 0.253, 0.028)
-      for (let i = -1; i <= 1; i++) {
-        const u = x + i * 0.306
-        b.rod(metal, 0xd5d3c8, [u, 1.318, d - 0.281], [u, 1.452, d - 0.281], 0.054, 8)
-        b.rod(metal, ink, [u, 1.359, d - 0.286], [u + 0.071, 1.359, d - 0.426], 0.021, 6)
-        b.box(lamp, 0xb2df99, u, 1.485, d - 0.231, 0.06, 0.033, 0.021)
-        b.rod(plain, stone, [u, 1.079, d - 0.291], [u, 1.172, d - 0.291], 0.052, 12)
-      }
-      for (const s of [-1, 1]) {
-        const u = x + s * 1.635
-        b.box(plain, ink, u, 1.211, d, 0.244, 0.322, 0.28)
-        b.rod(glass, 0xb7b1a2, [u, 1.378, d], [u, 1.62, d], 0.105, 14)
-        b.rod(wood, 0x4b3121, [u, 1.383, d], [u, 1.551, d], 0.099, 14)
-        b.rod(metal, ink, [u, 1.62, d], [u, 1.642, d], 0.118, 14)
-      }
-    } else if (index === 3) {
-      fit.readingCarpet(0, -cross - layout.depth / 2, 2 * aisle, layout.depth)
     }
   }
 }

@@ -7,7 +7,7 @@ import { washroom } from './washrooms'
 import { labFurniture } from './labFurniture'
 import { campusServices } from './campusServices'
 import type { program } from './interiorProgram'
-import type { furnishings } from './interiorFurniture'
+import { furnishings } from './interiorFurniture'
 import type { interiorMaterials } from './interiorMaterials'
 import type { Seat } from './world'
 import type { Suite } from './roomPlan'
@@ -29,34 +29,46 @@ export function fitSuites(
   code: string,
   floor: string,
   layout: Plan,
-  offset: number,
-  cross: number,
 ) {
-  const { theme, ceiling: h, plan } = layout
+  const { theme, ceiling: h } = layout
+  const plan = layout.mapped
   const { plain, wood, rug, metal, glass, lamp } = m
   const trim = theme.modern ? 0x626970 : code === 'MCK' ? 0x888277 : theme.wood
   const plaster = code === 'ESJ' ? 0xeae8de : code === 'MCK' ? 0xe2ddca : 0xdfd9c9
-  // A closed frontage is used where only non-visitor spaces are known.
-  // It is not a second set of fictional offices behind an open doorway.
-  for (const f of plan.closed) {
-    const x = f.x + Math.sign(f.x) * offset,
-      z = f.z + f.s * cross
-    block(x, z, f.w, f.d)
-    b.box(plain, plaster, x, h / 2, z - f.s * 0.133, f.w - 0.292, h, f.d - 0.275)
-    const front = f.s * (cross - 0.023)
-    b.box(metal, ink, x, 0.069, front, f.w, 0.136, 0.055)
-    const count = Math.floor(f.w / 3.72)
-    for (let j = 0; j < count; j++) {
-      const u = x + f.w * ((j + 0.42) / count - 0.5),
-        p = front - 0.046 * f.s
-      b.box(metal, ink, u, 1.08, front, 1.093, 2.16, 0.094)
-      b.box(wood, trim, u, 1.039, p, 0.964, 2.075, 0.05)
-      b.box(metal, ink, u - 0.341, 1.517, p - 0.026 * f.s, 0.129, 0.731, 0.034)
-      b.box(metal, 0xb6afa3, u + 0.361, 1.004, p - 0.045 * f.s, 0.084, 0.226, 0.026)
-      b.box(metal, 0xaca99e, u + 0.304, 1.025, p - 0.097 * f.s, 0.175, 0.027, 0.068)
-      b.box(metal, 0x928f83, u, 0.102, p - 0.043 * f.s, 0.94, 0.185, 0.01)
-      b.box(plain, ink, u + 0.74, 1.425, p, 0.211, 0.133, 0.041)
-      b.box(plain, 0xede8dc, u + 0.74, 1.408, p - 0.024 * f.s, 0.181, 0.061, 0.016)
+  // Closed volumes face the indicated corridor only. Do not assign a
+  // student-accessible room or invented number to these doors.
+  for (const [x1, z1, x2, z2, faces] of plan.blocks) {
+    const x = (x1 + x2) / 2,
+      z = (z1 + z2) / 2,
+      w = x2 - x1,
+      d = z2 - z1
+    block(x, z, w, d)
+    b.box(plain, plaster, x, h / 2, z, w, h, d)
+    b.box(metal, ink, x, 0.071, z, w + 0.042, 0.142, d + 0.042)
+    for (const face of faces) {
+      const side = face === 'E' || face === 'W',
+        sign = face === 'E' || face === 'S' ? 1 : -1
+      const length = side ? d : w
+      if (length < 1.4) continue
+      const count = Math.max(1, Math.round(length / 4.4))
+      const doors = new Masonry()
+      doors.box(wood, trim, 0, 2.31, 0.021, length, 0.049, 0.061)
+      for (let j = 0; j < count; j++) {
+        const u = length * ((j + 0.5) / count - 0.5)
+        doors.box(metal, ink, u, 1.08, 0.043, 1.093, 2.16, 0.094)
+        doors.box(wood, trim, u, 1.039, 0.094, 0.964, 2.075, 0.05)
+        doors.box(metal, ink, u - 0.341, 1.517, 0.12, 0.129, 0.731, 0.034)
+        doors.box(metal, 0xb6afa3, u + 0.361, 1.004, 0.133, 0.084, 0.226, 0.026)
+        doors.box(metal, 0xaca99e, u + 0.304, 1.025, 0.18, 0.175, 0.027, 0.068)
+        doors.box(metal, 0x928f83, u, 0.102, 0.123, 0.94, 0.185, 0.01)
+      }
+      b.append(
+        doors,
+        side ? x + (sign * w) / 2 : x,
+        0,
+        side ? z : z + (sign * d) / 2,
+        side ? (sign * Math.PI) / 2 : sign < 0 ? Math.PI : 0,
+      )
     }
   }
   // Use one local frame for furniture, collisions, seat approaches and the door
@@ -64,8 +76,7 @@ export function fitSuites(
   for (const r of plan.suites) {
     const { w, d, s, use, number: n, lib } = r,
       k = r.rotate ?? 0
-    const x = r.x + Math.sign(r.x) * offset,
-      z = r.z + s * cross
+    const { x, z } = r
     const at = (u: number, v: number) => (k ? [x - k * v, z + k * u] : [x + u, z + v])
     const place: Block = (u, v, width, depth) => {
       const [X, Z] = at(u, v)
@@ -82,6 +93,8 @@ export function fitSuites(
       use === '650' || use === '420' || use === '430' || (code === 'MCK' && !lib && use === '410')
     const translucent =
       lib?.kind === 'group' ||
+      lib?.id === '1221A' ||
+      lib?.id === '1100A' ||
       lib?.kind === 'booth' ||
       lib?.kind === 'meeting' ||
       (code === 'ESJ' && !use.startsWith('030') && use !== '530')
@@ -90,6 +103,7 @@ export function fitSuites(
       front = (-s * d) / 2
     const angle = (s === 1 ? Math.PI : 0) - (k * Math.PI) / 2
     marker(x, z, k ? d : w, k ? w : d, r.title)
+    if (code === 'MCK' && ['1135', '1200'].includes(n)) continue // Main counter and open periodicals wing in libraryInterior.
     batch.box(
       use.startsWith('030') ? m.tile : rug,
       use.startsWith('030') ? 0xcac4b6 : quiet ? 0x777268 : theme.modern ? 0x777978 : 0x827e72,
@@ -101,6 +115,11 @@ export function fitSuites(
       d - 0.08,
       1.83,
     )
+    const [bx, bz] = at(0, -front + s * 1.05)
+    // A shallow meeting room has no clearance for the feet of a
+    // freestanding whiteboard. Mount it on a low backing below the transom.
+    const backed = d < 5.4 && ['350', '110A', '680'].includes(use)
+    const perimeter = !plan.wings.some(([a, p, c, q]) => bx > a && bx < c && bz > p && bz < q)
     if (!common) {
       for (const sign of [-1, 1]) {
         const u = sign * (w + door) * 0.25
@@ -125,8 +144,33 @@ export function fitSuites(
         batch.box(metal, trim, (sign * door) / 2, 1.08, front, 0.061, 2.16, 0.148)
         wall(sign * (w / 2 - 0.026), 0, 0.062, d)
       }
-      if (!quiet && (use.startsWith('030') || Math.abs(r.z) + d / 2 < layout.depth - 1.05))
-        wall(0, -front, w, 0.096)
+      if (lib?.kind === 'portico') {
+        // Pair of open glazed leaves between 2109 and the portico.
+        // Give the outer approach its own reveals, hinges and sill.
+        for (const sign of [-1, 1]) {
+          wall(sign * (w + 2) * 0.25, -front, (w - 2) * 0.5, 0.096)
+          const u = sign * 1.015,
+            v = -front - 0.51
+          batch.box(wood, 0x694635, u, 1.095, -front, 0.127, 2.19, 0.23)
+          batch.box(glass, 0xc2cbce, u, 1.19, v, 0.028, 1.62, 0.846)
+          for (const t of [-1, 1]) batch.box(wood, 0x754f3b, u, 1.08, v + t * 0.438, 0.067, 2.125, 0.103)
+          batch.box(wood, 0x754f3b, u, 0.215, v, 0.069, 0.394, 0.97)
+          batch.box(wood, 0x754f3b, u, 2.055, v, 0.069, 0.161, 0.97)
+          batch.box(metal, 0xaaa999, u, 0.107, v, 0.075, 0.174, 0.944)
+          batch.box(metal, 0x888476, u, 1.021, v, 0.12, 0.085, 0.907)
+          for (const y of [0.23, 1.02, 1.89])
+            batch.box(metal, 0x9e9487, u, 0.03 + y, -front - 0.108, 0.149, 0.116, 0.077)
+          place(u, v, 0.118, 0.98)
+        }
+        batch.box(wood, 0x694635, 0, 2.19, -front, 2.174, 0.112, 0.23)
+        batch.box(metal, 0xa29b88, 0, 0.009, -front, 2, 0.014, 0.22)
+        batch.box(metal, ink, 1.33, 1.39, -front + 0.063, 0.303, 0.168, 0.025)
+        m.sign(n, x + 1.33, 1.402, z - front + 0.08, 0.255, 0.092, 0)
+        batch.box(plain, plaster, 0, (h + 2.19) / 2, -front, 2, h - 2.19, 0.103)
+      } else if (backed && perimeter) {
+        batch.box(plain, plaster, 0, 1.115, -front, w, 2.23, 0.096)
+        place(0, -front, w, 0.096)
+      } else if (!quiet && (use.startsWith('030') || !perimeter)) wall(0, -front, w, 0.096)
       batch.box(plain, plaster, 0, (h + 2.16) / 2, front, door, h - 2.16, 0.11)
       batch.box(metal, trim, 0, 2.149, front, door + 0.062, 0.085, 0.145)
       batch.box(metal, 0xa79e88, 0, 0.008, front, door, 0.016, 0.173)
@@ -155,7 +199,7 @@ export function fitSuites(
         batch.box(lamp, 0xfff6e4, 0, h - 0.136, 0, Math.min(1.09, w - 0.35), 0.021, 0.31)
       }
     }
-    if (k && lib) {
+    if (k) {
       const temp: Seat[] = []
       const local = {
         ...m,
@@ -164,7 +208,8 @@ export function fitSuites(
           m.shadow(X, Z, b, a)
         },
       }
-      libraryFurniture(batch, local, fit, place, 0, 0, w, d, s, lib, temp)
+      const rotated = furnishings(batch, local, theme, place, temp, layout.seed + layout.index * 17, h, floor)
+      furnish(batch, local, rotated, place, temp, 0, 0)
       for (const q of temp) {
         const [X, Z] = at(q.x, q.z),
           [standX, standZ] = at(q.standX, q.standZ)
@@ -172,24 +217,26 @@ export function fitSuites(
       }
     }
     b.append(batch, x, 0, z, (-k * Math.PI) / 2)
-    if (k) continue
-    if (use.startsWith('030')) washroom(b, m, block, x, z, w, d, s, use, code)
-    else if (r.title.endsWith(' · One Button Studio'))
-      recordingStudio(b, m, block, code, x, s, w, d, s * z - d / 2, h)
-    else if (lib) libraryFurniture(b, m, fit, block, x, z, w, d, s, lib, seats)
-    else if (namedFittings(b, m, fit, block, x, z, code, r, seats)) continue
-    else if (use === '530') libraryFurniture(b, m, fit, block, x, z, w, d, s, studio, seats)
-    else if (['210W', '210D', '220', '220C', '410A', '550'].includes(use) && floor !== 'Loft')
-      labFurniture(b, m, fit, block, x, z, w, d, s, code, n, use)
-    else if (
-      (code === 'LEE' && n === '1135') ||
-      (code === 'MIT' && n === '0115') ||
-      (code === 'MCK' && ['1137', '2100S'].includes(n))
-    ) {
-      const service =
-        code === 'LEE' ? 'billing' : code === 'MIT' ? 'financialAid' : n === '1137' ? 'cafe' : 'equipment'
-      campusServices(b, m, block, seats, service, x, s, w, d, s * z - d / 2, h)
-    } else populate(b, m, fit, block, x, z, code, r, Math.abs(r.z) + d / 2 >= layout.depth - 1.05)
+    if (!k) furnish(b, m, fit, block, seats, x, z)
+    function furnish(b: Masonry, m: Materials, fit: Fit, block: Block, seats: Seat[], x: number, z: number) {
+      if (use.startsWith('030')) washroom(b, m, block, x, z, w, d, s, use, code)
+      else if (r.title.endsWith(' · One Button Studio'))
+        recordingStudio(b, m, block, code, x, s, w, d, s * z - d / 2, h)
+      else if (lib) libraryFurniture(b, m, fit, block, x, z, w, d, s, lib, seats)
+      else if (namedFittings(b, m, fit, block, x, z, code, r, seats)) return
+      else if (use === '530') libraryFurniture(b, m, fit, block, x, z, w, d, s, studio, seats)
+      else if (['210W', '210D', '220', '220C', '410A', '550'].includes(use) && floor !== 'Loft')
+        labFurniture(b, m, fit, block, x, z, w, d, s, code, n, use)
+      else if (
+        (code === 'LEE' && n === '1135') ||
+        (code === 'MIT' && n === '0115') ||
+        (code === 'MCK' && ['1137', '2100S'].includes(n))
+      ) {
+        const service =
+          code === 'LEE' ? 'billing' : code === 'MIT' ? 'financialAid' : n === '1137' ? 'cafe' : 'equipment'
+        campusServices(b, m, block, seats, service, x, s, w, d, s * z - d / 2, h)
+      } else populate(b, m, fit, block, x, z, code, r, perimeter && !backed)
+    }
   }
 }
 
@@ -440,8 +487,9 @@ function populate(
   }
   const computers = code === 'MCK' && ['1100', '2100P', '2100Q'].includes(n)
   const circle = waiting || r.number === '2101' || r.number === '0201'
-  const count = Math.max(1, Math.floor((w - 0.48) / (circle ? 4.11 : 3.84)))
-  const rows = Math.max(1, Math.floor((d - 0.65) / (circle ? 4.51 : 3.98)))
+  const publicComputers = computers && n === '1100'
+  const count = publicComputers ? 4 : Math.max(1, Math.floor((w - 0.48) / (circle ? 4.11 : 3.84)))
+  const rows = publicComputers ? 4 : Math.max(1, Math.floor((d - 0.65) / (circle ? 4.51 : 3.98)))
   if (reading) fit.readingCarpet(x, z, w - 0.11, d - 0.11)
   if (w < 3.27 || d < 3.89) {
     if (w > 2.25 && d > 2.77) fit.table(x, z + s * (d / 2 - 0.78), 'computer', -s)
@@ -450,6 +498,7 @@ function populate(
   }
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < count; i++) {
+      if (publicComputers && i > 1 && j < 2) continue // L-shaped bank on the first-floor guide.
       const u = x + w * ((i + 0.5) / count - 0.5)
       const v = z + s * ((d - 0.48) * ((j + 0.5) / rows - 0.5) + 0.185)
       if (waiting && (i + j) % 2 === 0) {

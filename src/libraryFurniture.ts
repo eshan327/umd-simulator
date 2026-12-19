@@ -104,6 +104,20 @@ export function libraryFurniture(
     const h = screen ? a * 0.565 : 1.02
     box(metal, screen ? charcoal : steel, u, 1.68, d - 0.096, a, h, 0.088)
     box(plain, screen ? 0x22303a : 0xe1e3da, u, 1.68, d - 0.145, a - 0.057, h - 0.057, 0.016)
+    // The outer wall is glazed on several floors. The screen and whiteboard
+    // therefore share posts below the frame, even at the end of a window bay.
+    if (
+      r.kind === 'group' ||
+      r.kind === 'instruction' ||
+      r.kind === 'events' ||
+      r.kind === 'meeting' ||
+      r.id === '2111'
+    )
+      for (const side of signs) {
+        const edge = u + side * a * 0.347
+        box(metal, steel, edge, 0.814, d - 0.077, 0.048, 1.622, 0.043)
+        box(metal, charcoal, edge, 0.051, d - 0.119, 0.096, 0.089, 0.19)
+      }
     if (screen) {
       box(lamp, 0x85b6a4, u + 0.34 * a, 1.68 - h / 2 + 0.014, d - 0.143, 0.024, 0.006, 0.01)
     } else {
@@ -486,7 +500,14 @@ export function libraryFurniture(
       for (let k = 0; k < tables; k++) {
         const p = u + ((k + 0.5) / tables - 0.5) * a
         desk(p, v, a / tables - 0.027, 0.604, quiet ? oak : hall ? cherry : cream)
-        if (quiet) box(wood, cherry, p, 1.011, v + 0.287, a / tables - 0.02, 0.519, 0.039)
+        if (quiet) {
+          const span = a / tables - 0.02
+          box(wood, oak, p, 1.058, v + 0.287, span, 0.607, 0.039)
+          for (const sign of signs)
+            box(wood, oak, p + sign * (span / 2 - 0.018), 0.698, v, 0.031, 1.329, 0.589)
+          box(wood, oak, p, 1.271, v + 0.144, span, 0.034, 0.274)
+          box(metal, charcoal, p + 0.21, 0.843, v + 0.26, 0.168, 0.082, 0.024)
+        }
         if ((j + k + (side + 1) / 2) % 5 === 0) notebook(p, v)
       }
       for (let k = 0; k < per; k++) {

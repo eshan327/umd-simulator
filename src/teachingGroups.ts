@@ -19,6 +19,7 @@ export function teachingGroups(
   w: number,
   depth: number,
   cross: number,
+  h: number,
   code: string,
   number: string,
   capacity: number,
@@ -41,7 +42,7 @@ export function teachingGroups(
   }
   const patterson = code === 'HJP',
     sled = code === 'MMH'
-  const shell = media ? 0x392e35 : linked ? 0x848783 : sled ? 0xb33736 : patterson ? 0x292b2c : 0xb62730
+  const shell = media ? 0x282b30 : linked ? 0x848783 : sled ? 0xb33736 : patterson ? 0x292b2c : 0xb62730
   const fabric = media
     ? number === 'B0320'
       ? 0x282b30
@@ -108,10 +109,61 @@ export function teachingGroups(
     b.box(metal, ink, x + u, 1.029, az(v + 0.161), 0.387, 0.025, 0.116)
     solid(u, v, 0.914, 0.535)
   }
+  // The Provost's ESJ 6Round guide specifies a screen on every wall. The
+  // 25Live layouts for HJP show a second projection wall in 2242 and smaller
+  // writing panels in 2217. Keep the rear roller above the door casing.
+  function groupDisplays(rows: number) {
+    const esj = code === 'ESJ'
+    const center = az(depth / 2)
+    if (esj || (patterson && number === '2217')) {
+      const count = esj ? rows : 3
+      const span = esj ? Math.min(2.693, (depth - 0.98) / count - 0.194) : 1.234
+      for (const side of [-1, 1]) {
+        const u = x + side * (w / 2 - 0.153)
+        for (let i = 0; i < count; i++) {
+          const z = az(0.49 + (i + 0.5) * (depth - 0.98) / count)
+          b.box(metal, 0x979a97, u, 1.546, z, 0.049, 1.077, span)
+          b.box(plain, 0xedece5, u - side * 0.027, 1.546, z, 0.017, 1.026, span - 0.051)
+          b.box(metal, 0x979a97, u - side * 0.054, 1.018, z, 0.113, 0.026, span)
+        }
+      }
+    }
+    if (!esj && !(patterson && number === '2242')) return
+    const span = Math.min(3.156, Math.min(w, depth) * 0.288)
+    const screen = (u: number, z: number, yaw: number, distance: number, drop: number) => {
+      const a = new Masonry()
+      // Local +Z faces into the room. Hang the lens toward the screen.
+      const top = h - 0.527
+      a.box(metal, 0xadada9, 0, top + 0.064, 0, span + 0.199, 0.144, 0.167)
+      a.box(plain, 0xf2f1eb, 0, top - drop / 2, 0, span, drop, 0.019)
+      a.box(metal, 0x36393a, 0, top - drop, 0, span + 0.032, 0.032, 0.044)
+      for (const side of [-1, 1])
+        a.box(metal, 0x686b6a, side * (span / 2 - 0.12), h - 0.202, 0, 0.046, 0.404, 0.055)
+      a.box(metal, 0x777b78, 0, h - 0.286, distance, 0.042, 0.572, 0.042)
+      a.box(plain, 0xe5e7e6, 0, h - 0.592, distance, 0.448, 0.138, 0.34)
+      a.rod(
+        metal,
+        0x24282b,
+        [0.113, h - 0.592, distance - 0.157],
+        [0.113, h - 0.592, distance - 0.201],
+        0.046,
+        10,
+      )
+      b.append(a, u, 0, z, yaw)
+    }
+    if (esj) {
+      const topClearance = h - 0.527 - 3.15
+      screen(x, az(depth - 0.61), s > 0 ? Math.PI : 0, depth * 0.255, 0.843)
+      screen(x, az(0.285), s > 0 ? 0 : Math.PI, depth * 0.255, Math.min(0.87, topClearance))
+    }
+    for (const side of esj ? [-1, 1] : [1])
+      screen(x + side * (w / 2 - 0.289), center, (-side * Math.PI) / 2, w * 0.255, esj ? 1.146 : span * 0.563)
+  }
   if (round) {
     const groups = Math.ceil(capacity / 6)
     const four = groups >= 9 && w >= 10.4
     const rows = four ? Math.ceil((groups + 1) / 4) + (depth > 21 ? 1 : 0) : Math.ceil(groups / 2)
+    groupDisplays(rows)
     const pitch = (end - 1.06) / rows
     const centerGap = 1.21
     const spacing = (w - 0.668 - centerGap) / (four ? 4 : 2)
@@ -278,8 +330,15 @@ export function teachingGroups(
           v = 1.04 + (j + 0.5) * pitch
         b.append(desk, x + u, 0, az(v), a === 1 ? Math.PI : 0)
         solid(u, v, length, slab)
-        if (j + 1 < rows) {
-          // Marker boards alternate with the low sharing displays.
+        if (number === 'B0320') {
+          // In B0320 the writing surfaces are above the displays. In
+          // 2309 they alternate with the monitors at standing height.
+          const wall = x + a * (edge - 0.184)
+          const span = Math.min(pitch - 0.15, 2.414)
+          b.box(metal, chrome, wall, 2.472, az(v), 0.052, 0.965, span)
+          b.box(plain, 0xf2f3f0, wall - a * 0.032, 2.472, az(v), 0.017, 0.921, span - 0.048)
+          b.box(metal, 0x9b9f9d, wall - a * 0.045, 1.997, az(v), 0.085, 0.026, span)
+        } else if (j + 1 < rows) {
           const z = az(v + pitch * 0.5),
             span = Math.min(pitch - 1.48, 2.284),
             u = x + a * (edge - 0.23)

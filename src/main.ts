@@ -1,8 +1,9 @@
+import { scooterModel } from './scooter'
+import { bearings } from './bearings'
 import { CampusCamera, optics } from './optics'
 import { streamDistrict } from './tiles'
 import { portals, toCampus } from './portals'
 import { district } from './district'
-import { conversation } from './conversation'
 import { isOpen } from './campus'
 import { nearBronze } from './terrapin'
 import * as T from 'three'
@@ -13,7 +14,6 @@ import { environment, climate } from './environment'
 import { createLand } from './land'
 import { createArchitecture } from './architecture'
 import { createFountain } from './fountain'
-import { createStudents } from './students'
 import { grove } from './grove'
 import { areaName, arrivals, elevation, Walker, clamp, Adaptive } from './world'
 import { el, initMenu, reflectSettings, input, preference, menu, notify, value } from './menu'
@@ -54,7 +54,7 @@ function start() {
   sun.shadow.radius = 1.65
   scene.add(hemi, sun, sun.target)
   // Hold the opening until every ground, canopy and sky texture has
-  // settled. The compressed figures use a separate loader and promise.
+  // settled.
   let texturesReady = false
   T.DefaultLoadingManager.onLoad = () => {
     texturesReady = true
@@ -71,19 +71,14 @@ function start() {
   land.illuminate(lamps)
   const updateEnvironment = environment(scene, sun, hemi, renderer, lamps)
   const pool = createFountain(scene, ground, reverse)
-  const reserved = pool.seats.find((s) => s.z < -5 && Math.abs(s.x - 52.48) < 0.5)
-  const seats = [...pool.seats.filter((s) => s !== reserved), ...details.seats, ...arch.chairs]
-  const students = createStudents(scene, ground, reserved, renderer)
-  students.setDoors(arch.doors)
-  let figuresReady = false
-  students.ready.then(() => (figuresReady = true))
-  const sounds = new Soundscape(pool.falls, land.paved)
+  const seats = [...pool.seats, ...details.seats, ...arch.chairs]
+  const sounds = new Soundscape(pool.falls)
   const player = new Walker(
     (x, z, r) =>
       pool.inside(x, z, r) || details.blocked(x, z, r) || arch.blocked(x, z, r) || trees.blocked(x, z, r),
     seats,
   )
-  students.setNavigation(player.blocked, land.paved)
+  const scooter = scooterModel(scene)
   const testSeat = seats.find((s) => s.x > 62 && s.z > -3) ?? seats[0]
   const auto = new Adaptive()
   const keys = new Set<string>()
@@ -116,16 +111,16 @@ function start() {
   const clear = () => {
     keys.clear()
     player.stop()
+    sounds.roll(0)
     accum = stepDistance = 0
   }
   let closedNotice = false
   const campus = district(
     player,
     (room, walking) => {
+      if (room || !walking) player.scooter = false
       closedNotice = false
       if (!walking) clear()
-      students.setInterior(room)
-      chat.end()
       if (walking && Boolean(room) !== document.body.classList.contains('inside')) sounds.door(!!room)
       views.cancel()
       snap = dirtyShadows = true
@@ -136,14 +131,13 @@ function start() {
     },
     arch.doors,
   )
-  const chat = conversation(player, students, campus)
   const surface = (x: number, z: number) => campus.surface(x, z) ?? ground(x, z)
   function travel(index: number) {
     notify('')
-    chat.end()
     campus.leave()
     views.cancel()
     if (views.openPanel) views.close()
+    campus.clearDestination()
     const target = arrivals[index]
     if (!player.place(target)) {
       notify('That spot is blocked. Try another destination.')
@@ -188,7 +182,7 @@ function start() {
     dirtyShadows = true
     size()
     sounds.volume(value('volume') / 100)
-    sounds.mix(value('ambience') / 100, value('steps') / 100, value('voicesGain') / 100)
+    sounds.mix(value('ambience') / 100, value('steps') / 100)
     reflectSettings()
   }
   function compare() {
@@ -203,7 +197,6 @@ function start() {
   }
   function run(mode: string) {
     if (bench) return
-    chat.end()
     if (campus.room) travel(1)
     views.cancel()
     if (mode === 'suite') {
@@ -342,23 +335,54 @@ function start() {
     },
     travel,
     campus,
-    students,
   )
   const ui = initMenu(player, apply, travel, run, campus.exterior)
+  const navigation = bearings(campus, player)
+  const running = () => player.runLock || keys.has('ShiftLeft') || keys.has('ShiftRight')
+  function mount() {
+    if (campus.room || player.seat || views.openPanel) {
+      notify(player.seat ? 'Stand up to ride.' : 'Scooters are available outdoors while walking.')
+      return
+    }
+    player.scooter = !player.scooter
+    player.stop()
+    stepDistance = 0
+    if (player.scooter) {
+      player.runLock = false
+      player.pitch = Math.min(player.pitch, -0.266)
+      notify('W accelerate · A / D steer · Space brake · V dismount', 4200)
+    } else notify('Back on foot')
+    prevHUD = 0
+  }
+  function changePace() {
+    if (player.scooter || views.openPanel || player.seat) return
+    player.runLock = !player.runLock
+    prevHUD = 0
+  }
+  el('ride').onclick = () => {
+    ui.pause(false)
+    mount()
+  }
+  el('pace').onclick = () => {
+    ui.pause(false)
+    changePace()
+  }
+  el('unpin').onclick = () => {
+    campus.clearDestination()
+    el('world').focus()
+  }
   const directory = () => {
+    if (campus.busy) return
     clear()
-    chat.end()
     if (views.openPanel) views.close()
     campus.floors()
   }
+  el('compass').onclick = directory
   el('buildings').onclick = directory
   el('allPlaces').onclick = directory
   menu.addEventListener('close', () => {
     previous = 0
   })
-  new MutationObserver(() => {
-    if (menu.open) chat.end()
-  }).observe(menu, { attributes: true, attributeFilter: ['open'] })
   for (const id of ['travel', 'options'])
     el(id).addEventListener(
       'click',
@@ -382,7 +406,7 @@ function start() {
   function reachableSeat() {
     if (campus.core) return
     const seat = player.nearby()
-    if (!seat || seat.occupied) return
+    if (!seat) return
     const dx = seat.standX - player.x,
       dz = seat.standZ - player.z
     if (campus.room) {
@@ -395,6 +419,10 @@ function start() {
   }
   function interact() {
     if (views.openPanel) return
+    if (player.scooter) {
+      mount()
+      return
+    }
     if (!player.seat && campus.interact()) return
     if (!player.seat && !campus.room && nearBronze(player.x, player.z)) {
       notify('A little luck for the walk back.')
@@ -402,10 +430,6 @@ function start() {
     }
     const seat = reachableSeat()
     if (!player.seat && !seat) return
-    if (!player.seat && seat && students.nearby().some((p) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.5)) {
-      notify('Someone is sitting here.')
-      return
-    }
     if (player.toggleSeat()) {
       clear()
       dirtyShadows = true
@@ -439,21 +463,38 @@ function start() {
       ui.pause(false)
       return
     }
-    if (!e.repeat && chat.key(e.code)) return
     if (campus.busy && ['KeyB', 'KeyT', 'KeyC'].includes(e.code)) {
       notify('Wait for the elevator doors.')
       return
     }
-    if (ui.paused()) ui.pause(false)
+    if (ui.paused()) {
+      if (e.code === 'Tab' || e.code.startsWith('Shift')) return
+      ui.pause(false)
+    }
     keys.add(e.code)
-    if (e.code.startsWith('Arrow') || (e.code === 'Space' && views.photo)) e.preventDefault()
+    if (e.code.startsWith('Arrow') || (e.code === 'Space' && (views.photo || player.scooter)))
+      e.preventDefault()
     if (e.repeat) return
+    // A short tap can start and end between animation frames.
+    if (e.code.startsWith('Arrow')) turn(1 / 60)
     switch (e.code) {
-      case 'KeyB':
-        directory()
+      case 'KeyV':
+        if (!views.openPanel) mount()
         break
       case 'KeyF':
-        if (!views.openPanel) chat.start()
+        changePace()
+        break
+      case 'KeyL':
+        player.pitch = 0
+        break
+      case 'KeyX':
+        if (!views.openPanel) campus.clearDestination()
+        break
+      case 'KeyN':
+        if (!views.openPanel) input('minimap').click()
+        break
+      case 'KeyB':
+        directory()
         break
       case 'KeyC':
         clear()
@@ -557,13 +598,19 @@ function start() {
     drag = null
   }
   canvas.onlostpointercapture = () => (drag = null)
-  const getKey = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
+  const key = (code: string) => Number(keys.has(code))
+  function turn(dt: number) {
+    const rate = dt * value('turnSpeed') * 0.01
+    // Horizontal and vertical angles use the same sign as the mouse camera.
+    player.yaw += (key('ArrowLeft') - key('ArrowRight')) * rate * 2.08
+    player.pitch = clamp(player.pitch + (key('ArrowUp') - key('ArrowDown')) * rate * 1.27, -1.46, 1.46)
+  }
   const step = 1 / 60
   function tick(dt: number, now: number, elapsed: number) {
     if (bench) {
       const t = bench.time(now)
       Object.assign(player, testPose(bench.mode, t, testSeat))
-      campus.updateDoors(dt, students.atDoor)
+      campus.updateDoors(dt)
       if (bench.mode === 'walk' && (stepDistance += 1.45 * dt) > 0.74) {
         stepDistance = 0
         sounds.step(land.paved(player.x, player.z), false)
@@ -578,19 +625,28 @@ function start() {
         ' s · Esc to cancel'
       if (el('notice').textContent !== text) notify(text, 0)
     } else if (views.photo && !menu.open) {
+      turn(dt)
       views.move(dt)
-      campus.updateDoors(dt, students.atDoor)
+      campus.updateDoors(dt)
     } else if (!menu.open) {
       accum += dt
-      const forward = getKey('KeyW', 'ArrowUp') - getKey('KeyS', 'ArrowDown')
-      const side = getKey('KeyD', 'ArrowRight') - getKey('KeyA', 'ArrowLeft')
-      const sprint = !!getKey('ShiftLeft', 'ShiftRight')
+      const forward = key('KeyW') - key('KeyS')
+      const side = key('KeyD') - key('KeyA')
+      const sprint = running() && !player.scooter
       // Subdivide long frames for collision, then integrate the remainder
       // immediately. Quantizing the view to 60 Hz jitters at intermediate rates.
       while (accum > 1e-7) {
         const delta = Math.min(accum, step)
+        turn(delta)
         if (!campus.busy) {
-          stepDistance += player.step(forward, side, sprint, delta)
+          if (player.scooter) {
+            player.yaw -= side * delta * 1.86
+            if (campus.nearest().d < 1.24) {
+              player.scooter = false
+              player.stop()
+              notify('Dismounted at entrance')
+            } else player.ride(forward, keys.has('Space'), land.paved(player.x, player.z), delta)
+          } else stepDistance += player.step(forward, side, sprint, delta)
           campus.cross()
         }
         const stairs = campus.core === 'stairs'
@@ -601,17 +657,24 @@ function start() {
         }
         accum -= delta
       }
-      campus.update(dt, !!(forward || side), students.atDoor)
+      campus.update(dt, !!(forward || side))
     } else {
       clear()
     }
     const { x, z, yaw, pitch, seat } = player
-    const goal = views.photo ? surface(x, z) + value('altitude') : seat ? seat.y + 0.78 : surface(x, z) + 1.65
+    const riding = player.scooter && !views.photo && !bench
+    const goal = views.photo
+      ? surface(x, z) + value('altitude')
+      : seat
+        ? seat.y + 0.78
+        : surface(x, z) + (riding ? 1.76 : 1.65)
     eye =
       snap || (input('reduced').checked && campus.core !== 'stairs')
         ? goal
         : T.MathUtils.damp(eye, goal, 14, dt)
     snap = false
+    scooter(player, eye - 1.76, riding, input('reduced').checked ? 0 : key('KeyD') - key('KeyA'), dt)
+    sounds.roll(riding ? Math.hypot(player.vx, player.vz) : 0)
     camera.position.set(x, eye, z)
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     const seconds = bench ? bench.time(now) : clock
@@ -631,31 +694,10 @@ function start() {
     }
     if (room && campus.portal) toCampus(worldCamera, camera, room, campus.portal)
     const outdoor = room ? worldCamera : camera
-    // The performance route moves the camera while its menu is open. Walkers
-    // sample distance from campus time, so pausing it locks them mid-stride.
+    // Keep the clock running during timed walks, even with the metrics menu open.
     updateEnvironment(elapsed, seconds, outdoor, readyMs > 0 && (!!bench || !menu.open) && !views.preview)
-    students.setPlayerSeat(seat)
-    students.ride(campus.ride)
-    students.portals(
-      campus.preview,
-      campus.shaft?.shell,
-      campus.portal,
-      campus.core ? campus.landing : campus.linked,
-    )
-    students.update(seconds, camera, auto.auto ? auto.level : 2)
     sounds.elevator(campus.ride?.phase)
-    sounds.update(
-      x,
-      eye,
-      z,
-      yaw,
-      clock,
-      students.nearby(),
-      room,
-      entryDistance,
-      room ? campus.portal : null,
-      outdoor.position.y,
-    )
+    sounds.update(x, eye, z, yaw, clock, room, entryDistance, room ? campus.portal : null, outdoor.position.y)
     if (room) {
       room.update(seconds, camera)
       const closed = !isOpen(room.building, climate.date, climate.hour)
@@ -709,10 +751,11 @@ function start() {
   }
   function hud(now: number) {
     const { x, z, seat } = player
+    if (!bench && !views.openPanel && !menu.open && !el('hud').hidden && input('minimap').checked)
+      navigation.draw(camera.fov, camera.aspect)
     if (now - prevHUD < 100 && !menu.open) return
     prevHUD = now
     views.tick()
-    chat.update(!!bench || views.openPanel || menu.open)
     const room = campus.room
     const nearDoor = campus.nearest()
     const area = room
@@ -722,11 +765,12 @@ function start() {
         : areaName(x, z)
     if (el('where').textContent !== area) el('where').textContent = area
 
-    const near = reachableSeat()
+    navigation.update(area, running())
+    document.body.classList.toggle('riding', player.scooter)
+    const near = player.scooter ? undefined : reachableSeat()
     const bronze = !room && nearBronze(x, z)
     const prompt = campus.prompt()
-    if (prompt && campus.core !== 'lift') el('talk').hidden = true
-    el('action').hidden = !(seat || near || bronze || prompt)
+    el('action').hidden = player.scooter || !(seat || near || bronze || prompt)
     el('action').querySelector('span')!.textContent = seat
       ? 'Stand up'
       : prompt
@@ -788,7 +832,7 @@ function start() {
       })
       if (bench.time(now) >= bench.duration) stopRun(true)
     }
-    if (!ready && clock > 0.22 && figuresReady && texturesReady) {
+    if (!ready && clock > 0.22 && texturesReady) {
       ready = true
       el('loading').style.opacity = '0'
       setTimeout(() => {

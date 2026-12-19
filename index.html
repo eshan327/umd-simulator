@@ -12,15 +12,27 @@
     <canvas
       id="world"
       tabindex="0"
-      aria-label="McKeldin Mall. Walk with WASD, sprint with Shift, drag or click to look around. Escape releases the mouse."
+      aria-label="McKeldin Mall. Move with WASD, look with the arrow keys, hold Shift to run, V for a scooter. Escape releases the mouse."
     ></canvas>
     <img id="overlay" hidden alt="" />
-    <div id="loading" role="status">
-      <strong>McKeldin Mall</strong><span>College Park, Maryland</span>
-    </div>
+    <div id="loading" role="status"><strong>McKeldin Mall</strong><span>College Park, Maryland</span></div>
     <main id="hud">
-      <div id="welcome" hidden>Drag to look <b>·</b> WASD to walk <b>·</b> Esc for menu</div>
-      <button id="menuHandle" aria-label="Open menu" title="Menu (Esc)">Menu</button>
+      <div id="welcome" hidden>
+        WASD to walk <b>·</b> Arrow keys to look <b>·</b> Shift to run <b>·</b> V for scooter
+      </div>
+      <button id="menuHandle" aria-label="Open menu" title="Menu (Esc)"><kbd>Esc</kbd> Menu</button>
+      <section id="bearings" aria-label="Navigation">
+        <button id="compass" aria-label="Open buildings and floors (B)" title="Buildings &amp; floors (B)">
+          <canvas id="radar" width="440" height="440" aria-hidden="true"></canvas>
+        </button>
+        <div id="wayfinding">
+          <button id="unpin" title="Clear destination (X)" hidden>
+            <i data-lucide="x"></i><span></span>
+          </button>
+          <strong id="locality"></strong>
+          <div id="trail"><time id="localTime"></time><span id="motion"></span></div>
+        </div>
+      </section>
       <nav id="pause" hidden aria-label="Visit controls">
         <header>
           <time id="clock"></time>
@@ -29,6 +41,8 @@
         <button id="resume">Resume <kbd>Esc</kbd></button>
         <button id="buildings">Buildings &amp; floors <kbd>B</kbd></button>
         <button id="travel">Fast travel <kbd>M</kbd></button>
+        <button id="pace"><span>Switch to running</span> <kbd>F</kbd></button>
+        <button id="ride"><span>Summon scooter</span> <kbd>V</kbd></button>
         <button id="light">Time &amp; weather <kbd>T</kbd></button>
         <button id="camera">Photo mode <kbd>C</kbd></button>
         <button id="options">Settings &amp; controls</button>
@@ -65,8 +79,7 @@
             </button>
           </div>
           <div id="clockLinks">
-            <button id="nextClass">Next class change</button
-            ><button id="clockDetails" aria-expanded="false" aria-controls="advanced">
+            <button id="clockDetails" aria-expanded="false" aria-controls="advanced">
               Date &amp; weather
             </button>
           </div>
@@ -82,9 +95,7 @@
               >Time of day
               <input id="hour" min="0" max="1439" step="1" type="range" value="915" />
             </label>
-            <label
-              >Campus date<input type="date" min="2000-01-01" max="2099-12-31" id="date"
-            /></label>
+            <label>Campus date<input type="date" min="2000-01-01" max="2099-12-31" id="date" /></label>
             <label class="cycle">Real time · 1×<input type="checkbox" id="cycle" checked /></label>
 
             <fieldset>
@@ -104,7 +115,6 @@
                 <option value="winter">Winter</option>
               </select></label
             >
-            <label>Students<input id="busy" type="checkbox" checked /></label>
             <button id="restoreLight" class="secondary">
               <i data-lucide="rotate-ccw"></i>Reset to October afternoon
             </button>
@@ -122,23 +132,17 @@
           /></label>
           <div class="choices" id="frames">
             <button data-frame="start">Eye level</button><button data-frame="pool">Cascades</button
-            ><button data-frame="upper">Upper pool</button>
-            <button data-frame="front">Library</button><button data-frame="bronze">Terrapin</button
-            ><button data-frame="air">Aerial</button>
+            ><button data-frame="upper">Upper pool</button> <button data-frame="front">Library</button
+            ><button data-frame="bronze">Terrapin</button><button data-frame="air">Aerial</button>
           </div>
           <p>
-            Drag to aim. Move with WASD, rise with Space and descend with Q. Press T to adjust the
-            light or H to hide controls.
+            Aim with the arrow keys or drag. Move with WASD, rise with Space and descend with Q. Press T to
+            adjust the light or H to hide controls.
           </p>
           <details>
             <summary>Match a reference photo</summary>
             <p>The image stays on this device and is excluded from the saved photo.</p>
-            <input
-              type="file"
-              id="reference"
-              accept="image/*"
-              aria-label="Choose a local reference photo"
-            />
+            <input type="file" id="reference" accept="image/*" aria-label="Choose a local reference photo" />
             <label
               >Opacity <output for="opacity"></output
               ><input type="range" id="opacity" min="0" max="100" value="45"
@@ -152,19 +156,12 @@
         </section>
       </aside>
       <div class="bottom">
-        <button id="talk" hidden><kbd>F</kbd><span></span></button>
         <button id="action" hidden><kbd>E</kbd><span></span></button>
       </div>
     </main>
-    <div id="dialogue" role="status" hidden>
-      <strong></strong>
-      <p></p>
-      <div id="responses"></div>
-    </div>
     <button id="reveal" hidden aria-label="Show controls"><i data-lucide="eye"></i></button>
     <div id="journey" hidden>
-      <span></span
-      ><button aria-label="End timed walk" title="End timed walk"><i data-lucide="x"></i></button>
+      <span></span><button aria-label="End timed walk" title="End timed walk"><i data-lucide="x"></i></button>
     </div>
     <div id="notice" role="status" hidden></div>
     <output id="stats" hidden></output>
@@ -187,8 +184,8 @@
           <i data-lucide="footprints"></i>Timed walk to the library
         </button>
         <p>
-          Choose any route. The distance to the plaza is measured in a straight line. The timer
-          pauses in menus and hidden tabs.
+          Choose any route. The distance to the plaza is measured in a straight line. The timer pauses in
+          menus and hidden tabs.
         </p>
       </section>
       <section id="settings">
@@ -203,9 +200,14 @@
             ><input type="range" id="fov" min="36" max="85" value="52"
           /></label>
           <label
-            >Look sensitivity <output for="sensitivity"></output
+            >Mouse sensitivity <output for="sensitivity"></output
             ><input type="range" id="sensitivity" min="10" max="180" value="75"
           /></label>
+          <label
+            >Keyboard turn speed <output for="turnSpeed"></output>
+            <input type="range" id="turnSpeed" min="30" max="180" value="100" step="5"
+          /></label>
+          <label>Minimap and location<input id="minimap" type="checkbox" checked /></label>
           <label
             >Volume <output for="volume"></output
             ><input type="range" id="volume" min="0" max="100" value="60"
@@ -217,27 +219,26 @@
               ><input type="range" id="ambience" min="0" max="100" value="100" /></label
             ><label
               >Footsteps<output for="steps"></output
-              ><input type="range" id="steps" min="0" max="100" value="100" /></label
-            ><label
-              >Conversations<output for="voicesGain"></output
-              ><input type="range" id="voicesGain" min="0" max="100" value="100"
+              ><input type="range" id="steps" min="0" max="100" value="100"
             /></label>
           </details>
           <label>Drag to look only<input type="checkbox" id="dragOnly" /></label>
           <label>Reduce motion<input type="checkbox" id="reduced" /></label>
           <label>High contrast<input type="checkbox" id="contrast" /></label>
           <label>Larger type<input type="checkbox" id="large" /></label>
-          <label>Local voices<input id="voices" type="checkbox" checked /></label>
           <details class="guide">
             <summary>Keyboard &amp; mouse</summary>
-            <p><kbd>WASD</kbd> Walk <kbd>Shift</kbd> Sprint <kbd>E</kbd> Enter, sit or stand</p>
-            <p><kbd>B</kbd> Buildings &amp; floors <kbd>F</kbd> Talk to a student</p>
+            <p><kbd>WASD</kbd> Move <kbd>Arrow keys</kbd> Look <kbd>L</kbd> Level view</p>
+            <p><kbd>Shift</kbd> Hold to run <kbd>F</kbd> Toggle running <kbd>E</kbd> Enter, sit or stand</p>
+            <p>
+              <kbd>V</kbd> Get on or off a scooter outdoors. Hold <kbd>W</kbd> to accelerate, steer with
+              <kbd>A</kbd> and <kbd>D</kbd>, brake with <kbd>Space</kbd> or <kbd>S</kbd>.
+            </p>
+            <p><kbd>N</kbd> Minimap <kbd>X</kbd> Clear destination</p>
+            <p><kbd>B</kbd> Buildings &amp; floors</p>
             <p><kbd>M</kbd> Travel <kbd>H</kbd> Hide or show <kbd>R</kbd> Reset</p>
             <p><kbd>T</kbd> Time &amp; weather <kbd>C</kbd> Photo mode</p>
-            <p>
-              Drag to look around, or click to capture the mouse. Press <kbd>Esc</kbd> to release
-              it.
-            </p>
+            <p>Drag to look around, or click to capture the mouse. Press <kbd>Esc</kbd> to release it.</p>
           </details>
           <button class="secondary" id="reset">Return to the fountain</button>
         </div>
@@ -278,17 +279,16 @@
         <div id="metrics" class="tab" hidden>
           <label>Show frame rate <input type="checkbox" id="meter" /></label>
           <p>
-            Compare frame times from a fixed walk or a seated view. Each test returns you to your
-            starting point.
+            Compare frame times from a fixed walk or a seated view. Each test returns you to your starting
+            point.
           </p>
           <div class="run">
-            <button data-bench="walk">Walk · 60 s</button
-            ><button data-bench="seat">Seated · 30 s</button>
+            <button data-bench="walk">Walk · 60 s</button><button data-bench="seat">Seated · 30 s</button>
           </div>
           <button class="secondary" data-bench="suite">Compare graphics · 5 min</button>
           <p>
-            Compare three high-quality walks, one Auto walk and two seated views with different
-            reflections. Keep this window active.
+            Compare three high-quality walks, one Auto walk and two seated views with different reflections.
+            Keep this window active.
           </p>
           <div id="results" hidden>
             <p></p>

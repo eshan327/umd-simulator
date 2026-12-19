@@ -13,7 +13,7 @@ The locations below use public university listings. Furniture, finishes, counter
 
 These spaces are walkable with usable seats. Service equipment is decorative.
 
-The model uses 647 ft² for [Chincoteague 2113](https://facilities.umd.edu/info-resources/building-inventory/bldg-059) and 529 ft² for [Taliaferro 2100](https://facilities.umd.edu/info-resources/building-inventory/bldg-043). The latter has six student positions for the Friday history discussion. Both room proportions are inferred. Lee 1135 now uses the two matching allocations, totaling 464 ft². Mitchell 0115 uses 755 ft², excluding lettered staff rooms.
+The model uses 647 ft² for [Chincoteague 2113](https://facilities.umd.edu/info-resources/building-inventory/bldg-059) and 529 ft² for [Taliaferro 2100](https://facilities.umd.edu/info-resources/building-inventory/bldg-043). The latter has six seats in an estimated discussion layout. [Testudo](classes.md) lists this room for a history discussion. Both room proportions are inferred. Lee 1135 now uses the two matching allocations, totaling 464 ft². Mitchell 0115 uses 755 ft², excluding lettered staff rooms.
 
 ## Recording and instructional studios
 

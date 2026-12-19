@@ -1,7 +1,6 @@
+import { program } from './interiorProgram'
 import type { Interior } from './interiors'
 import type { Walker } from './world'
-import { todaysMeetings } from './studentCourses'
-import { climate } from './environment'
 import type { CampusBuilding } from './campus'
 import { entryFor, floorRooms, roomMatches, words, type RoomChoice } from './roomCatalog'
 
@@ -20,13 +19,22 @@ export function guide(
   const view = document.createElement('div')
   view.id = 'floorGuide'
   const base = document.createElement('canvas')
+  // Frame the actual perimeter. An off-centre entrance (notably HJP)
+  // can otherwise leave almost half of the guide empty.
+  const { wings } = program(b, floor).mapped
+  const left = Math.min(...wings.map((w) => w[0])),
+    right = Math.max(...wings.map((w) => w[2]))
+  const back = Math.min(...wings.map((w) => w[1])),
+    front = Math.max(...wings.map((w) => w[3])) + 4.2
+  const width = right - left + 1,
+    depth = front - back + 1
   base.width = 1040
-  base.height = Math.round(Math.max(506, Math.min(766, (982 * (room.depth + 7)) / (room.width + 1))))
+  base.height = Math.round(Math.max(506, Math.min(766, (982 * depth) / width)))
   const map = base.cloneNode() as HTMLCanvasElement
   const ctx = base.getContext('2d')!
-  const scale = Math.min(996 / (room.width + 1), (map.height - 44) / (room.depth + 7))
-  const cx = 520,
-    cy = map.height / 2 - 15
+  const scale = Math.min(996 / width, (map.height - 44) / depth)
+  const cx = 520 - ((right + left) * scale) / 2,
+    cy = map.height / 2 - ((front + back) * scale) / 2
   const X = (x: number) => cx + x * scale,
     Z = (z: number) => cy + z * scale
   ctx.fillStyle = '#d4d0c4'
@@ -70,8 +78,8 @@ export function guide(
       if (entrance) text(0, room.bridge + 1.98, 'Mall', 110, '#305344')
       continue
     }
-    const sign = t.kind === 'lift' ? 1 : -1
-    text(sign * room.aisle, room.zCore, t.label, 124, '#305344')
+    const x = t.kind === 'lift' ? room.liftX + 0.92 : room.stairX - 0.92
+    text(x, room.zCore, t.label, 124, '#305344')
   }
   if (link) text(0, -room.depth / 2 + 1, link, 115, '#2e6459')
   const choices = floorRooms(b, floor)
@@ -97,9 +105,7 @@ export function guide(
   const note = document.createElement('small')
   note.setAttribute('role', 'status')
   finder.append(search, list, note)
-  const pos = preview
-    ? b.code + ' · Floor ' + floor
-    : 'Your position in ' + room.zone(player.x, player.z)
+  const pos = preview ? b.code + ' · Floor ' + floor : 'Your position in ' + room.zone(player.x, player.z)
   const pen = map.getContext('2d')!
   let matches: RoomChoice[] = []
   // Keep seats, walls and labels cached while typing. Only the highlight and
@@ -134,7 +140,7 @@ export function guide(
       const px = Math.max(width * 0.5 + 6, Math.min(map.width - width * 0.5 - 6, x))
       const playerNear =
         !preview && Math.abs(x - X(player.x)) < width * 0.5 + 16 && Math.abs(y - Z(player.z)) < 45
-      const offset = (y > cy ? -1 : 1) * Math.max(75, d / 2 + 38)
+      const offset = (y > map.height / 2 ? -1 : 1) * Math.max(75, d / 2 + 38)
       const py =
         w > width + 12 && d > 62 && !playerNear ? y : Math.max(25, Math.min(map.height - 25, y + offset))
       pen.beginPath()
@@ -217,26 +223,10 @@ export function guide(
   }
   zoom.append(map)
   view.append(finder, zoom)
-  const slots = todaysMeetings(climate.date)
-    .filter((m) => m.building === b.code && m.floor === floor && m.end > climate.hour * 60)
-    .sort((a, b) => a.start - b.start)
-  const m = slots[0]
   const info = document.createElement('p')
-  info.textContent = m
-    ? (m.start <= climate.hour * 60 ? 'In session' : 'Up next') +
-      ' · ' +
-      m.course +
-      ' · ' +
-      m.building +
-      ' ' +
-      m.room +
-      ' · ' +
-      Math.floor(m.start / 60) +
-      ':' +
-      String(m.start % 60).padStart(2, '0')
-    : preview
-      ? 'Floor ' + floor + ' · ' + b.name
-      : 'You’re in ' + room.zone(player.x, player.z) + ' · Floor ' + floor
+  info.textContent = preview
+    ? 'Floor ' + floor + ' · ' + b.name
+    : 'You’re in ' + room.zone(player.x, player.z) + ' · Floor ' + floor
   view.append(info)
   return view
 }

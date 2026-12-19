@@ -1,4 +1,3 @@
-import * as T from 'three'
 import { Masonry, pattern } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
 type Finish = ReturnType<typeof interiorMaterials>
@@ -97,7 +96,6 @@ export function teachingWall(
   b: Masonry,
   m: Finish,
   code: string,
-  display: T.Material,
   width: number,
   h: number,
   rear: number,
@@ -126,29 +124,12 @@ export function teachingWall(
     const a = w / 2,
       t = (w * 0.539) / 2
     asset(x, y, z, yaw, (p) => {
-      if (!tyd) {
-        p.box(metal, 0x4a4f51, 0, 0, -0.031, w + 0.067, t * 2 + 0.072, 0.056)
-        p.box(metal, 0xd1d1c9, 0, t + 0.085, -0.011, w + 0.238, 0.114, 0.142)
-        p.box(metal, 0x363b3d, 0, -t - 0.041, 0.017, w + 0.082, 0.028, 0.058)
-        for (const sign of [-1, 1])
-          p.box(metal, black, sign * (a + 0.056), t + 0.085, -0.008, 0.028, 0.108, 0.147)
-      }
-      p.face(
-        display,
-        0xffffff,
-        [
-          [-a, -t, 0],
-          [a, -t, 0],
-          [a, t, 0],
-          [-a, t, 0],
-        ],
-        [
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          [0, 1],
-        ],
-      )
+      p.box(metal, 0x4a4f51, 0, 0, -0.031, w + 0.067, t * 2 + 0.072, 0.056)
+      p.box(metal, 0xd1d1c9, 0, t + 0.085, -0.011, w + 0.238, 0.114, 0.142)
+      p.box(metal, 0x363b3d, 0, -t - 0.041, 0.017, w + 0.082, 0.028, 0.058)
+      for (const sign of [-1, 1])
+        p.box(metal, black, sign * (a + 0.056), t + 0.085, -0.008, 0.028, 0.108, 0.147)
+      p.box(plain, 0xe6e5df, 0, 0, 0, w, t * 2, 0.01)
     })
   }
   const projector = (x: number, z: number, yaw: number) => {
@@ -185,7 +166,6 @@ export function teachingWall(
       for (let j = 0; j < 2; j++) {
         const x = s * (3.828 + j * 3.01)
         markerBoard(x, teaching - 0.21, Math.PI, 1.496, 2.783)
-        markerBoard(x, rear + 0.193, 0, 1.496, 2.783)
       }
     }
     for (let j = 0; j < 5; j++) {
@@ -203,7 +183,7 @@ export function teachingWall(
     }
   } else if (wide) {
     b.box(plain, 0xe7e8e3, 0, (floor + h) * 0.5, teaching - 0.141, width - 0.446, h - floor, 0.066)
-    const upper = width < 17
+    const upper = !number.startsWith('0')
     const woodPanels = !upper || number === '2208' || number === '2204'
     const pitch = (width - 1.225) / 3,
       w = Math.min(4.959, pitch - 0.64)
@@ -350,14 +330,19 @@ export function teachingWall(
         p.box(metal, 0xbeb5a0, 0, 1.024, 0.161, pitch - 0.451, 0.037, 0.146)
         p.box(metal, 0xf5f4ec, 0, 2.579, 0.146, pitch - 0.274, 0.09, 0.237)
         p.box(lamp, 0xfffbe7, 0, 2.534, 0.189, pitch - 0.338, 0.034, 0.16)
+        // The WRA renovation pairs a retractable screen with each board.
+        p.box(metal, 0xe2ded4, 0, 2.812, 0.151, pitch - 0.147, 0.153, 0.188)
+        p.box(metal, 0x353637, 0, 2.731, 0.223, pitch - 0.284, 0.035, 0.047)
+        for (const sign of [-1, 1])
+          p.box(wood, 0xbb8550, sign * (pitch / 2 - 0.118), 1.854, 0.086, 0.079, 1.771, 0.093)
         p.box(plain, 0xd9d8d1, 0.847, 1.056, 0.188, 0.137, 0.028, 0.035)
         p.box(plain, 0x665444, -0.522, 1.072, 0.18, 0.234, 0.059, 0.059)
       })
+      projector(k * pitch - Math.sin(turn) * (teaching - center), center, turn)
     }
-    projector(0, center, 0)
-    b.box(metal, 0x282424, 0, h - 0.125, teaching - 0.681, 4.917, 0.032, 0.089)
   } else {
-    screen(0, cy, teaching - 0.302, Math.PI, size)
+    // Tydings projects directly onto the wall.
+    if (!tyd) screen(0, cy, teaching - 0.302, Math.PI, size)
     for (const k of tyd ? [-1, 1] : [0]) projector(k * 2.567, rear + depth * 0.566, 0)
   }
   // Speaker faces, mounting bars and driver rings give a visible scale

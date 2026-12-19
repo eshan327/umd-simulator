@@ -90,7 +90,7 @@ export function floorRooms(b: CampusBuilding, floor: string) {
   }
   const hub = plan.halls?.hub
   if (hub) lecture(hub.number + ' · Lecture hall', hub)
-  for (const suite of plan.plan.suites) {
+  for (const suite of plan.mapped.suites) {
     // Unnumbered booths and Mitchell admissions have internal string IDs.
     const number = roomNumber.test(suite.number) ? suite.number : ''
     add(suite.title, number, suite.title, suite.lib?.access, suite.lib?.kind)

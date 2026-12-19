@@ -1,12 +1,12 @@
 # Inside the Mall buildings
 
-This build uses 68 playable destinations in 15 buildings. The [field guide](district.md#what-the-references-establish) links each building inventory, floor list and selected room photographs. The exhibits, signs, hardware and lesson slides are original. No university drawings or classroom photographs are packaged with the game.
+This build uses 68 playable destinations in 15 buildings. The [field guide](district.md#what-the-references-establish) links each building inventory, floor list and selected room photographs. The exhibits, signs and hardware are original. No university drawings or classroom photographs are packaged with the game.
 
 ## Scale of the named teaching rooms
 
 The area targets come from UMD Facilities Room Inventory. The room use filter separates a lecture room or classroom from adjacent records with the same prefix. Each [hall](../src/interiorProgram.ts) or [classroom](../src/teachingRooms.ts) definition stores its area in square feet. Multiplying by 0.09290304 gives the target in square metres.
 
-For the halls below, the simulation chooses a depth and divides that target by the depth to obtain the width. For smaller classrooms, [the layout calculation](../src/teachingFit.ts) compares possible widths and row counts using chair spacing, clear aisle width and the room envelope. Shallower rooms have a recessed approach. The cabinets, study areas and benches outside those rooms are inferred. The model rectangle therefore matches the target **by construction**. This is a scale check. Wall thickness, recessed corners, columns, side spaces and the university’s precise net area boundary remain uncertain. The widths, depths, ceiling heights, slopes, bank shapes and row counts are estimates. In particular, the two rooms on each ESJ level share an assumed depth. All dimensions below are rounded for display.
+For the halls below, the simulation chooses a depth and divides that target by the depth to obtain the width. For smaller classrooms, [the seating calculation](../src/teachingFit.ts) uses the frontage from the [floor plan](floor-registration.md) and compares row counts using chair spacing, clear aisle width and available depth. The cabinets, study areas and benches outside those rooms are inferred. The model rectangle therefore matches the target **by construction**. This is a scale check. Wall thickness, recessed corners, columns, side spaces and the university’s precise net area boundary remain uncertain. The widths, depths, ceiling heights, slopes, bank shapes and row counts are estimates. The paired ESJ theatres on each level share an estimated depth. Their position relative to each other and to the central hall follows the [public floor maps](esj-plan.md). All dimensions below are rounded for display.
 
 | Facilities record | Inventory ft² | Inventory and modeled rectangle m² | Model width × depth in m | Chairs | Modeled arrangement |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -15,8 +15,8 @@ For the halls below, the simulation chooses a depth and divides that target by t
 | [ESJ 1224](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,157 | 293.3 | 15.60 × 18.80 | 156 | 12 rows across six shared levels |
 | [ESJ 0202](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 6,410 | 595.5 | 24.47 × 24.34 | 334 | 14 rows across seven shared levels |
 | [ESJ 0224](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 5,176 | 480.9 | 19.76 × 24.34 | 244 | 13 rows across seven levels |
-| [ESJ 2204](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,566 | 331.3 | 17.62 × 18.80 | 156 | 10 rows of shared worktops with red pads |
-| [ESJ 2208](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,688 | 342.6 | 18.22 × 18.80 | 161 | 10 rows with dark tables and black chairs |
+| [ESJ 2204](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,566 | 331.3 | 18.41 × 18.00 | 156 | 10 rows of shared worktops with red pads |
+| [ESJ 2208](https://facilities.umd.edu/info-resources/building-inventory/bldg-226) | 3,688 | 342.6 | 19.03 × 18.00 | 161 | 10 rows with dark tables and black chairs |
 | [JMZ 0220](https://facilities.umd.edu/info-resources/building-inventory/bldg-034) | 2,328 | 216.3 | 13.82 × 15.65 | 170 | 3 front table arcs and 7 rear rows of theater seats |
 | [HJP 0226](https://facilities.umd.edu/info-resources/building-inventory/bldg-073) | 3,354 | 311.6 | 17.70 × 17.60 | 258 | 13 rows of red and black tablet chairs on a slope |
 | [SYM 0200](https://facilities.umd.edu/info-resources/building-inventory/bldg-076) | 1,245 | 115.7 | 10.65 × 10.86 | 99 | 9 rows of fixed tablets on a level floor |

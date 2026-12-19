@@ -14,8 +14,8 @@ export function fieldRecordings() {
       return undefined
     }
   }
-  return Promise.all([load('falls.mp3'), load('steps.wav'), load('hall.mp3')]).then(
-    ([water, shoes, crowd]) => {
+  return Promise.all([load('falls.mp3'), load('steps.wav')]).then(
+    ([water, shoes]) => {
       const steps: AudioBuffer[] = []
       if (shoes && shoes.duration >= 5.99) {
         const stride = shoes.sampleRate / 2
@@ -25,7 +25,7 @@ export function fieldRecordings() {
           steps.push(step)
         }
       }
-    return { water, steps, crowd, decoder }
+      return { water, steps, decoder }
     },
   )
 }

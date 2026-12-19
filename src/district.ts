@@ -160,7 +160,7 @@ export function district(
   function exterior() {
     if (!current) return player
     return {
-      ...toGround(returnAt, player.x, player.z - current.bridge),
+      ...toGround(returnAt, player.x, player.z - current.originZ),
       yaw: player.yaw + returnAt.yaw,
     }
   }
@@ -376,14 +376,11 @@ export function district(
     const r = current
     if (!r || r.floor === f || onCore !== 'lift' || doorsOpen < 0.97) return
     riding = {
-      code: r.building.code,
       from: r.floor,
       to: f,
-      passengers: riding?.passengers ?? [],
       progress: 0,
       phase: 'closing',
       offset: 0,
-      scene: get(r).shaft.lift,
     }
     rideTime = 0
     player.stop()
@@ -424,7 +421,6 @@ export function district(
         t.offset = 0
         t.phase = 'arrived'
         rideTime = 0
-        t.scene = get(next).shaft.lift
         transfer(
           next,
           exitFor(next) ?? returnAt,
@@ -438,11 +434,11 @@ export function district(
       }
     }
   }
-  function observe(npc: (code: string, floor: string) => boolean) {
+  function observe() {
     if (current) return
     let { door, d } = nearest()
     // Always take the closest sill at walking range. Farther back, keep a
-    // visible occupied lobby live if a different door is closer behind us.
+    // visible lobby live if a different door is closer behind us.
     const ax = Math.sin(player.yaw),
       az = Math.cos(player.yaw)
     if (d > 3.5 && d < lobbyRange && !autoWalk) {
@@ -455,7 +451,7 @@ export function district(
           range +
           clamp((0.76 - facing) * 28, 0, 36) -
           (next === portal ? 2.25 : 0) -
-          (next.amount > 0 || npc(next.code, next.floor) ? 2.25 : 0)
+          (next.amount > 0 ? 2.25 : 0)
         if (score < best) {
           best = score
           door = next
@@ -522,7 +518,7 @@ export function district(
     if (!onCore && (d > 6 || (d > 1.9 && !looking(stairEdge(r), r.zCore)))) return cancelLoad()
     // The two halves of the switchback have opposite directions. Prefer
     // the chosen room's floor while approaching, then follow the actual lane.
-    const goal = destination?.building === r.building ? destination.room.floor : undefined
+    const goal = destination?.building === r.building ? destination.room?.floor : undefined
     const dir =
       goal && goal !== 'Loft' && goal !== r.floor && !onCore
         ? Math.sign(floorHeight(r.building, goal) - floorHeight(r.building, r.floor))
@@ -531,8 +527,8 @@ export function district(
     if (next) return prepare(r.building, next.floor)
     cancelLoad()
   }
-  function updateDoors(dt: number, npc: (code: string, floor: string) => boolean) {
-    observe(npc)
+  function updateDoors(dt: number) {
+    observe()
     const eligible = current ? exitFor(current) : portal
     let near = false
     if (eligible) {
@@ -549,17 +545,15 @@ export function district(
     // Door leaves belong to the building, independent of which entry the
     // renderer is looking through. Continue every swing to its natural end.
     for (const door of doors) {
-      const active =
-        ((door === eligible && near) || npc(door.code, door.floor)) &&
-        ((door === eligible && !!current) || openNow(door.building))
+      const active = door === eligible && near && (!!current || openNow(door.building))
       if (!active && !door.hold && door.amount === 0) continue
       door.hold = active ? 1.35 : Math.max(0, door.hold - dt)
       door.open(clamp(door.amount + (door.hold > 0 ? 1.95 : -1.05) * dt, 0, 1))
     }
     return eligible
   }
-  function update(dt: number, walking: boolean, npc: (code: string, floor: string) => boolean) {
-    const eligible = updateDoors(dt, npc)
+  function update(dt: number, walking: boolean) {
+    const eligible = updateDoors(dt)
     if (walking) autoWalk = false
     if (autoWalk && eligible) {
       const out = !!current
@@ -613,9 +607,38 @@ export function district(
     parent.append(b)
     return b
   }
-  let destination: { building: CampusBuilding; room: RoomChoice } | undefined
+  let destination: { building: CampusBuilding; room?: RoomChoice; door: Door } | undefined
+  function clearDestination() {
+    destination = undefined
+  }
+  // A pin is a bearing, never a suggested path through a wall. Change its
+  // reference frame when the player steps through a door or changes floors.
+  function waypoint() {
+    if (!destination) return
+    const { building, room, door } = destination
+    if (!current) return { x: door.x, z: door.z, label: door.label }
+    // ESJ's ground and first-floor doors share a stairwell. The Loft
+    // has its own entrance and the only route to it is outside.
+    if (current.building !== building || (door.floor === 'Loft') !== (current.floor === 'Loft')) {
+      if (exitFor(current)) return { x: 0, z: current.bridge, label: 'Exit to Mall' }
+      return { x: liftEdge(current), z: current.zCore, label: 'Entrance floor ' + returnAt.floor }
+    }
+    if (!room) {
+      clearDestination()
+      return
+    }
+    if (room.floor !== current.floor)
+      return {
+        x: liftEdge(current),
+        z: current.zCore,
+        label: 'Floor ' + room.floor + ' · ' + (room.number || room.marker),
+      }
+    const m = current.markers.find((m) => m.label === room.marker)
+    if (m) return { x: m.x, z: m.z, label: room.label }
+    if (room.landing) return { x: current.spawn.x, z: current.spawn.z, label: room.label }
+  }
   const targetRoom = (b: CampusBuilding, f: string) =>
-    destination?.building === b && destination.room.floor === f ? destination.room : undefined
+    destination?.building === b && destination.room?.floor === f ? destination.room : undefined
   function floorMap(level: Level) {
     const { building: b, floor } = level
     return guide(
@@ -627,7 +650,7 @@ export function district(
       level !== current,
       targetRoom(b, floor),
       (room) => {
-        if (room) destination = { building: b, room }
+        if (room) destination = { building: b, room, door: entrance(b, floor)! }
         else if (targetRoom(b, floor)) destination = undefined
         for (const hint of section.querySelectorAll<HTMLElement>('#floors small')) {
           const selected = targetRoom(b, hint.parentElement!.dataset.floor!)
@@ -656,7 +679,7 @@ export function district(
     function choose(door: Door, room?: RoomChoice) {
       const b = door.building
       const remember = () => {
-        destination = room ? { building: b, room } : undefined
+        destination = { building: b, room, door }
       }
       summary.hidden = false
       const dx = door.x - pos.x,
@@ -699,7 +722,7 @@ export function district(
         () => {
           remember()
           menu.close()
-          notify(door.label + ' · ' + directions.textContent, 7200)
+          notify('Destination marked · X to clear', 2400)
         },
         'secondary',
       )
@@ -910,16 +933,13 @@ export function district(
       return true
     }
     if (current && action === 'Call elevator') {
-      const { floor, building } = current
+      const { floor } = current
       riding = {
-        code: building.code,
         from: floor,
         to: floor,
-        passengers: [],
         progress: 0,
         offset: 0,
         phase: 'opening',
-        scene: get(current).shaft.lift,
       }
       rideTime = 0
       return true
@@ -961,6 +981,8 @@ export function district(
   }
   return {
     floors,
+    waypoint,
+    clearDestination,
     exterior,
     interact,
     prompt,

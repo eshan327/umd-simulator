@@ -1,14 +1,6 @@
-# Student schedules
+# Classroom references from Testudo
 
-## Watching a class change
-
-Choose Wednesday, October 14, 2026. At 12:55 pm the GVPT170 group approaches Tydings Hall and moves through the lobby toward the stairs and elevator. Go to G and follow the west wing to Lecture hall. The lecture runs from 1 to 1:50 pm. Allow a few minutes after the bell for the group to stand up, file out, climb back up or ride the elevator and cross the entrance.
-
-On Thursday, October 15, the same hall hosts successive ECON200 groups. Watch students leave after 10:45 am or 12:15 pm, then advance the clock ten minutes to catch the next group arriving. On Friday, try following a GVPT170 student to a smaller discussion instead.
-
-## Fall 2026 sources
-
-The links in the first column open the University of Maryland’s public Testudo Schedule of Classes for term 202608. Times are local to College Park. Each row lists selected in-person meetings used by the simulation.
+These selected in-person meetings from the University of Maryland’s Fall 2026 Schedule of Classes help cross-check room addresses. They establish where a class was listed. Floor geometry, seating, availability and access need separate evidence. Times are local to College Park. The game does not simulate attendance or connect to Testudo.
 
 | Course                                                         | Section          | Days          | Time        | Building and room | Meeting        |
 | -------------------------------------------------------------- | ---------------- | ------------- | ----------- | ----------------- | -------------- |
@@ -28,15 +20,4 @@ The links in the first column open the University of Maryland’s public Testudo
 | [MATH140](https://app.testudo.umd.edu/soc/202608/MATH/MATH140) | 0111             | Mon, Wed, Fri | 09:00–09:50 | HJP 0226          | Lecture        |
 | [ANTH240](https://app.testudo.umd.edu/soc/202608/ANTH/ANTH240) | FC01             | Mon, Wed      | 18:00–19:15 | WDS 0104          | Evening class  |
 
-The [registrar’s 2026–27 academic calendar, page 4](https://www.registrar.umd.edu/sites/default/files/2026-03/2026-2027%20Registration%20Guide.pdf#page=4) sets the instructional period from August 31 through December 11. The timetable skips weekends, September 7, October 12–13 and November 25–29. Wednesday’s online HIST200 meeting and additional online work in SPAN103 produce no classroom arrivals. MATH140 discussions outside this district are omitted.
-
-## Simulation choices
-
-- A fixed roster of 432 fictional students includes nine [Friday discussion groups](student-life.md) sharing the GVPT170 lecture. The October 14 lecture has 183 simulated attendees. These counts, individual names, friendships, travel plans and attendance are fictional.
-- A course uses its listed building and floor. Room numbers beginning with 0 map to G. Each meeting in the sample schedule uses its numbered room. That includes the Friday sections in Tydings and Taliaferro 2100, which is outside the [general classroom index](room-photos.md). Building access, movement between floors and individual seats are approximations.
-- Walking routes, time for the elevator and small differences in arrival and departure affect when a person is visible. Advancing the clock preserves active delays. Rewinding rebuilds scheduled activity while retaining recognition for this session. Other routines and unnamed classes are illustrative year-round campus activity.
-- All meeting data ships locally in [studentCourses.ts](../src/studentCourses.ts). The simulator never connects to registration services or reads student records. Use Testudo for current course information.
-
-## Checks
-
-Run `node --test tests/studentLife.test.mjs tests/pedestrians.mjs` for timetable, route and room checks. With a local preview on port 4181, `node tests/social.mjs` walks to the south lawn and checks greetings, directions, recognition after time travel and the reset on reload.
+The [registrar’s 2026–27 academic calendar, page 4](https://www.registrar.umd.edu/sites/default/files/2026-03/2026-2027%20Registration%20Guide.pdf#page=4) sets the instructional period from August 31 through December 11.

@@ -63,42 +63,25 @@ try {
       bridge: 0,
       spawn: { z: -3 },
       zone: () => zone,
-      blocked: () => false,
       ceiling: 3.9,
       building: { code: 'MCK' },
       floor: '1',
     }
-    const people = Array.from({ length: 8 }, (_, i) => ({
-      id: 'p' + i,
-      x: 2 + (i % 2),
-      z: -6 - i * 0.7,
-      activity: i % 3 ? 'chatting' : 'studying',
-    }))
     function frame(i) {
       const t = i / 10
-      if (t < 6) s.update(59, 4.53, -6.55, t < 3 ? 1.57 : -1.57, t, [], null, 60)
-      else if (t < 16) s.update(59 - (t - 6) * 1.45, 4.53, -7 - (t - 6) * 2, 1.57, t, [], null, 51)
+      if (t < 6) s.update(59, 4.53, -6.55, t < 3 ? 1.57 : -1.57, t, null, 60)
+      else if (t < 16) s.update(59 - (t - 6) * 1.45, 4.53, -7 - (t - 6) * 2, 1.57, t, null, 51)
       else if (t < 27) {
         zone = t >= 22 ? 'Quiet reading room' : 'Entrance gallery'
         door.amount = Math.max(0, 1 - (t - 16) * 0.72)
-        s.update(0, 1.65, -(t - 16) * 1.45, 0, t, t < 21 ? people : [], hall, t - 16, door)
+        s.update(0, 1.65, -(t - 16) * 1.45, 0, t, hall, t - 16, door)
       } else if (t < 32) {
         zone = 'Elevator'
-        s.update(0, 1.6, -9, 0, t, [], hall, 9, door)
+        s.update(0, 1.6, -9, 0, t, hall, 9, door)
         if (i === 270) s.elevator('closing')
         if (i === 278) s.elevator('moving')
         if (i === 307) s.elevator('arrived')
-      } else
-        s.update(
-          0,
-          5,
-          85,
-          0,
-          t,
-          people.map((p) => ({ ...p, z: p.z + 92, activity: 'walking together' })),
-          null,
-          12,
-        )
+      } else s.update(0, 5, 85, 0, t, null, 12)
       if (t === 16 || t === 32) s.door(t === 16)
       if ((i % 5 === 1 && t > 6 && t < 26) || (t > 32 && i % 3 === 0))
         s.step(!(t >= 11 && t < 16), t > 32)

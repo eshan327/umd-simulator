@@ -30,9 +30,7 @@ export function entryInteriors(
     brass = 0xbd9665,
     oak = theme.wood
   const miller = code === 'ADM',
-    key = code === 'KEY',
-    esj = code === 'ESJ',
-    library = code === 'MCK'
+    key = code === 'KEY'
   const painted = miller ? 0xe6d8bb : key ? 0xf1e8d5 : 0xe3dfd3
   const start = bridge - 4.49
   function pilaster(x: number, z: number, w: number, d: number, color: number, fluted = false) {
@@ -179,6 +177,7 @@ export function entryInteriors(
       m.shadow(x, z, 0.812, 0.812)
     }
     cap(0, z, aisle * 2, 2.832, pale)
+    if (!entry) return
     // The covered passage beyond the main cross hall is distinctly narrower.
     for (const s of [-1, 1]) {
       const x = s * 2.155
@@ -200,63 +199,20 @@ export function entryInteriors(
     for (const x of [-3.625, 0, 3.625])
       for (let i = 0; i < 3; i++) b.box(lamp, 0xfbf8ec, x, h - 0.176, 0.51 + i * 4.2, 0.127, 0.061, 2.48)
     for (const s of [-1, 1]) {
-      const x = s * (aisle - 0.48)
-      for (const z of [cross - 0.44, -cross + 0.44]) {
+      const x = s * (aisle - 1.42)
+      for (const z of [cross - 0.44]) {
+        block(x, z, 0.706, 0.739)
         for (let row = 0; row < 26; row++)
           b.box(wood, 0xd5a66a, x, 0.288 + row * 0.132, z, 0.706, 0.054, 0.739)
       }
     }
-  }
-  if (esj) {
-    // Daylit timber-clad posts and slim storefront profiles. Leave
-    // clear glass between the posts along the collaborative classrooms.
-    for (const s of [-1, 1]) {
-      for (const z of [cross - 0.435, -cross + 0.435]) {
-        const x = s * (aisle - 0.39)
-        b.box(wood, 0xe9b780, x, h / 2, z, 0.595, h, 0.589)
-        for (const a of [-1, 1]) b.box(plain, 0x997448, x + 0.153 * a, h / 2, z, 0.009, h, 0.595)
-        b.box(metal, 0x989694, x, 0.055, z, 0.619, 0.11, 0.612)
-      }
-      if (!plan.halls?.west) continue
-      const end = bridge - 4.31
-      for (let z = cross + 0.22; z < end - 0.25; z += 1.43) {
-        const span = Math.min(1.406, end - z),
-          mid = z + span * 0.5,
-          x = s * (aisle - 0.178)
-        b.box(metal, 0xa7aaab, x, 1.606, z, 0.106, 3.212, 0.038)
-        b.box(m.glass, 0xa9b8bb, x, 1.634, mid, 0.016, 3.139, span)
-        for (const y of [0.054, 3.19]) b.box(metal, 0x676862, x, y, mid, 0.138, 0.072, span)
-        for (const y of [1.31, 1.36]) b.box(plain, 0xdedbd6, x, y, mid, 0.024, 0.029, span)
-      }
-    }
-    return
-  }
-  if (library) {
-    if (entry) {
-      for (const s of [-1, 1]) {
-        // Book sensors and a narrow strip of anti-slip metal on the threshold.
-        for (const u of [1.071, 2.26]) {
-          const x = s * u,
-            z = start - 0.12
-          b.box(metal, 0x888c89, x, 0.041, z, 0.121, 0.081, 0.917)
-          b.box(glass, 0xb7d1d7, x, 0.74, z, 0.036, 1.358, 0.801)
-          for (const t of [-1, 1]) b.box(plain, 0xc5c3b6, x, 0.721, z + t * 0.402, 0.082, 1.383, 0.071)
-          b.box(plain, 0xd0d5cc, x, 1.442, z, 0.083, 0.082, 0.864)
-          b.box(lamp, 0x5ead87, x, 1.482, z, 0.047, 0.009, 0.232)
-          block(x, z, 0.136, 0.913)
-          m.shadow(x, z, 0.37, 1.05)
-        }
-        for (const z of [-cross - 0.77, cross + 4.014]) pilaster(4.961 * s, z, 0.41, 0.389, 0xe6e3d5)
-      }
-    }
-    return
   }
   if (code === 'CHC') {
     vestibule(1.495, 2.533, true, 0xb6aba0)
     if (entry) {
       // The installer describes three double sheets against stone. An
       // original abstract contour print substitutes for the protected art.
-      const z = -cross + 0.037
+      const z = -1.117
       const relief = m.surfaceMap(
         pattern(768, 512, (ctx, r) => {
           for (let j = 0; j < 34; j++)
@@ -331,7 +287,7 @@ export function entryInteriors(
       for (const s of [-1, 1]) pilaster(s * 2.91, z, 0.391, 0.457, 0xe3dfc9)
     }
   }
-  if (code === 'TYD' && plan.court) {
+  if (code === 'TYD' && entry) {
     for (const z of [start, cross + 0.46]) {
       for (const s of [-1, 1]) pilaster(s * 2.351, z, 0.461, 0.46, 0xd5d2c9)
       b.box(plain, 0xe1dfda, 0, h - 0.121, z, 2 * aisle, 0.241, 0.51)
@@ -342,7 +298,7 @@ export function entryInteriors(
     for (const s of [-1, 1]) {
       const leaf = new Masonry()
       const x = 2.038 * s,
-        z = -cross + 0.604
+        z = plan.mapped.classrooms.find((room) => room.hall)!.door + 0.774
       leaf.box(wood, 0x98694e, 0, 1.193, 0, 1.413, 2.386, 0.11)
       for (const y of [0.21, 2.134]) leaf.box(metal, brass, 0, y, 0.071, 1.336, 0.031, 0.045)
       leaf.box(plain, 0x4e5659, 0, 1.574, 0.064, 0.33, 0.637, 0.021)

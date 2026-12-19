@@ -1,4 +1,8 @@
-import { planSpaces } from './roomPlan.ts'
+import { destinations } from './roomPlan.ts'
+import { libraryFloors } from './libraryPlan.ts'
+import { esjFloors } from './esjPlan.ts'
+import { registeredFloors } from './registeredFloors.ts'
+import { mappedPlan } from './mappedPlan.ts'
 import { teachingRooms, type TeachingRoom } from './teachingRooms.ts'
 import type { CampusBuilding } from './campus'
 
@@ -142,7 +146,7 @@ export type Hall = {
   profile: 'flat' | 'tiered' | 'slope'
   color: number
 }
-type TeachingPlan = { west?: Hall; east?: Hall; hub?: Hall; width: number; depth: number }
+type TeachingPlan = { west?: Hall; east?: Hall; hub?: Hall }
 const space = (
   number: string,
   inventoryFt2: number,
@@ -155,37 +159,28 @@ const space = (
 // UMD Facilities room inventories (110C lecture / 110B classroom). These are
 // area constraints, not measured linear dimensions. The depths, bank arrangements,
 // ceiling heights and furniture clearances are a reconstruction in metres.
-export function roomSpan(hall: Hall, depth: number) {
-  return (hall.inventoryFt2 * 0.09290304) / depth
-}
 const teachingPlans: Record<string, TeachingPlan> = {
-  'TYD-G': { west: space('0130', 4051, 502, 18, 'tablet', 'slope', 0x828586), width: 0, depth: 20.2 },
+  'TYD-G': { west: space('0130', 4051, 502, 18, 'tablet', 'slope', 0x828586) },
   'ESJ-G': {
     west: space('0202', 6410, 334, 14, 'group', 'tiered', 0x45444b),
     east: space('0224', 5176, 244, 13, 'group', 'tiered', 0x78212d),
-    width: 0,
-    depth: 24.34,
   },
   'ESJ-1': {
     west: space('1202', 3712, 132, 5, 'round', 'flat', 0xabc772),
     east: space('1224', 3157, 156, 12, 'table', 'tiered', 0xaa2434),
-    width: 0,
-    depth: 18.8,
   },
   'ESJ-2': {
     west: space('2204', 3566, 156, 10, 'group', 'tiered', 0x393c3e),
     east: space('2208', 3688, 161, 10, 'group', 'tiered', 0x393c3e),
-    width: 0,
-    depth: 18.8,
   },
-  'HJP-G': { west: space('0226', 3354, 258, 13, 'tablet', 'slope', 0xb72231), width: 0, depth: 17.6 },
-  'JMZ-G': { west: space('0220', 2328, 170, 10, 'table', 'slope', 0x364550), width: 0, depth: 15.65 },
-  'KEY-G': { west: space('0106', 2334, 240, 13, 'tablet', 'tiered', 0x93322d), width: 0, depth: 15 },
-  'SYM-G': { west: space('0200', 1245, 99, 9, 'tablet', 'flat', 0x435458), width: 0, depth: 10.86 },
-  'WDS-1': { west: space('1114', 688, 35, 5, 'mobile', 'flat', 0x665d61), width: 0, depth: 8.67 },
-  'TLF-1': { west: space('1101', 481, 32, 4, 'mobile', 'flat', 0x475342), width: 0, depth: 7.26 },
-  'SKN-G': { hub: space('0200', 3125, 280, 14, 'tablet', 'slope', 0x505562), width: 10.34, depth: 17.32 },
-  'MMH-1': { hub: space('1400', 2192, 193, 13, 'tablet', 'tiered', 0x444457), width: 12.91, depth: 15 },
+  'HJP-G': { west: space('0226', 3354, 258, 13, 'tablet', 'slope', 0xb72231) },
+  'JMZ-G': { west: space('0220', 2328, 170, 10, 'table', 'slope', 0x364550) },
+  'KEY-G': { west: space('0106', 2334, 240, 13, 'tablet', 'tiered', 0x93322d) },
+  'SYM-G': { west: space('0200', 1245, 99, 9, 'tablet', 'flat', 0x435458) },
+  'WDS-1': { west: space('1114', 688, 35, 5, 'mobile', 'flat', 0x665d61) },
+  'TLF-1': { west: space('1101', 481, 32, 4, 'mobile', 'flat', 0x475342) },
+  'SKN-G': { hub: space('0200', 3125, 280, 14, 'tablet', 'slope', 0x505562) },
+  'MMH-1': { hub: space('1400', 2192, 193, 13, 'tablet', 'tiered', 0x444457) },
 }
 function createPlan(b: CampusBuilding, floor: string) {
   const { code } = b,
@@ -196,39 +191,6 @@ function createPlan(b: CampusBuilding, floor: string) {
   const subject = theme.subjects[index % theme.subjects.length]
   const halls: TeachingPlan | undefined = teachingPlans[code + '-' + floor]
   const loft = floor === 'Loft'
-  const large = code === 'MCK' || code === 'ESJ' || code === 'HJP' || code === 'TYD'
-  const upperTydings = code === 'TYD' && (floor === '4' || floor === '5')
-  const court = code === 'SYM' || (code === 'TYD' && !upperTydings),
-    twinWings = code === 'JMZ' || court,
-    elbow = code === 'HJP' || code === 'TLF'
-  let columns =
-    upperTydings || (elbow && floor === '4')
-      ? 1
-      : ['ADM', 'CHC', 'LEE', 'MIT'].includes(code)
-        ? 3
-        : (large || (code === 'WDS' && !halls) || (code === 'SKN' && floor !== '4')) && !loft
-          ? 2
-          : 1
-  let roomWidth = twinWings
-    ? 12.92
-    : code === 'ADM'
-      ? 9.97
-      : loft
-        ? 8.25
-        : code === 'MCK'
-          ? 12.8
-          : columns === 2
-            ? 10.3
-            : 9.4 + (seed % 5)
-  let depth = twinWings
-    ? 16.65
-    : code === 'ADM'
-      ? 8.11
-      : loft
-        ? 7.5
-        : code === 'MCK'
-          ? 16.4
-          : 8.7 + ((seed * 11) % 6)
   const ceiling =
     code === 'TYD' && floor === 'G'
       ? 3.2
@@ -246,89 +208,32 @@ function createPlan(b: CampusBuilding, floor: string) {
               ? 3.96
               : 3.55
   let name = floors[code + '-' + floor] ?? (entry ? theme.name : subject)
-  const slots: (Room | undefined)[] = []
-  if (code === 'MCK') depth = ['2', '5'].includes(floor) ? 16.4 : 27
-  if (loft) depth = 12.22
-  if (code === 'WDS') {
-    roomWidth = 10.82
-    depth = floor === 'M' ? 6.88 : 7.36
-  }
-  if (upperTydings) {
-    roomWidth = 12.742
-    depth = 10.63
-  }
-  if (code === 'SKN' && floor !== 'G') {
-    roomWidth = 9.23
-    depth = floor === '4' ? 7.19 : 8.29
-  }
-  if (code === 'LEE' || code === 'MIT') {
-    roomWidth = code === 'LEE' ? 10.62 : 9.205
-    depth = code === 'LEE' ? 8.59 : 8.13
-  }
-  if (code === 'TLF') {
-    roomWidth = 13.1
-    depth = 12.435
-  } else if (elbow) {
-    roomWidth = floor === '4' ? 9.85 : 12.36
-    depth = floor === '4' ? 8.46 : floor === 'G' ? 16.74 : 13.78
-  }
-  if (code === 'CHC') {
-    roomWidth = 8.934
-    depth = 7.21
-  }
-  if (code === 'ESJ' && !loft) {
-    depth = 13.62
-    roomWidth = 13.59
-  }
-  if (halls) {
-    roomWidth = halls.west ? roomSpan(halls.west, halls.depth) / columns : halls.width
-    depth = halls.depth
-    if (halls.west) slots.push(room('auditorium', code === 'TYD' ? 'Lecture hall' : halls.west.number))
-    if (halls.east) slots.push(room('auditorium', halls.east.number))
-    if (halls.hub) name = halls.hub.number + '  ·  Lecture hall'
-  }
-  if (code === 'CHC' && floor === '2') slots[0] = room('seminar', '2113 · Conference room')
-  if (code === 'TLF' && floor === '2') slots[0] = room('seminar', '2100')
-  const classes = teachingRooms(code, floor)
-  if (classes.length) {
-    const fixed = Number(!!halls?.west) + Number(!!halls?.east)
-    const bays = (elbow ? 3 : 4) - fixed
-    columns = Math.max(columns, Math.ceil(classes.length / bays))
-    // Keep the main auditoria at inventory area even when subdividing
-    // the opposite wing. Preserve the connector and courtyard alignments.
-    if (code === 'KEY') roomWidth = 7.72
-    if (code === 'JMZ') {
-      roomWidth = columns === 3 ? 8.24 : 9.34
-      if (!halls) depth = floor === '1' ? 9.25 : 10.56
-    }
-    if (code === 'TYD' && !halls) {
-      roomWidth = 10.85
-      depth = 12.31
-    }
-    if (code === 'MMH' && !halls) {
-      roomWidth = 11.18
-      depth = 13.11
-    }
-    if (code === 'ESJ' && floor === '1') roomWidth = 11.1
-    if (code === 'ESJ' && floor === '2') {
-      columns = 1
-      roomWidth = roomSpan(halls!.east!, depth)
-    }
-    // Allow for larger inventory areas without shrinking seats or changing
-    // the principal hall spans. Only the outer wall of the side wing moves.
-    const required = Math.max(...classes.map((t) => (t.inventoryFt2 ?? 0) * 0.09290304))
-    if (required > roomWidth * depth) roomWidth = required / depth
-    if (entry && columns * bays > classes.length && !halls?.west) slots.push(undefined)
-    for (const teaching of classes) slots.push({ title: teaching.number, style: 'lecture', teaching })
-    if (code === 'ESJ' && floor === '1') slots.push(room('seminar', 'Huddle rooms'))
-  }
-  const plan = planSpaces(code, floor, depth, columns, roomWidth, elbow, halls?.west, halls?.east, slots)
-  const rooms = slots.filter((r): r is Room => !!r)
-  for (const suite of plan.suites) rooms.push(room('service', suite.title))
-  // The wall line includes the fitted suites beyond the regular teaching bays.
-  // Keep the playable landing and reference cameras in the same coordinate frame.
+  const slots: Room[] = []
+  if (halls?.west) slots.push(room('auditorium', code === 'TYD' ? 'Lecture hall' : halls.west.number))
+  if (halls?.east) slots.push(room('auditorium', halls.east.number))
+  if (halls?.hub) name = halls.hub.number + '  ·  Lecture hall'
+  if (code === 'CHC' && floor === '2') slots.push(room('seminar', '2113 · Conference room'))
+  if (code === 'TLF' && floor === '2') slots.push(room('seminar', '2100'))
+  for (const teaching of teachingRooms(code, floor))
+    slots.push({ title: teaching.number, style: 'lecture', teaching })
+  if (code === 'ESJ' && floor === '1') slots.push(room('seminar', 'Huddle rooms'))
+  const plate =
+    code === 'MCK'
+      ? libraryFloors[floor]
+      : code === 'ESJ'
+        ? esjFloors[floor]
+        : registeredFloors[code + '-' + floor]
+  if (!plate) throw new Error('Missing floor plan for ' + code + ' ' + floor)
+  const mapped = mappedPlan(plate, code, floor, destinations(code, floor), slots, [
+    halls?.west,
+    halls?.east,
+    halls?.hub,
+  ])
+  const { width: halfWidth, depth: halfDepth, bridge } = mapped
+  const rooms = slots.slice()
+  for (const suite of mapped.suites) rooms.push(room('service', suite.title))
   const aisle = halls?.hub
-    ? roomSpan(halls.hub, depth) / 2
+    ? mapped.classrooms.find((r) => r.hall === halls.hub)!.w / 2
     : loft
       ? 4.56
       : code === 'MCK'
@@ -337,35 +242,25 @@ function createPlan(b: CampusBuilding, floor: string) {
           ? 5.91
           : 5.44
   const cross = loft ? 2.61 : code === 'MCK' ? 3.64 : 3.12
-  const flank = twinWings ? 3.22 : 0
-  const halfWidth = aisle + plan.extent + flank
-  const halfDepth = cross + depth
-  const bridge = twinWings && !court ? cross + 6.16 : halfDepth
   const spawn = {
     x: 0,
     z: bridge - 3.16,
     yaw: 0,
-    pitch: twinWings || loft || halfDepth < 12.01 ? -0.01 : -0.08,
+    pitch: loft || halfDepth < 12.01 ? -0.01 : -0.08,
   }
   return {
-    frame: { aisle, cross, flank, halfWidth, halfDepth, bridge, spawn },
+    frame: { aisle, cross, halfWidth, halfDepth, bridge, spawn },
+    mapped,
     halls,
     theme,
     entry,
     index,
     seed,
     loft,
-    columns,
-    roomWidth,
-    depth,
     ceiling,
     rooms,
     slots,
-    plan,
     name,
-    twinWings,
-    court,
-    elbow,
   }
 }
 // Floor geometry is immutable. Stair and wayfinding queries reuse the same plan.

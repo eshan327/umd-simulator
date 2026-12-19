@@ -13,41 +13,69 @@ export const huddleRooms = [
   { number: '1230', places: 6, inventoryFt2: 169 },
   { number: '1232', places: 6, inventoryFt2: 164 },
 ]
-// Each bank ends at the outside wall. Place doors at the actual center
-// of each modeled room, including the longer ten-person room.
-export function huddlePlan(depth: number) {
-  const width = 3.956
-  const ends = [depth - 0.154, depth - 0.154]
+// Five huddles line the Campus Drive lobby. Two separate six-seat rooms
+// face into the atrium. Keep widths tied to the individual net areas.
+export function huddlePlan() {
+  const depth = 3.956
+  let cursor = -12.46
   return huddleRooms.map((room, index) => {
-    const bank = index < 4 ? 0 : 1
-    const d = (room.inventoryFt2 * 0.09290304) / width
-    ends[bank] -= d
-    return { ...room, side: bank === 0 ? -1 : 1, start: ends[bank], width, d }
+    const span = (room.inventoryFt2 * 0.09290304) / depth
+    const lobby = index < 5
+    const x = lobby ? cursor + span / 2 : -13.7
+    const z = lobby ? -27.93 : index === 5 ? 16.84 : 5.06
+    if (lobby) cursor += span + 0.04
+    return { ...room, x, z, depth, span, lobby }
   })
 }
 type Rect = (x: number, z: number, w: number, d: number) => void
 export function huddle(
-  b: Masonry,
-  m: ReturnType<typeof interiorMaterials>,
-  seats: IndoorSeat[],
-  block: Rect,
+  parent: Masonry,
+  palette: ReturnType<typeof interiorMaterials>,
+  floorSeats: IndoorSeat[],
+  barrier: Rect,
   marker: (x: number, z: number, w: number, d: number, title: string) => void,
-  x: number,
-  w: number,
-  depth: number,
-  cross: number,
+  rooms: ReturnType<typeof huddlePlan>,
+  batch: () => Masonry,
   h: number,
 ) {
-  const { glass, wood, plain, rug, metal, lamp } = m
+  const { glass, wood, plain, rug, metal, lamp } = palette
   const ink = 0x464a4b,
     aluminum = 0xa1a5a2
-  for (const [index, room] of huddlePlan(depth).entries()) {
-    const { number, places, side, start, width: part, d } = room
-    const a = -cross - start
-    const edge = x + side * (w / 2 - part)
-    const center = edge + (side * part) / 2,
-      z = a - d / 2
-    marker(center, z, part, d, number)
+  for (const [index, room] of rooms.entries()) {
+    const { number, places, depth: part, span: d, lobby, x, z: worldZ } = room
+    const angle = lobby ? Math.PI / 2 : 0
+    // The local room looks east through the door. Rotate the entire room,
+    // including contact shadows, chair stands and signs, into the lobby.
+    const at = (u: number, v: number) => (lobby ? [x + v, worldZ - u] : [x + u, worldZ + v])
+    const block: Rect = (u, v, w, d) => {
+      const [a, b] = at(u, v)
+      barrier(a, b, lobby ? d : w, lobby ? w : d)
+    }
+    const b = batch(),
+      seats: IndoorSeat[] = []
+    const a = d / 2,
+      edge = part / 2,
+      side = -1,
+      center = 0,
+      z = 0
+    marker(x, worldZ, lobby ? d : part, lobby ? part : d, number)
+    const m = {
+      shadow(u: number, v: number, w: number, d: number) {
+        const [a, b] = at(u, v)
+        palette.shadow(a, b, lobby ? d : w, lobby ? w : d)
+      },
+      sign(name: string, u: number, y: number, v: number, w: number, d: number, yaw: number) {
+        const [a, b] = at(u, v)
+        palette.sign(name, a, y, b, w, d, yaw + angle)
+      },
+    }
+    for (const [u, v, w, length] of [
+      [-edge, 0, 0.09, d],
+      [0, -a, part, 0.09],
+    ]) {
+      b.box(plain, 0xe9e6e1, u, h / 2, v, w, h, length)
+      block(u, v, w, length)
+    }
     b.box(rug, 0x666b68, center, 0.002, z, part - 0.098, 0.008, d - 0.11, 1.829)
     {
       b.box(plain, 0xe9e6e1, center, h / 2, a, part, h, 0.121)
@@ -125,6 +153,12 @@ export function huddle(
           room: number,
         })
       }
+    }
+    parent.append(b, x, 0, worldZ, angle)
+    for (const seat of seats) {
+      const [u, v] = at(seat.x, seat.z),
+        [standX, standZ] = at(seat.standX, seat.standZ)
+      floorSeats.push({ ...seat, x: u, z: v, standX, standZ, yaw: seat.yaw + angle })
     }
   }
 }

@@ -53,7 +53,7 @@ export function entryHardware(r: Level, d: ExteriorDoor) {
         Math.abs(q.z - r.bridge) > 0.05
       )
         continue
-      const pos = toGround(d, q.x, q.z - r.bridge)
+      const pos = toGround(d, q.x, q.z - r.originZ)
       const sill = q.y - q.height / 2
       const rise = elevation(pos.x, pos.z) - datum - sill
       if (rise < 0.08) continue

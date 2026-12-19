@@ -1,13 +1,11 @@
 @font-face {
   font-family: Serif4;
-  src: url('@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2')
-    format('woff2');
+  src: url('@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2') format('woff2');
   font-display: swap;
 }
 @font-face {
   font-family: Sans3;
-  src: url('@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2')
-    format('woff2');
+  src: url('@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2') format('woff2');
   font-display: swap;
 }
 
@@ -169,8 +167,7 @@ kbd {
 #notice,
 #journey,
 #welcome,
-.bottom,
-#dialogue {
+.bottom {
   position: fixed;
   color: white;
   text-shadow:
@@ -194,6 +191,90 @@ kbd {
 body[data-panel] #menuHandle {
   display: none;
 }
+#menuHandle {
+  opacity: 1;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+#menuHandle kbd {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0 0.34em;
+  line-height: 1.35;
+}
+#bearings {
+  position: fixed;
+  left: clamp(15px, 2vw, 38px);
+  bottom: clamp(16px, 3vh, 38px);
+  display: flex;
+  align-items: end;
+  gap: 1em;
+  color: white;
+  text-shadow: 0 1px 4px #16130d;
+}
+body:not(.minimap) #bearings,
+body[data-panel] #bearings,
+body:has(#pause:not([hidden]), dialog[open]) #bearings {
+  display: none;
+}
+#bearings::before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: -35% -26% -65% -40%;
+  background: radial-gradient(ellipse at 43% 75%, #10160fd9, transparent 65%);
+}
+#compass {
+  width: clamp(145px, 19vh, 206px);
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 3px 15px #19170857;
+}
+#radar {
+  width: 100%;
+  border-radius: inherit;
+  border: 3px solid var(--paper);
+}
+#compass:hover #radar {
+  border-color: var(--amber);
+}
+#wayfinding {
+  margin-bottom: 0.4em;
+  max-width: min(17em, 26vw);
+}
+#locality {
+  font:
+    500 1.34em/1.15 Serif4,
+    serif;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+#trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.62em;
+  font-size: 0.93em;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.24em;
+}
+#motion::before {
+  content: '·';
+  margin-right: 0.62em;
+}
+#unpin {
+  display: flex;
+  padding: 0;
+  font-size: 0.88em;
+  color: #ffdc82;
+  text-align: left;
+  font-weight: 620;
+  text-shadow: inherit;
+}
+#unpin:hover {
+  text-decoration: underline;
+}
 #stats {
   left: 12px;
   top: 12px;
@@ -203,14 +284,18 @@ body[data-panel] #menuHandle {
 #notice,
 #journey,
 #welcome,
-.bottom,
-#dialogue {
+.bottom {
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
 }
 #journey {
   top: 1.2em;
+}
+body.riding #notice {
+  top: 1.5em;
+  bottom: auto;
+  pointer-events: none;
 }
 #notice {
   bottom: 6em;
@@ -241,10 +326,8 @@ body[data-panel] #menuHandle {
     opacity: 1;
   }
 }
-body:has(#dialogue:not([hidden])) .bottom,
 body:has(#pause:not([hidden])) .bottom,
-body[data-panel] :is(.bottom, #welcome),
-#talk:not([hidden]) + #action {
+body[data-panel] :is(.bottom, #welcome) {
   display: none;
 }
 .bottom button,
@@ -255,37 +338,9 @@ body[data-panel] :is(.bottom, #welcome),
 .bottom button:hover {
   background: #1e1d188c;
 }
-.bottom kbd,
-#responses kbd {
+.bottom kbd {
   color: var(--amber);
   margin-right: 0.25em;
-}
-#dialogue {
-  bottom: 1.2em;
-  width: min(92vw, 37em);
-  font-size: 1.08em;
-}
-#dialogue strong {
-  color: #ffdfa1;
-}
-#dialogue p {
-  color: white;
-  margin: 0.16em 0 0.46em;
-  font-weight: 500;
-}
-#responses {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.24em;
-}
-#responses button,
-#responses select {
-  background: #171915de;
-  color: white;
-}
-#responses button:hover {
-  background: #151613;
 }
 #pause,
 #inspector,
@@ -677,7 +732,7 @@ td:first-child {
   --paper: #fff;
   --ink: #141311;
 }
-.contrast :is(.bottom, #dialogue, #notice, #welcome) {
+.contrast :is(.bottom, #notice, #welcome) {
   background: #131311;
   padding: 0.4em 0.8em;
 }
@@ -707,6 +762,9 @@ td:first-child {
     display: none;
   }
   #welcome {
+    width: 65vw;
+    white-space: normal;
+    text-wrap: balance;
     font-size: 0.9em;
   }
 }
@@ -716,6 +774,40 @@ td:first-child {
   }
 }
 
+@media (max-width: 930px), (max-height: 550px) {
+  #bearings {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.45em;
+    font-size: 0.88em;
+  }
+  #compass {
+    width: clamp(108px, 18vh, 146px);
+  }
+  #wayfinding {
+    margin-bottom: 0;
+    max-width: 40vw;
+  }
+  .bottom {
+    left: auto;
+    right: 1em;
+    transform: none;
+    max-width: 47vw;
+    white-space: normal;
+  }
+  #notice {
+    bottom: auto;
+    top: 23%;
+    width: 75vw;
+  }
+  #welcome {
+    left: 1em;
+    transform: none;
+    text-align: left;
+    width: 65vw;
+    white-space: normal;
+  }
+}
 body:has(dialog[open]) :is(.bottom, #welcome, #journey) {
   visibility: hidden;
 }

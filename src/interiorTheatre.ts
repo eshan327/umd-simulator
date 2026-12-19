@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { projection, type Lectern } from './lecture'
 import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
 import type { IndoorSeat } from './interiors'
@@ -21,7 +20,8 @@ export function theatre(
   h: number,
   hall: Hall,
   code: string,
-  orientation: 1 | -1 = 1,
+  orientation: 1 | -1,
+  windowSide: -1 | 0 | 1,
 ) {
   const { plain, wood, metal, rug, lamp } = m
   const b = new Masonry(),
@@ -149,9 +149,7 @@ export function theatre(
   block(0, teaching, width, 0.244)
   for (const s of [-1, 1]) {
     const wall = (edge - 0.102) * s
-    // West teaching rooms share the exterior wall. The two central auditoria
-    // and the narrower ESJ east rooms face internal partitions on both sides.
-    const exposed = orientation === 1 && ((s === -1 && origin < 0) || (s === 1 && hall.number === '2208'))
+    const exposed = s === windowSide
     block(wall, rear + depth / 2, 0.229, depth)
     if (exposed) {
       const n = tyd ? 6 : round ? 5 : Math.max(2, Math.round(depth / 3.96)),
@@ -181,7 +179,9 @@ export function theatre(
         const drop =
           (head - sill) *
           (round ? 0.046 : code === 'WDS' ? 0.713 : (tyd ? 0.29 : 0.19) + 0.109 * Math.sin(j * 7.91))
-        m.windowPane(origin + wall, (head + sill) / 2, z, win, head - sill, (-s * Math.PI) / 2, drop)
+        // Outer daylight apertures already follow the building envelope.
+        // These internal, shaded lights face the corridor or an outer bay.
+        b.box(m.glass, 0xe5ecec, wall, (head + sill) / 2, z, 0.019, head - sill, win)
         for (const y of [sill, head]) b.box(metal, 0x4b5052, wall, y, z, 0.139, 0.074, win)
         if (head - sill > 2.26) b.box(metal, 0x4b5052, wall, head - 0.599, z, 0.104, 0.046, win)
         b.box(metal, 0x4b5052, wall, (head + sill) / 2, z, 0.139, head - sill, 0.055)
@@ -439,15 +439,6 @@ export function theatre(
             : -Math.min(2.94, edge * 0.46)
   const deskW = round ? 0.938 : mobile ? 0.874 : tyd ? 1.485 : 1.178
   const deskZ = round ? rear + 2.281 + 2 * 3.206 : front - (mobile ? 1.083 : 1.346)
-  const lectern: Lectern = {
-    x: origin + orientation * consoleX,
-    y: teachingY,
-    z: orientation * (round ? deskZ + 0.66 : front - 0.71),
-    yaw: Math.PI + flip,
-    course: '',
-  }
-  ;(scene.userData.lecterns ??= []).push(lectern)
-  const projectionMaterial = m.screen(projection(code, hall.number, lectern))
   if (raised) {
     const gray = code === 'HJP'
     b.box(
@@ -580,23 +571,7 @@ export function theatre(
       block(x, z, 1.995, 0.581)
     }
   }
-  teachingWall(
-    b,
-    m,
-    code,
-    projectionMaterial,
-    width,
-    h,
-    rear,
-    teaching,
-    teachingY,
-    cy,
-    w,
-    round,
-    grade,
-    origin < 0 ? -1 : hall.number === '2208' ? 1 : 0,
-    hall.number,
-  )
+  teachingWall(b, m, code, width, h, rear, teaching, teachingY, cy, w, round, grade, windowSide, hall.number)
   if (code === 'MMH') {
     const x = consoleX - 1.406
     b.box(wood, 0x91573d, x, teachingY + 0.741, deskZ, 1.462, 0.053, 0.664)

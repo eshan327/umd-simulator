@@ -4,7 +4,6 @@ import { buildings } from '../src/campus.ts'
 import { huddleRooms } from '../src/huddle.ts'
 import { program } from '../src/interiorProgram.ts'
 import { connectorCode, districtRooms, entryFor, floorRooms, roomMatches } from '../src/roomCatalog.ts'
-import { meetings } from '../src/studentCourses.ts'
 import { areas } from '../src/visitAreas.ts'
 import { between, floorHeight, floorLayout, landing, progressAt } from '../src/floorLevels.ts'
 
@@ -30,7 +29,7 @@ test('Every inventory room and additional service has its own searchable floor m
         if (c.landing) assert.equal(c.number, '', id + ' numbered landing')
       }
       const expected = new Map()
-      for (const s of layout.plan.suites) expected.set(s.number, s.title)
+      for (const s of layout.mapped.suites) expected.set(s.number, s.title)
       for (const slot of layout.slots) {
         if (!slot) continue
         if (slot.title === 'Huddle rooms') for (const h of huddleRooms) expected.set(h.number, h.number)
@@ -53,7 +52,7 @@ test('Every inventory room and additional service has its own searchable floor m
         assert.equal(room.number, numbered ? key : '', query)
         assert.ok(!room.landing, query)
         assert.deepEqual(roomMatches(b, numbered ? key : marker, floor), [room], query)
-        if (measured.delete(key) || !layout.plan.suites.some((s) => s.number === key)) inventory++
+        if (measured.delete(key) || !layout.mapped.suites.some((s) => s.number === key)) inventory++
         else extras++
       }
       assert.equal(measured.size, 0, id + ' missing suite')
@@ -118,11 +117,6 @@ test('Building names, formatted addresses, program and visitor aliases resolve t
     'TLF passage': 'TLF Connector to Francis Scott Key Hall',
   }
   for (const [query, id] of Object.entries(examples)) assert.deepEqual(ids(query), [id], query)
-  for (const m of meetings) {
-    const id = m.building + ' ' + m.room
-    assert.deepEqual(ids(id), [id], id)
-    assert.equal(districtRooms(id)[0].room.floor, m.floor, id)
-  }
 })
 
 test('The floor guide, search and saved views agree on the 17 entrances', () => {

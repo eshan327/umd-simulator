@@ -33,14 +33,15 @@ test('Individual inventory matches have one room on a playable floor', () => {
       }
       const measured = new Map((areas[key] ?? []).map(([n, area]) => [n, area]))
       const seen = []
-      for (const q of layout.plan.suites) {
+      for (const q of layout.mapped.suites) {
         const id = key + ' ' + q.number
         assert.ok(q.w > 1.46 && q.d > 1.49, id)
         assert.ok(Math.abs(q.w * q.d - q.ft * 0.09290304) < 1e-5, id)
         const w = q.rotate ? q.d : q.w,
           d = q.rotate ? q.w : q.d
         assert.ok(
-          Math.abs(q.x) + w * 0.5 <= layout.plan.extent && Math.abs(q.z) + d * 0.5 <= layout.depth,
+          Math.abs(q.x) + w * 0.5 <= layout.frame.halfWidth &&
+            Math.abs(q.z) + d * 0.5 <= layout.frame.halfDepth,
           id,
         )
         for (const other of seen)

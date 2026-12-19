@@ -15,7 +15,13 @@ The [special room inventory](../src/libraryRooms.ts) covers **126 spaces**, incl
 | 7 | 27 | 1,808 | Carrels along three sides of the back wing |
 | **Total** | **126** | **23,999** | **124 numbered spaces and two named booths** |
 
-The floor maps show which rooms belong together. Widths, depths, spacing along the walls, entrances and routes between them are estimates. The simulator groups rooms into aisles to fit the playable shell. Some rooms face a different direction from their real counterparts. A number on a Facilities study area can also identify part of an open room. Published capacities describe real spaces. The [furniture](../src/libraryFurniture.ts) uses representative seating where there is less room to circulate, and only a subset of chairs offers a sit action. Equipment is decorative.
+## Matching the plans to the building
+
+The [seven modeled levels](../src/libraryPlan.ts) use the [first-floor visitor plan](https://www.lib.umd.edu/sites/default/files/2026-08/McK%20Map%20for%20Web%20-%20Floor%201%20%282026%29.png), the full visitor map above, the room inventory and the building footprint (shell 458078). The approximately 74 m wide east wing steps in to 54 m at the west wing. The lower entrance projects about 4.5 m from the facade. The upper east wall lines up with the main wing below. Across the seven levels the simulator locates 248 destinations, including the 126 spaces above, restrooms and numbered zones within larger open areas. Net areas give the size of each numbered zone. The guide shows which wall it belongs to and how it relates to adjacent spaces. The exact proportions, partitions, doors, columns, window bays and furniture positions are estimates.
+
+The [entrance and shared spaces](../src/libraryInterior.ts) use the same local coordinates as the rooms. From the east doors, the computer bank is to the left, popular reading ahead, and the [Footnotes storefront](https://sustainability.umd.edu/sites/default/files/inline-images/mckeldin.jpg) and seating to the right. The service counter faces the public computers across the main aisle. Walk through the bank of openings beyond it to reach the Idea Forum on the left and periodicals on the right. Individual carrels on the upper floors follow three sides of the west wing with gaps for alcoves.
+
+The visit uses one operating stair and elevator pair across floors. Staff volumes are closed or omitted. The guide simplifies open collections and does not locate every shelf, service door or accessory. Published capacities describe real rooms. The [furniture](../src/libraryFurniture.ts) leaves space for circulation, and only a subset of chairs offers a sit action. Equipment is decorative.
 
 ## From the entrance to the learning commons
 

@@ -110,7 +110,7 @@ run(
   'front',
   'south',
   'south',
-  'Past the public computers. Quiet study and the studio share the west end. The two glazed booths sit together near the east end, with the adaptive lab facing the Mall.',
+  'Past the public computers. Quiet study is on the south wall. The studio is farther west in the corner. The two glazed booths sit together near the east end, with the adaptive lab facing the Mall.',
   [
     space(
       '1113',
@@ -164,7 +164,7 @@ run(
   'back',
   'center',
   'inner',
-  'West of the periodicals lounge. The smaller financial support room occupies the far end of the forum.',
+  'South of the periodicals lounge. The smaller financial support room occupies the far end of the forum.',
   [
     space(
       '1221A',

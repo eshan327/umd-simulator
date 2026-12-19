@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 const files = readdirSync('dist', { recursive: true }).filter((f) => statSync(join('dist', f)).isFile())
 assert(files.includes('index.html') && files.includes('_headers') && files.includes('404.html'))
 assert(files.includes('assets/mown_turf.webp'), 'Missing lawn material')
-for (const recording of ['steps.wav', 'falls.mp3', 'hall.mp3'])
+for (const recording of ['steps.wav', 'falls.mp3'])
   assert(files.includes('assets/audio/' + recording), 'Missing audio file ' + recording)
 assert(files.length <= 20000, 'Too many files for Workers Free')
 let size = 0,

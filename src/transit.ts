@@ -6,18 +6,15 @@ import { floorHeight, floorLayout, landing } from './floorLevels'
 export { floorHeight } from './floorLevels'
 
 export type Ride = {
-  code: string
   from: string
   to: string
   progress: number
   offset: number
-  passengers: number[]
-  scene?: T.Scene
   phase: 'opening' | 'waiting' | 'closing' | 'moving' | 'arrived'
 }
 export type Level = Interior & { building: CampusBuilding; floor: string }
-export const liftEdge = (r: Level) => r.aisle - 1.82
-export const stairEdge = (r: Level) => -liftEdge(r)
+export const liftEdge = (r: Level) => r.liftX
+export const stairEdge = (r: Level) => r.stairX
 export function rideEase(p: number) {
   return p * p * (3 - 2 * p)
 }
@@ -287,7 +284,6 @@ export function core(r: Level) {
     },
     dispose() {
       for (const s of [shell, lift]) {
-        for (const child of [...s.children]) if (child.userData.students) child.removeFromParent()
         s.traverse((m) => {
           if (m instanceof T.Mesh) {
             m.geometry.dispose()

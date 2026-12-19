@@ -38,4 +38,4 @@ The [Tydings courtyard](https://econweb.umd.edu/~coughlin/Tydings.jpg) shows low
 
 The [survey notes](../study/SOURCES.md) describe the original footprints and terrain. Street alignment and the main roof planes come from those data. The [decorative geometry](../src/archDetail.ts), [entrance profiles](../src/entryGrade.ts) and [terraces](../src/archCourts.ts) are visual estimates. Side and rear bays, lettering, ornaments, light fixtures, exact stair counts and seasonal plantings remain approximate. Reflected scenery and stationary window interiors use procedural shading.
 
-Run `node --test --test-concurrency=1 tests/route.mjs tests/pedestrians.mjs tests/grade.test.mjs tests/exterior.mjs tests/exterior.test.mjs` to check the 17 doorways, western ESJ walk and stairs, library routes, outdoor seating, student routes, terrain seams and glass under changing light.
+Run `node --test --test-concurrency=1 tests/route.mjs tests/grade.test.mjs tests/exterior.mjs tests/exterior.test.mjs` to check the 17 doorways, western ESJ walk and stairs, library routes, outdoor seating, terrain seams and glass under changing light.

@@ -23,7 +23,6 @@ const css = output.find((item) => item.fileName.endsWith('.css')).source
 const text = (file) => readFileSync(file, 'utf8')
 const data = (file, mime) => 'data:' + mime + ';base64,' + readFileSync(file).toString('base64')
 const types = {
-  '.glb': 'model/gltf-binary',
   '.webp': 'image/webp',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
@@ -33,14 +32,7 @@ for (const file of readdirSync('public/assets', { recursive: true })) {
   const mime = types[extname(file)]
   if (mime) files[file.replaceAll('\\', '/')] = data('public/assets/' + file, mime)
 }
-const credits = [
-  'public/credits.txt',
-  'public/assets/people/CREDITS.txt',
-  'public/assets/people/Apache-2.0.txt',
-  'LICENSE',
-]
-  .map(text)
-  .join('\n\n')
+const credits = ['public/credits.txt', 'LICENSE'].map(text).join('\n\n')
 const js =
   'const __MALL_FILES__=' +
   JSON.stringify(files) +

@@ -20,8 +20,8 @@ function describe(room: AudioRoom, name: string): Zone {
   if (/covered portico|outdoors|terrace/i.test(name)) return outside
   if (/elevator|lift/i.test(name)) return { response: 'lift', surface: 'tile' }
   if (b?.floors && floor) {
-    const { plan, slots, halls } = program(b, floor)
-    const suite = plan.suites.find((r) => r.title === name)
+    const { mapped, slots, halls } = program(b, floor)
+    const suite = mapped.suites.find((r) => r.title === name)
     if (suite) {
       const { number, use, lib } = suite
       if (use.startsWith('030')) return { response: 'washroom', surface: 'tile' }

@@ -56,7 +56,7 @@ export function floorDatum(r: Level, d: ExteriorDoor) {
 }
 export function toCampus(out: T.PerspectiveCamera, c: T.PerspectiveCamera, r: Level, d: ExteriorDoor) {
   out.copy(c)
-  const pos = toGround(d, c.position.x, c.position.z - r.bridge)
+  const pos = toGround(d, c.position.x, c.position.z - r.originZ)
   // The outdoor pass must never see the underside of the triangulated
   // terrain. A sunken floor looks over the lip of a light well. Retain the
   // exact eye height at usable thresholds, including the swing of each door.
@@ -73,7 +73,7 @@ export function toCampus(out: T.PerspectiveCamera, c: T.PerspectiveCamera, r: Le
   out.updateMatrixWorld()
 }
 // Stencil apertures are tested against the existing depth buffer. This keeps the
-// scene behind jambs, nearby people, and the actual leaves during the swing.
+// scene behind jambs and the actual leaves during the swing.
 export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
   // Keep the same shaders on either side of the threshold. Restrict clipping
   // to the architecture so the terrain and skyline also show through side windows.
@@ -294,8 +294,7 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     let queue = prepared.get(level)
     if (!queue) {
       void renderer.compileAsync(level.scene, eye)
-      // Static architecture is batched by finish. Leave moving groups and
-      // student instances to their own passes. Warm one batch per frame.
+      // Static architecture is batched by finish. Warm one batch per frame.
       queue = level.scene.children.filter(
         (m): m is T.Mesh => m instanceof T.Mesh && !(m instanceof T.InstancedMesh),
       )

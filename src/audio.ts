@@ -1,6 +1,5 @@
 import { fieldRecordings, type Recordings } from './recordings'
 import { roomSamples, roomTone } from './roomTone'
-import type { Classmate } from './students'
 import { acoustics, footing, type AudioRoom, type Surface, type Response } from './audioZones'
 import { seeded } from './world'
 import { weather } from './conditions'
@@ -152,7 +151,7 @@ function birdCall(ctx: BaseAudioContext, rand: () => number) {
 }
 
 // Short original sound effects, synthesized once per visit. Envelopes are in seconds.
-function details(ctx: BaseAudioContext, rand: () => number, voices?: AudioBuffer) {
+function details(ctx: BaseAudioContext, rand: () => number) {
   function sample(len: number, fn: (t: number, w: number, low: number) => number) {
     const b = ctx.createBuffer(1, Math.ceil(rate * len), rate),
       pcm = b.getChannelData(0)
@@ -174,44 +173,8 @@ function details(ctx: BaseAudioContext, rand: () => number, voices?: AudioBuffer
       low * 0.12 * Math.sin(t * 4)
     )
   })
-  const pages = sample(
-    0.76,
-    (t, w, low) =>
-      (w - low) *
-      (0.34 * Math.exp(-(((t - 0.29) * 7) ** 2)) + 0.21 * Math.exp(-(((t - 0.54) * 23) ** 2))) *
-      (0.7 + 0.23 * Math.sin(t * 86)),
-  )
-  const keys = sample(0.92, (t, w, low) => {
-    const k = (t + 0.015 * Math.sin(28 * t) + 0.012 * Math.sin(t * 11)) % 0.127
-    return (w + low * 0.6) * Math.exp(-k * 137) * 0.62 + ring(k, 880, 87) * 0.09
-  })
   const splash = sample(0.3, (t, w, low) => (w - low) * Math.exp(-t * 19) * (0.6 + 0.36 * Math.sin(t * 127)))
-  const chair = sample(
-    0.53,
-    (t, w, low) => Math.sin(t * 5.85) * (0.52 * low + 0.09 * Math.sin(pi2 * (180 + 50 * t) * t) + 0.03 * w),
-  )
-  if (voices) return { latch, pages, keys, splash, chair, murmur: voices }
-  // Layer vowel-like resonances with varied pauses into a distant, unintelligible crowd.
-  const murmur = ctx.createBuffer(1, rate * 9, rate),
-    wave = murmur.getChannelData(0)
-  for (let i = 0; i < 12; i++) {
-    const pitch = 88 + rand() * 117
-    for (let at = rand(); at < 8.65; at += 0.13 + rand() ** 3 * 0.71) {
-      const f = pitch * (0.89 + rand() * 0.24),
-        dur = 0.12 + rand() * 0.22
-      const a = Math.round((350 + rand() * 350) / f),
-        b = Math.round((950 + rand() * 680) / f)
-      for (let j = 0; j < dur * rate; j++) {
-        const p = j / (dur * rate),
-          angle = ((pi2 * f * j) / rate) * (1 + 0.022 * Math.sin(5 * p))
-        wave[Math.floor(at * rate) + j] +=
-          0.048 *
-          Math.sin(p * Math.PI) ** 2 *
-          (0.57 * Math.sin(angle) + Math.sin(angle * a) + 0.43 * Math.sin(angle * b) + 0.14 * (rand() - 0.5))
-      }
-    }
-  }
-  return { latch, pages, keys, splash, chair, murmur }
+  return { latch, splash }
 }
 
 function bus(ctx: AudioContext, output: AudioNode) {
@@ -228,7 +191,7 @@ export class Soundscape {
   private ctx?: AudioContext
   private master?: GainNode
   private level = 0.6
-  private levels = [1, 1, 1]
+  private levels = [1, 1]
   private groups: GainNode[] = []
   private lowReflections?: BiquadFilterNode
   private late?: GainNode
@@ -241,20 +204,15 @@ export class Soundscape {
   private canopyX = 0
   private canopyZ = 0
   private pump?: ReturnType<typeof bus>
-  private hearing?: BiquadFilterNode
   private streams: Stream[] = []
+  private rolling?: { gain: GainNode; tire: AudioBufferSourceNode }
   private wind?: GainNode
   private rain?: GainNode
   private props?: ReturnType<typeof details>
-  private chatter?: ReturnType<typeof bus>
   private outdoor?: BiquadFilterNode
   private reflections?: GainNode
   private lastDoor = -10
-  private soft = false
   private indoors = false
-  private nextCheck = 0
-  private nextProp = 2
-  private nextSteps = new Map<string, { x: number; z: number; distance: number; at: number }>()
   private lastShoe = -1
   private floors?: ReturnType<typeof roomTone>
   private takes?: ReturnType<Soundscape['prepare']>
@@ -270,14 +228,8 @@ export class Soundscape {
   private lastT = 0
   private nextFoot = 0
   private random = seeded(431)
-  private falls: Point[]
 
-  constructor(
-    falls: Point[],
-    private paved: (x: number, z: number) => boolean = () => true,
-  ) {
-    this.falls = falls
-  }
+  constructor(private falls: Point[]) {}
 
   // Bake the slow noise layers and impact envelopes during startup. The
   // first pointer gesture only needs to attach the graph and resume audio.
@@ -290,9 +242,8 @@ export class Soundscape {
     return {
       water,
       steps,
-      crowd: takes.crowd,
       wind: noiseBed(ctx, rand, false),
-      props: details(ctx, rand, takes.crowd),
+      props: details(ctx, rand),
       showers: rainBed(ctx, rand),
       calls: Array.from({ length: 3 }, () => birdCall(ctx, rand)),
       rooms: roomSamples(ctx),
@@ -319,7 +270,7 @@ export class Soundscape {
       g.connect(master)
       return g
     })
-    const [landscape, , people] = this.groups
+    const [landscape] = this.groups
     const random = this.random
     const { water, wind, showers } = takes
     this.floors = roomTone(ctx, landscape, takes.rooms)
@@ -334,7 +285,7 @@ export class Soundscape {
     const reflections = (this.reflections = ctx.createGain())
     reflections.gain.value = 0
     // Filter each return before recirculating a small fraction of the long
-    // path. Empty rooms keep a brighter tail than occupied rooms or stacks.
+    // path. Hard surfaces keep a brighter tail than the stacks.
     const filter = (this.lowReflections = ctx.createBiquadFilter())
     filter.frequency.value = 5300
     filter.Q.value = -5
@@ -353,23 +304,18 @@ export class Soundscape {
       filter.connect(delay).connect(st).connect(master)
       if (lag > 0.08) delay.connect(late).connect(filter)
     }
-    const hearing = (this.hearing = ctx.createBiquadFilter())
-    hearing.frequency.value = 11800
-    hearing.Q.value = -4
-    hearing.connect(people)
-    this.chatter = bus(ctx, hearing)
-    loop(this.props.murmur, this.chatter.input, 1, 0)
     function loop(buffer: AudioBuffer, output: AudioNode, speed: number, offset: number) {
       const source = ctx.createBufferSource()
       source.buffer = buffer
       source.loop = true
       source.playbackRate.value = speed
       source.connect(output)
-      const length = buffer === takes.water ? 19.2 : buffer === takes.crowd ? 24 : buffer.duration
+      const length = buffer === takes.water ? 19.2 : buffer.duration
       const trim = Math.max(0, (buffer.duration - length) * 0.5)
       source.loopStart = trim
       source.loopEnd = buffer.duration - trim
       source.start(0, trim + (offset % length))
+      return source
     }
     // Two uncorrelated channels create a broad background outside the pools.
     for (const side of [-1, 1]) {
@@ -378,6 +324,14 @@ export class Soundscape {
       p.connect(this.wind)
       loop(wind, p, 1 + side * 0.063, side === 1 ? 5 : 0)
     }
+    const tireFilter = ctx.createBiquadFilter()
+    tireFilter.type = 'bandpass'
+    tireFilter.frequency.value = 510
+    tireFilter.Q.value = 0.67
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    tireFilter.connect(gain).connect(this.groups[1])
+    this.rolling = { gain, tire: loop(wind, tireFilter, 1, 2) }
     this.rain = ctx.createGain()
     this.rain.gain.value = 0
     this.closeRain = ctx.createBiquadFilter()
@@ -427,8 +381,8 @@ export class Soundscape {
     this.volume(this.level)
   }
 
-  mix(ambience: number, steps: number, voices: number) {
-    this.levels = [clamp(ambience), clamp(steps), clamp(voices)]
+  mix(ambience: number, steps: number) {
+    this.levels = [clamp(ambience), clamp(steps)]
     this.groups.forEach((group, i) =>
       group.gain.setTargetAtTime(this.levels[i], group.context.currentTime, 0.035),
     )
@@ -539,8 +493,6 @@ export class Soundscape {
     if (this.props) this.play(this.props.latch, 0.29, 0.12, inside ? 1 : 0.92, 6100)
     this.lastDoor = this.ctx?.currentTime ?? 0
     this.previousHour = undefined
-    this.nextProp = this.lastDoor + 2
-    this.nextSteps.clear()
   }
   // Preserve the recorded gap from heel to toe and avoid consecutive repeats.
   private shoe(hard: boolean, prev = -1) {
@@ -548,99 +500,15 @@ export class Soundscape {
     const pick = Math.floor(this.random() * (prev >= offset && prev < offset + 6 ? 5 : 6)) + offset
     return prev >= offset && pick >= prev ? pick + 1 : pick
   }
-  private soundOfPeople(
-    x: number,
-    z: number,
-    yaw: number,
-    now: number,
-    people: Classmate[],
-    room: AudioRoom | null,
-  ) {
-    if (!this.chatter || !this.props || now < this.nextCheck) return
-    this.nextCheck = now + 0.11
-    let screened = 0,
-      direct = 0,
-      crowd = 0,
-      balance = 0,
-      nearest = Infinity,
-      propPan = 0
-    for (const person of people) {
-      const dx = person.x - x,
-        dz = person.z - z,
-        d = Math.hypot(dx, dz, 0.9)
-      const pan = (0.9 * (dx * Math.cos(yaw) - dz * Math.sin(yaw))) / d
-      let level = 1 / (1 + 0.39 * d + 0.028 * d * d)
-      if (room) {
-        for (let j = 0.7; j < d - 0.65; j += 0.32)
-          if (room.blocked(x + (dx * j) / d, z + (dz * j) / d, 0.03)) {
-            screened += level
-            level *= 0.18
-            break
-          }
-      }
-      direct += level
-      const moving = /walk|heading|leaving/.test(person.activity)
-      const contribution =
-        level *
-        (person.activity === 'chatting' || person.activity === 'walking together'
-          ? 1.15
-          : moving
-            ? 0.29
-            : 0.085)
-      balance += pan * contribution
-      crowd += contribution
-      // Integrate actual distance. Entering a crowd cannot trigger a bank
-      // of footsteps, and a waiting walker makes no impacts.
-      if (d < 12 && moving) {
-        let walk = this.nextSteps.get(person.id)
-        if (!walk || now - walk.at > 0.45) {
-          walk = { x: person.x, z: person.z, distance: this.random() * 0.69, at: now }
-          this.nextSteps.set(person.id, walk)
-        }
-        const stride = Math.hypot(person.x - walk.x, person.z - walk.z)
-        walk.x = person.x
-        walk.z = person.z
-        walk.at = now
-        if (stride < 0.9) walk.distance += stride
-        if (walk.distance > 0.72) {
-          walk.distance -= 0.65 + this.random() * 0.12
-          // Sample at contact, even when a doorway separates the two finishes.
-          const surface = room
-            ? footing(room, person.x, person.z, acoustics(room, room.zone(person.x, person.z)))
-            : 'hard'
-          const carpet = surface === 'carpet'
-          const hard = !!room || (weather.snow < 0.51 && this.paved(person.x, person.z))
-          const cutoff = carpet ? 2350 : surface === 'tile' ? 11100 : 8600
-          this.play(
-            this.steps[this.shoe(hard)],
-            (0.32 * level * (carpet ? 0.55 : 1)) / Math.sqrt(1 + people.length * 0.035),
-            pan,
-            (0.86 + this.random() * 0.22) * (carpet ? 0.92 : 1),
-            cutoff / (1 + d * 0.18),
-            this.random() * 0.057,
-          )
-        }
-      }
-      if (d < nearest && !moving) {
-        propPan = pan
-        nearest = d
-      }
-    }
-    this.hearing?.frequency.setTargetAtTime(
-      540 + (3870 * direct) / (direct + screened * 4 + 0.001),
-      now,
-      0.085,
-    )
-    this.chatter.pan.setTargetAtTime(balance / (crowd + 0.01), now, 0.18)
-    this.chatter.gain.setTargetAtTime(Math.min(0.3, crowd * 0.29) * (this.soft ? 0.34 : 1), now, 0.36)
-    if (room && now > this.nextProp && nearest < 15) {
-      this.nextProp = now + 2 + this.random() * 7
-      const effect =
-        this.random() < 0.28 ? this.props.chair : this.random() < 0.55 ? this.props.pages : this.props.keys
-      this.play(effect, 0.19 / (1 + nearest * 0.24), propPan, 0.78 + this.random() * 0.42)
-    }
+  private previousRoll = 0
+  roll(speed: number) {
+    if (!this.rolling || !this.ctx || this.previousRoll === speed) return
+    this.previousRoll = speed
+    const { gain, tire } = this.rolling
+    const now = this.ctx.currentTime
+    gain.gain.setTargetAtTime(speed * 0.08, now, 0.07)
+    tire.playbackRate.setTargetAtTime(0.54 + speed * 0.23, now, 0.075)
   }
-
   step(paved: boolean, sprinting: boolean, stairs = false) {
     if (!this.steps.length) return
     const snow = this.indoors ? 0 : weather.snow
@@ -652,7 +520,7 @@ export class Soundscape {
     const rate = (sprinting ? 1.055 : 0.985) + (this.random() - 0.5) * 0.11
     const volume = (sprinting ? 0.63 : 0.43) * (0.91 + 0.17 * this.random()) * (1 - 0.33 * snow)
     const [weight, speed, cutoff] = carpet
-      ? [0.6, 0.92, 2350]
+      ? [0.51, 0.92, 2350]
       : stairs
         ? [1.11, 0.97, 9000]
         : this.indoors && this.surface === 'tile'
@@ -671,7 +539,6 @@ export class Soundscape {
     z: number,
     yaw: number,
     time: number,
-    people: Classmate[],
     room: AudioRoom | null,
     doorDistance: number,
     portal?: Portal | null,
@@ -695,7 +562,6 @@ export class Soundscape {
     const profile = acoustics(room, zone)
     const indoor = (this.indoors = profile.response !== 'outside')
     this.surface = room ? footing(room, x, z, profile) : 'hard'
-    this.soft = profile.response === 'study'
     // Upper floors keep the entry transform for their windows. An entrance
     // opening below must never expose the listener directly to the Mall.
     const sameLevel = !room?.floor || !portal?.floor || room.floor === portal.floor
@@ -705,17 +571,15 @@ export class Soundscape {
     const leak = indoor ? 0.055 + 0.9 * exposure + 0.085 / (1 + nearEntry) : 1
     const waterLeak = room && !portal ? 0 : leak
     const [reflective, cutoffHz, feedback] = roomResponses[profile.response]
-    this.floors?.(room, zone, people.length, exposure, profile.response)
-    const occupied = 1 / (1 + Math.min(people.length, 35) * 0.021)
+    this.floors?.(room, zone, exposure, profile.response)
     this.outdoor?.frequency.setTargetAtTime(indoor ? 460 + exposure * 10300 : 11800, now, 0.113)
     this.reflections?.gain.setTargetAtTime(
-      indoor ? reflective * occupied * (1 - 0.74 * exposure) : 0.003 + 0.04 * clamp(1 - doorDistance / 4),
+      indoor ? reflective * (1 - 0.74 * exposure) : 0.003 + 0.04 * clamp(1 - doorDistance / 4),
       now,
       0.113,
     )
-    this.lowReflections?.frequency.setTargetAtTime(cutoffHz * occupied, now, 0.16)
-    this.late?.gain.setTargetAtTime(feedback * occupied, now, 0.19)
-    this.soundOfPeople(x, z, yaw, now, people, room)
+    this.lowReflections?.frequency.setTargetAtTime(cutoffHz, now, 0.16)
+    this.late?.gain.setTargetAtTime(feedback, now, 0.19)
     // One broad emitter per cascade. Smooth the changing side, loudness and
     // brightness independently, including when fast travel moves the listener.
     let closest = Infinity,

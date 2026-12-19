@@ -14,6 +14,6 @@ The eight isolated bins sat in the lawn. [Paired collection stations](../src/sit
 
 ## Checks
 
-`node --test --test-concurrency=1 tests/route.mjs tests/pedestrians.mjs` checked all 17 entrance approaches, 84 outdoor seat round trips and 674 student routes. An additional local check sampled 27 short paths at intervals of up to 10 cm with a 26 cm player radius. These included the gaps between Miller bollards, the walks beside the collection stations and the central and side approaches at the three south-side halls. All were clear. The concrete and brick pads follow the terrain and use a shallow raised edge. Walking height remains the underlying ground surface.
+`node --test --test-concurrency=1 tests/route.mjs` checked all 17 entrance approaches and 84 outdoor seat round trips. An additional local check sampled 27 short paths at intervals of up to 10 cm with a 26 cm player radius. These included the gaps between Miller bollards, the walks beside the collection stations and the central and side approaches at the three south-side halls. All were clear. The concrete and brick pads follow the terrain and use a shallow raised edge. Walking height remains the underlying ground surface.
 
 I also checked seven close-up views of the new geometry in a separate software render. The fixture preview uses the campus height mesh and a neutral ground color. It omits the vegetation and buildings. No flag art or furniture model requires an external download.

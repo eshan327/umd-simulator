@@ -22,7 +22,7 @@ try {
     if (!r.ok() && r.status() > 399) errors.push(r.url())
   })
   page.on('console', (m) => {
-    if (m.type() === 'error' || m.text().includes('Unable to load the local student models'))
+    if (m.type() === 'error')
       errors.push(m.text())
   })
   page.on('pageerror', (e) => errors.push(e.message))

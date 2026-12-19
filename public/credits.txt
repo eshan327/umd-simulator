@@ -55,22 +55,18 @@ grid. The extension aligns the tiles horizontally to that grid and
 retains the original core. A simplified mesh renders the terrain.
 Local adjustments model steps, the sundial and fountain aprons.
 
-Campus life
------------
+Campus buildings
+----------------
 
-University of Maryland campus map, course schedule and classroom catalog
+University of Maryland campus map and classroom catalog
 https://maps.umd.edu/
-https://app.testudo.umd.edu/soc/202608/
 https://25live.collegenet.com/pro/umd#!/home/search/location/list
 https://www.facilities.umd.edu/info-resources/building-inventory
 
-Selected Fall 2026 meeting times and rooms come from Testudo for
-GVPT170, ECON200, HIST200, HIST250, HIST254, HIST467, SPAN103, MATH140
-and ANTH240. Public classroom listings and reference photographs
+Public classroom listings and reference photographs
 informed the modeled rooms, chair counts and exterior details.
-The students, instructors, conversations, friendships, attendance and
-individual trips are fictional. Building hours and floor layouts are
-simulated. Consult the university for current schedules and access.
+Building hours and floor layouts are simulated.
+Consult the university for current schedules and access.
 
 Art and sound
 -------------
@@ -119,29 +115,13 @@ https://freesound.org/people/Tom_Kaszuba/sounds/660254/
 Nox_Sound · Ambiance_Fountain_Small_Loop_Stereo.wav
 https://freesound.org/people/Nox_Sound/sounds/676173/
 
-hall.mp3 · IENBA · Small Crowd Walla
-https://freesound.org/people/IENBA/sounds/653920/
-
 These recordings are independent of the university. Web Audio adds wind,
-rain, birds, hourly chimes, ventilation, door and elevator sounds, chairs,
-pages and keyboards. Optional replies use device voices.
-
-tevy · Casual Walker and Hiker · CC0 1.0
-https://tevy.dev/models/casual-walker
-https://tevy.dev/models/hiker
-The figures use custom clothing colors, accessories, gestures and
-seated poses. For the exact files, see assets/people/CREDITS.txt.
+rain, birds, hourly chimes, ventilation, door and elevator sounds.
 
 Software, type and icons
 ------------------------
 
 Three.js · https://threejs.org/ · MIT
-Meshoptimizer · https://github.com/zeux/meshoptimizer · MIT
-KTX-Parse · https://github.com/donmccurdy/ktx-parse · MIT
-ZstdDec wrapper · https://github.com/donmccurdy/zstddec-wasm · MIT
-Zstandard decoder · https://github.com/facebook/zstd · BSD 3-Clause
-Basis Universal · https://github.com/BinomialLLC/basis_universal
-Apache License 2.0 · See assets/people/Apache-2.0.txt
 
 Source Sans 3 and Source Serif 4 · SIL Open Font License 1.1
 https://fontsource.org/fonts/source-sans-3
@@ -152,10 +132,8 @@ Lucide icons · https://lucide.dev/ · ISC and MIT for Feather portions
 License notices
 ---------------
 
-Three.js, Meshoptimizer, KTX-Parse and ZstdDec
+Three.js
 
-Copyright (c) 2016-2026 Arseny Kapoulkine (Meshoptimizer)
-Copyright (c) 2020 Don McCurdy (KTX-Parse and ZstdDec)
 The MIT License
 
 Copyright © 2010-2026 three.js authors
@@ -177,37 +155,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
-BSD License
-
-For Zstandard software
-
-Copyright (c) 2016-present, Yann Collet, Facebook, Inc. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification,
-are permitted provided that the following conditions are met:
-
- * Redistributions of source code must retain the above copyright notice, this
- list of conditions and the following disclaimer.
-
- * Redistributions in binary form must reproduce the above copyright notice,
- this list of conditions and the following disclaimer in the documentation
- and/or other materials provided with the distribution.
-
- * Neither the name Facebook nor the names of its contributors may be used to
- endorse or promote products derived from this software without specific
- prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Lucide and Feather icons
 

@@ -59,7 +59,7 @@ try {
     await sample()
     const back = await turn(-1)
     console.log(name, { first, back })
-    // Small uploads for new people or props are independent of the tiles.
+    // Small uploads for new props are independent of the tiles.
     assert.ok(back.bytes < 1_000_000, name + ' reloaded static buffers on return')
     assert.deepEqual(errors, [])
   }

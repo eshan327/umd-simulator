@@ -16,7 +16,6 @@ function texture(
   q: number,
   cutoff: number,
   channels: number,
-  movement: boolean,
 ) {
   const n = Math.round(seconds * rate)
   const buffer = ctx.createBuffer(channels, n, rate)
@@ -41,12 +40,10 @@ function texture(
     let power = 0
     for (let i = 0; i < n + overlap; i++) {
       if (i === next) {
-        // Short distant clothing/paper movements are distinct from speech
-        // and the nearby one-shot chair and key sounds in the main mixer.
-        target = movement ? 0.55 + 1.24 * rand() ** 3 : 0.88 + 0.24 * rand()
-        next += Math.floor(rate * (movement ? 0.07 + rand() * 0.44 : 0.63 + rand() * 2.71))
+        target = 0.88 + 0.24 * rand()
+        next += Math.floor(rate * (0.63 + rand() * 2.71))
       }
-      envelope += (target - envelope) * (movement ? 0.0014 : 0.00012)
+      envelope += (target - envelope) * 0.00012
       const x = rand() - 0.5
       const y = c * (x - x2) + a * y1 - b * y2
       x2 = x1
@@ -80,33 +77,30 @@ function profile(room: AudioRoom, zone: string, response: Response) {
   // A broad low band stays centered. Diffuse stereo air widens high rooms.
   // The elevator favors its compact fan over sound from the corridor.
   const height = unit(((room.ceiling ?? 3.5) - 2.9) / 1.6)
-  const [db, air, motion, ductRate, airRate] =
+  const [db, air, ductRate, airRate] =
     response === 'lift'
-      ? [-50, 0.33, 0.09, 1.34, 0.81]
+      ? [-50, 0.33, 1.34, 0.81]
       : response === 'corridor'
-        ? [-50.9, 1.31, 0.39, 0.88, 1.09]
+        ? [-50.9, 1.31, 0.88, 1.09]
         : response === 'lecture'
-          ? [-51.2, 0.68, 0.73, 0.78, 0.89]
+          ? [-51.2, 0.68, 0.78, 0.89]
           : response === 'study'
-            ? [-52.4, 0.49, 0.22, 1.04, 0.77]
-            : [-51.5, 0.84, 0.42, 1, 1]
+            ? [-52.4, 0.49, 1.04, 0.77]
+            : [-51.5, 0.84, 1, 1]
   return {
     db,
     air: air * (0.92 + 0.24 * height),
-    motion,
     rates: [
       ductRate * (1 + 0.21 * variation),
       airRate * (0.94 + 0.12 * height - 0.12 * variation),
-      1 + 0.18 * variation,
     ],
   }
 }
 
 export function roomSamples(ctx: BaseAudioContext) {
   return [
-    texture(ctx, 3427, 5.71, 148, 1.27, 310, 1, false),
-    texture(ctx, 2029, 7.43, 585, 0.63, 1680, 2, false),
-    texture(ctx, 7873, 10.19, 1210, 0.79, 2140, 2, true),
+    texture(ctx, 3427, 5.71, 148, 1.27, 310, 1),
+    texture(ctx, 2029, 7.43, 585, 0.63, 1680, 2),
   ]
 }
 export function roomTone(ctx: BaseAudioContext, output: AudioNode, samples: AudioBuffer[]) {
@@ -126,9 +120,8 @@ export function roomTone(ctx: BaseAudioContext, output: AudioNode, samples: Audi
     previousZone = ''
   let tone: ReturnType<typeof profile>
   let lastDoor = -1,
-    lastLoad = -1,
     lastTime = -1
-  return (room: AudioRoom | null, zone: string, people: number, exposure: number, response: Response) => {
+  return (room: AudioRoom | null, zone: string, exposure: number, response: Response) => {
     const now = ctx.currentTime
     if (!room || response === 'outside') {
       if (previous) {
@@ -143,10 +136,9 @@ export function roomTone(ctx: BaseAudioContext, output: AudioNode, samples: Audi
     }
     const hour = weather.hour
     const day = unit((hour - 5.25) / 2.5) * unit((23.5 - hour) / 3)
-    const load = Math.sqrt(unit(people / 32)),
-      door = unit(exposure)
+    const door = unit(exposure)
     const changed = previous !== room || zone !== previousZone
-    if (!changed && Math.abs(door - lastDoor) < 0.007 && load === lastLoad && Math.abs(day - lastTime) < 0.01)
+    if (!changed && Math.abs(door - lastDoor) < 0.007 && Math.abs(day - lastTime) < 0.01)
       return
     if (changed) {
       tone = profile(room, zone, response)
@@ -156,16 +148,13 @@ export function roomTone(ctx: BaseAudioContext, output: AudioNode, samples: Audi
       layers.forEach((layer, k) => layer.source.playbackRate.setTargetAtTime(tone.rates[k], now, 0.39))
     }
     lastDoor = door
-    lastLoad = load
     lastTime = day
-    const air = tone.air * (0.81 + 0.19 * day) * (1 - 0.23 * load)
-    const motion = tone.motion * load
-    const db = tone.db + 0.47 * day + 2.87 * motion
+    const air = tone.air * (0.81 + 0.19 * day)
+    const db = tone.db + 0.47 * day
     // Equal-power mix of independent unit-calibrated buffers. The parent
     // ambience and master controls remain downstream of these gains.
-    const level = (10 ** (db / 20) * (1 - 0.9 * door)) / (reference * Math.hypot(1, air, motion))
+    const level = (10 ** (db / 20) * (1 - 0.9 * door)) / (reference * Math.hypot(1, air))
     layers[0].volume.setTargetAtTime(level, now, 0.18)
     layers[1].volume.setTargetAtTime(level * air, now, 0.18)
-    layers[2].volume.setTargetAtTime(level * motion, now, 0.27)
   }
 }

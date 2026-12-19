@@ -13,7 +13,6 @@ export const climate = {
   season: 'autumn' as Season,
   sky: 'clear' as Sky,
   cycle: true,
-  busy: true,
 }
 const { smoothstep, lerp } = T.MathUtils
 const color = (n: number) => new T.Color(n)

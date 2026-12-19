@@ -87,6 +87,8 @@ export class Walker {
   pitch = 0
   vx = 0
   vz = 0
+  scooter = false
+  runLock = false
   private sitting: Seat | null = null
   get seat() {
     return this.sitting
@@ -113,6 +115,7 @@ export class Walker {
   place(p: Pose) {
     if (!this.clear(p.x, p.z)) return false
     this.stop()
+    this.scooter = false
     this.seat = null
     this.x = p.x
     this.z = p.z
@@ -151,7 +154,31 @@ export class Walker {
     this.pitch = -0.13
     return true
   }
-  // Fixed steps cap displacement at 7.5 cm. Resolve axes separately to slide along a wall.
+  // Reserve the front wheel's path as well as the rider's. A fixed 60 Hz
+  // substep covers at most 12 cm, shorter than the wheel collision radius.
+  ride(throttle: number, brake: boolean, paved: boolean, dt: number) {
+    const speed = Math.hypot(this.vx, this.vz)
+    const cap = paved ? 7 : 3.3
+    const target = brake || throttle <= 0 ? 0 : cap
+    const rate = brake || throttle < 0 ? 8 : speed > cap ? 4 : throttle ? 3.2 : 1.55
+    const next = speed + clamp(target - speed, -rate * dt, rate * dt)
+    if (!next) return this.stop()
+    const dx = -Math.sin(this.yaw),
+      dz = -Math.cos(this.yaw)
+    const x = this.x + dx * next * dt,
+      z = this.z + dz * next * dt
+    if (
+      !this.clear(x, z) ||
+      !this.clear(x + dx * 0.38, z + dz * 0.38) ||
+      !this.clear(x + dx * 0.76, z + dz * 0.76)
+    )
+      return this.stop()
+    this.x = x
+    this.z = z
+    this.vx = dx * next
+    this.vz = dz * next
+  }
+  // Resolve axes separately to slide along a wall.
   step(forward: number, side: number, run: boolean, dt: number) {
     if (this.seat) return 0
     const k = (run ? 4.5 : 1.45) / Math.max(1, Math.hypot(forward, side)),
@@ -182,7 +209,7 @@ export class Walker {
 export class Adaptive {
   level = 2
   // Spend sustained spare time on Retina resolution only. Do not change
-  // population, shader variants, shadows or scene detail above high.
+  // shader variants, shadows or scene detail above high.
   retina = false
   private hold = 0
   auto = true

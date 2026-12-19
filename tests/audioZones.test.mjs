@@ -12,7 +12,7 @@ test('numbered facilities use their room type and floor finish', (t) => {
     for (const floor of building.floors) {
       const room = { building, floor, bridge: 6 }
       const layout = program(building, floor)
-      for (const { title, use } of layout.plan.suites) {
+      for (const { title, use } of layout.mapped.suites) {
         const zone = acoustics(room, title)
         if (use.startsWith('030')) assert.deepEqual(zone, { response: 'washroom', surface: 'tile' }, title)
         if (/^(31|41|42|43)/.test(use))

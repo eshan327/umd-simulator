@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { climate } from './environment'
-import type { projection } from './lecture'
 import { Masonry, pattern, surfacePattern } from './archMesh'
 import { weather } from './conditions'
 import type { Wing } from './interiorProgram'
@@ -567,15 +566,8 @@ export function interiorMaterials(
     ctx.restore()
     signs.needsUpdate = true
   }
-  const projectors: Array<() => void> = []
-  function screen(projector: ReturnType<typeof projection>) {
-    textures.push(projector.map)
-    projectors.push(projector.update)
-    return keep(projector.material)
-  }
   function update() {
     clockFace()
-    for (const project of projectors) project()
     day.value = weather.day
     const { sun, rain, snow, mist } = weather,
       c = Math.cos(yaw),
@@ -594,6 +586,10 @@ export function interiorMaterials(
     pane.color.setRGB(0.33 + 0.14 * a, 0.39 + 0.19 * a, 0.42 + 0.2 * a)
   }
   return {
+    screen(map: T.Texture) {
+      textures.push(map)
+      return keep(new T.MeshBasicMaterial({ map, toneMapped: false }))
+    },
     surfaceMap(texture: T.Texture, roughness = 0.81) {
       textures.push(texture)
       return litSurface(texture, roughness)
@@ -612,7 +608,6 @@ export function interiorMaterials(
     bays,
     shelf,
     ceiling,
-    screen,
     shadow,
     sign,
     art,

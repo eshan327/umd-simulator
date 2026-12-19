@@ -23,6 +23,8 @@ const bundle = async () => {
           if (id === entry)
             return `
           export { buildings } from '/src/campus'
+          export { program } from '/src/interiorProgram'
+          export { librarySetback } from '/src/libraryPlan'
           export { fronts,stairSection,toe } from '/src/entryGrade'
           export { world as channel, edges, pavement, tread } from '/src/basinGrade'
           export { Scene, Texture, TextureLoader, Raycaster, Vector3, PerspectiveCamera } from 'three'
@@ -86,7 +88,10 @@ function checkRoutes() {
     const doors = arch.doors.filter((d) => d.code === building.code)
     for (const floor of building.floors) {
       const door = doors.find((d) => d.floor === floor) ?? doors.find((d) => d.floor === building.entryFloor)
-      const room = { building, floor, bridge: 13 }
+      const { bridge } = window.Mall.program(building, floor).frame
+      const setback =
+        building.code === 'MCK' && building.entryFloor !== floor ? window.Mall.librarySetback : 0
+      const room = { building, floor, bridge, originZ: bridge + setback }
       for (const x of [-18, 0, 18])
         for (const dz of [0, -5, -16, -25]) {
           eye.position.set(x, 1.65, room.bridge + dz)
@@ -94,7 +99,7 @@ function checkRoutes() {
           const pos = projected.position
           const local = atDoor(door, pos)
           const tag = building.code + ' ' + floor + ' at ' + x + ',' + dz
-          check(Math.hypot(local.x - x, local.z - dz) < 1e-6, 'Window registration ' + tag)
+          check(Math.hypot(local.x - x, local.z - dz + setback) < 1e-6, 'Window registration ' + tag)
           check(pos.y > elevation(pos.x, pos.z), 'Sightline below terrain ' + tag)
           if (floor === door.floor && x === 0 && dz === 0)
             check(Math.abs(pos.y - door.y - 1.65) < 1e-6, 'Door height ' + tag)
@@ -171,7 +176,7 @@ function checkRoutes() {
       surface(h.x, h.z).toFixed(2)
     )
   })
-  // Test every physical seat, including the one reserved for a student during normal play.
+  // Test every physical seat.
   check(pool.seats.length > 0, 'Missing fountain seats')
   for (const seat of [...pool.seats, ...details.seats, ...arch.chairs]) {
     const p = { x: seat.standX, z: seat.standZ, yaw: seat.yaw, pitch: 0 }

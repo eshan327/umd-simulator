@@ -28,11 +28,9 @@ for (const folder of sources) {
     const group = b?.code ?? 'Mall'
     const programHere = b && floor && program(b, floor)
     const room = parts.join(' ')
-    const spot = programHere && kind === 'bay' && programHere.slots[Number(parts.at(-1)) - 1]
     const labels = {
       landing: 'Landing',
-      bay: spot?.title,
-      suite: programHere && programHere.plan.suites.find((v) => v.number === room)?.title,
+      suite: programHere && programHere.mapped.suites.find((v) => v.number === room)?.title,
       room,
       stop: room,
       studio: 'Studio ' + room,

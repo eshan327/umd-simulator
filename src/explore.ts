@@ -1,8 +1,6 @@
-import { fallRecess, todaysMeetings } from './studentCourses'
 import { addDay } from './campus'
 import type { District } from './district'
 import { asset } from './assets'
-import type { createStudents } from './students'
 import { climate as live } from './environment'
 import { clamp, campusBounds, arrivals, type Walker } from './world'
 import { el, input, notify, value, menu } from './menu'
@@ -14,7 +12,6 @@ export function explore(
   onJump: () => void,
   travel: (n: number) => void,
   campus: District,
-  students: Pick<ReturnType<typeof createStudents>, 'timeJump' | 'setPreview'>,
 ) {
   const { west, east, north, south } = campusBounds
   let climate = live
@@ -25,9 +22,7 @@ export function explore(
     timeZone: 'UTC',
   })
   function release() {
-    if (climate === live) return
     climate = live
-    students.setPreview(false)
   }
   function setTime() {
     const inside = campus.room
@@ -36,10 +31,8 @@ export function explore(
       saved = null
       setLens(value('fov'))
     }
-    const shift = climate.date.localeCompare(live.date) || climate.hour - live.hour
     Object.assign(live, climate)
     release()
-    if (shift) students.timeJump(shift < 0 ? 'rewind' : 'forward')
     onJump()
     dismiss()
   }
@@ -107,24 +100,10 @@ export function explore(
     if (document.activeElement !== input('date')) input('date').value = climate.date
     input('hour').value = String(Math.floor(60 * climate.hour + 1e-6) % 1440)
     input('cycle').checked = climate.cycle
-    input('busy').checked = climate.busy
     input('season').value = climate.season
     showValue('hour', format(climate.hour))
     el('day').textContent = dayFormat.format(new Date(climate.date + 'T12:00Z'))
-    const rewind = climate.date < live.date || (climate.date === live.date && climate.hour < live.hour)
-    el('timeHint').textContent = rewind ? 'Rewinding resets events.' : 'Paused at ' + format(live.hour)
-    const room = campus.room
-    const end =
-      room &&
-      todaysMeetings(climate.date).find(
-        (m) =>
-          m.building === room.building.code &&
-          m.floor === room.floor &&
-          m.start <= climate.hour * 60 &&
-          m.end > climate.hour * 60 + 0.001,
-      )
-    el('nextClass').textContent = end ? 'Class ends ' + format(end.end / 60) : 'Next class change'
-
+    el('timeHint').textContent = 'Paused at ' + format(live.hour)
     times.forEach((b) =>
       b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.hour) - climate.hour) < 0.02)),
     )
@@ -162,7 +141,6 @@ export function explore(
     if (photo) release()
     else if (climate === live) {
       climate = { ...live }
-      students.setPreview(true)
       el('advanced').hidden = true
       el('clockDetails').setAttribute('aria-expanded', 'false')
     }
@@ -212,35 +190,6 @@ export function explore(
     labels()
   }
   input('date').onchange = () => goTo(input('date').value, climate.hour)
-  el('nextClass').onclick = () => {
-    const room = campus.room
-    const active =
-      room &&
-      todaysMeetings(climate.date).find(
-        (m) =>
-          m.building === room.building.code &&
-          m.floor === room.floor &&
-          m.start <= climate.hour * 60 &&
-          m.end > climate.hour * 60 + 0.001,
-      )
-    if (active) return goTo(climate.date, active.end / 60)
-    for (let offset = 0; offset <= 8; offset++) {
-      const date = addDay(climate.date, offset),
-        day = new Date(date + 'T12:00:00Z').getUTCDay()
-      if (!day || day === 6 || fallRecess(date)) continue
-      const breaks =
-        day === 2 || day === 4
-          ? [555, 645, 735, 825, 915, 1005]
-          : [530, 590, 650, 710, 770, 830, 890, 950, 1010]
-      const minute = [...breaks, ...todaysMeetings(date).map((m) => m.end)]
-        .sort((a, b) => a - b)
-        .find((m) => offset || m > climate.hour * 60 + 0.05)
-      if (minute) {
-        goTo(date, minute / 60)
-        return
-      }
-    }
-  }
   times.forEach(
     (b) =>
       (b.onclick = () => {
@@ -264,7 +213,6 @@ export function explore(
     goTo(climate.date, value('hour') / 60)
   }
   input('cycle').onchange = () => (climate.cycle = input('cycle').checked)
-  input('busy').onchange = () => (climate.busy = input('busy').checked)
   el('restoreLight').onclick = () => {
     Object.assign(climate, {
       date: '2026-10-14',
@@ -272,7 +220,6 @@ export function explore(
       sky: 'clear',
       season: 'autumn',
       cycle: true,
-      busy: true,
     })
     labels()
   }
@@ -377,9 +324,7 @@ export function explore(
       climate.season +
       ',' +
       climate.sky +
-      ',' +
-      Number(climate.busy) +
-      ',' +
+      ',0,' + // Reserved field in existing v2 photo links.
       climate.date +
       (campus.room ? ',' + campus.room.building.code + ',' + campus.room.floor : '')
     try {
@@ -395,11 +340,14 @@ export function explore(
     const values = location.hash.slice(6).split(',')
     const legacy = values[0] !== 'v2'
     if (!legacy) values.shift()
-    // The original back-row camera was framed in the wider Tydings shell.
-    // Anchor that saved view at the equivalent cross-aisle in the refitted hall.
-    if (legacy && values[11] === 'TYD' && values[12] === 'G' && Math.abs(Number(values[0]) + 21.25) < 0.06) {
-      values[0] = '-17.976'
-      values[1] = '4.08'
+    // Both published back-row links predate the hall's half-turn.
+    if (
+      values[11] === 'TYD' &&
+      values[12] === 'G' &&
+      ((legacy && Math.abs(Number(values[0]) + 21.25) < 0.06) ||
+        (Math.abs(Number(values[0]) + 17.976) < 0.06 && Math.abs(Number(values[1]) - 4.08) < 0.1))
+    ) {
+      values.splice(0, 3, '-23.67', '-2.47', '0')
     }
     const [x, z, yaw, pitch, h, fov, hour] = values.slice(0, 7).map(Number)
     if (
@@ -428,7 +376,6 @@ export function explore(
       hour: clamp(hour, 0, 23.999999),
       season: values[7],
       sky: values[8],
-      busy: values[9] === '1',
       cycle: true,
     })
     if (!campus.restore(values[11], values[12])) {
@@ -436,7 +383,6 @@ export function explore(
       notify('This floor is unavailable.')
       return
     }
-    students.timeJump('share')
     open(true)
     // A link can start on the far side of the elevator or stairwell.
     // The movement guard assumes a step from the current landing and can

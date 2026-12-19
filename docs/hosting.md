@@ -6,7 +6,7 @@ The release target is [McKeldin Mall on GitHub Pages](https://eshan327.github.io
 
 [Publish McKeldin Mall](../.github/workflows/pages.yml) runs on pushes to `main` and supports manual runs from GitHub Actions. It installs the locked dependencies with Node.js 24, runs the Node tests, type-checks and builds the game, and checks the contents of `dist/`. A separate job publishes the resulting artifact to the `github-pages` environment. Only that job receives deployment permissions.
 
-The workflow publishes **only `dist/`**. It excludes the source study directory, development docs, browser reports and standalone edition. The game bundles the processed geographic data it needs. Keep the [source and license notices](../public/credits.txt) and [character credits](../public/assets/people/CREDITS.txt) in each build.
+The workflow publishes **only `dist/`**. It excludes the source study directory, development docs, browser reports and standalone edition. The game bundles the processed geographic data it needs. Keep the [source and license notices](../public/credits.txt) in each build.
 
 ### Check a release locally
 
@@ -19,17 +19,13 @@ npm run build
 node scripts/check-static.mjs
 ```
 
-[The static check](../scripts/check-static.mjs) verifies the index, error page, headers file and three audio files. It rejects unintended directories and files over the optional Wrangler target’s size limit. It reports the file count, total uncompressed size and largest file.
+[The static check](../scripts/check-static.mjs) verifies the index, error page, headers file and two audio files. It rejects unintended directories and files over the optional Wrangler target’s size limit. It reports the file count, total uncompressed size and largest file.
 
-Before publishing, verify the assets and notices separately. These local commands for macOS or Linux compare the release with the source assets and check both modified character models against the local SHA-256 digests in their credits. Each model should report `OK`. The original publisher digests identify the files before mesh processing.
+Before publishing, verify the assets and notices separately. These local commands for macOS or Linux compare the release with the source files.
 
 ```sh
 diff -qr public/assets dist/assets
 cmp public/credits.txt dist/credits.txt
-(
-  cd dist/assets/people || exit 1
-  awk '/^[[:alnum:]-]+\.glb$/ {name=$0} /^Local SHA-256 / {print $3 "  " name}' CREDITS.txt | shasum -a 256 -c -
-)
 ```
 
 The asset comparison and browser tests run separately from the Pages workflow. Start the local preview after checking the files.
@@ -44,9 +40,9 @@ Open [the preview](http://127.0.0.1:4181/) in desktop Chrome. From another termi
 
 After a successful publish, check the workflow’s deployment URL in a fresh Chrome window.
 
-1. Confirm that the fountain, trees, skyline and students load. Check the browser network panel for missing scripts, textures or character models.
+1. Confirm that the fountain, trees and skyline load. Check the browser network panel for missing scripts, textures or audio.
 2. Choose **B → McKeldin Library → Travel to entrance**, press **E**, change floors with **B** and try **T → Date & weather → Rain → ✓**. Check the indoor sound and the transition back outside.
-3. Use **C → Copy view link** on an indoor floor. Open the link in a second tab and verify the building, floor, lighting and camera. The part after `#view=` encodes the view. Local comparison images and conversations stay out of the link.
+3. Use **C → Copy view link** on an indoor floor. Open the link in a second tab and verify the building, floor, lighting and camera. The part after `#view=` encodes the view. Local comparison images stay out of the link.
 4. Open **Settings & controls → Data & credits** and confirm the release notices load under the project URL.
 5. Open a missing path under `/umd-simulator/` and confirm the **Return to McKeldin Mall** link brings you back to the game.
 
@@ -60,7 +56,7 @@ Vite gives compiled files content hashes. Files copied from `public/assets/` kee
 
 ## Optional standalone copy
 
-Run `npm run portable` after `npm ci` to create `portable/McKeldin-Mall.html`. Open it directly in Chrome with networking disabled to verify offline playback. The [portable builder](../scripts/portable.mjs) embeds the code, styles, fonts, WebP textures, GLB models, MP3 and WAV recordings and credits. Update that list if adding other file types. The generated copy stays out of Git and the Pages artifact. Rebuild it after changing the scene or notices.
+Run `npm run portable` after `npm ci` to create `portable/McKeldin-Mall.html`. Open it directly in Chrome with networking disabled to verify offline playback. The [portable builder](../scripts/portable.mjs) embeds the code, styles, fonts, WebP textures, MP3 and WAV recordings and credits. Update that list if adding other file types. The generated copy stays out of Git and the Pages artifact. Rebuild it after changing the scene or notices.
 
 ## Optional Wrangler preview
 
