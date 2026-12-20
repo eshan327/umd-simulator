@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { pattern, type Masonry } from './archMesh'
+import type { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
 import type { furnishings } from './interiorFurniture'
 import type { Seat } from './world'
@@ -8,74 +8,6 @@ import type { Suite } from './roomPlan'
 
 type Finish = ReturnType<typeof interiorMaterials>
 type Block = (x: number, z: number, w: number, d: number) => void
-
-// An original collage for the environmental gallery. One atlas holds six
-// studies of water, sediment and reed beds, without copying exhibited work.
-function estuary(m: Finish) {
-  return m.surfaceMap(
-    pattern(1024, 768, (c, rand) => {
-      const skies = ['#d1c696', '#e4ccab', '#e7b37b', '#c5d7cd', '#637c81', '#dde8de']
-      const layers = ['#8e9c7e', '#405c58', '#b67549', '#425f6a', '#213f46']
-      for (let i = 0; i < 6; i++) {
-        const u = (i % 3) * 340,
-          v = i < 3 ? 0 : 384
-        c.save()
-        c.translate(u, v)
-        c.beginPath()
-        c.rect(0, 0, 340, 384)
-        c.clip()
-        c.fillStyle = skies[i]
-        c.fillRect(0, 0, 340, 384)
-        c.fillStyle = i % 2 ? '#db692e' : '#fcdf9e'
-        c.beginPath()
-        c.arc(58 + rand() * 215, 65 + rand() * 39, 25 + rand() * 29, 0, Math.PI * 2)
-        c.fill()
-        for (let j = 0; j < 5; j++) {
-          c.beginPath()
-          c.moveTo(0, 384)
-          for (let x = 0; x <= 340; x += 4)
-            c.lineTo(
-              x,
-              145 +
-                j * 45 +
-                21 * Math.sin(x * 0.019 + i + j * 5) +
-                16 * Math.cos(x * 0.031 - i - j) +
-                rand() * 5,
-            )
-          c.lineTo(340, 384)
-          c.fillStyle = layers[(j + i) % layers.length]
-          c.fill()
-        }
-        for (let j = 0; j < 55; j++) {
-          const u = 340 * rand(),
-            v = 208 + rand() * 155
-          c.fillStyle = j % 4 ? '#efdaa05c' : '#123a475b'
-          c.fillRect(u, v, 7 + rand() * 52, 1 + rand() * 3)
-        }
-        for (let j = 0; j < 21; j++) {
-          const x = rand() * 340,
-            h = 76 + 154 * rand(),
-            lean = rand() * 67 - 20
-          c.lineWidth = 1.5 + rand() * 2.4
-          c.strokeStyle = j % 4 ? '#18363a' : '#c29656'
-          c.beginPath()
-          c.moveTo(x, 388)
-          c.quadraticCurveTo(x - 17, 381 - h * 0.6, x + lean, 384 - h)
-          c.stroke()
-          c.fillStyle = c.strokeStyle
-          c.beginPath()
-          c.ellipse(x + lean, 384 - h, 2.2, 10 + rand() * 14, lean * 0.012, 0, 2 * Math.PI)
-          c.fill()
-        }
-        for (let p = 0; p < 3400; p++) {
-          c.fillStyle = p % 2 ? '#eee6b636' : '#29201226'
-          c.fillRect(340 * rand(), 384 * rand(), 1.5, 1.5)
-        }
-        c.restore()
-      }
-    }),
-  )
-}
 
 export function namedFittings(
   b: Masonry,
@@ -123,69 +55,8 @@ export function namedFittings(
   function stem(u: number, v: number, bottom: number, h: number, radius: number, tint = steel) {
     b.rod(metal, tint, [x + u, bottom, at(v)], [x + u, bottom + h, at(v)], radius, 8)
   }
-  // A front face in the local frame, including both perpendicular gallery walls.
-  function panel(
-    mat: T.Material,
-    u: number,
-    y: number,
-    v: number,
-    a: number,
-    h: number,
-    side = 0,
-    uv: [number, number, number, number] = [0, 0, 1, 1],
-  ) {
-    const X = x + u,
-      Z = at(v),
-      dx = side ? 0 : (s * a) / 2,
-      dz = (-side * a) / 2
-    const [l, bottom, right, top] = uv
-    b.face(
-      mat,
-      0xffffff,
-      [
-        [X + dx, y - h / 2, Z + dz],
-        [X - dx, y - h / 2, Z - dz],
-        [X - dx, y + h / 2, Z - dz],
-        [X + dx, y + h / 2, Z + dz],
-      ],
-      [
-        [l, bottom],
-        [right, bottom],
-        [right, top],
-        [l, top],
-      ],
-    )
-  }
   if (gallery) {
-    const print = estuary(m)
-    function picture(u: number, v: number, a: number, h: number, side: number, i: number) {
-      const y = 1.527
-      const back = (color: number, offset: number, depth: number, width: number, height: number) =>
-        box(
-          plain,
-          color,
-          u - side * offset,
-          y,
-          v - (side ? 0 : offset),
-          side ? depth : width,
-          height,
-          side ? width : depth,
-        )
-      back(0x514435, 0, 0.069, a + 0.129, h + 0.129)
-      back(0xf2eada, 0.037, 0.014, a + 0.086, h + 0.086)
-      const l = (i % 3) * 340,
-        top = i < 3 ? 768 : 384
-      panel(print, u - side * 0.048, y, v - (side ? 0 : 0.048), a, h, side, [
-        (l + 4) / 1024,
-        (top - 380) / 768,
-        (l + 336) / 1024,
-        (top - 4) / 768,
-      ])
-    }
-    for (let j = 0; j < 3; j++) picture((j - 1) * w * 0.248, d - 0.125, w * 0.186, 1.061, 0, j)
-    picture(w / 2 - 0.115, d * 0.409, 0.822, 0.907, 1, 3)
-    for (let i = 0; i < 2; i++) picture(-w / 2 + 0.115, d * (0.348 + 0.364 * i), 0.807, 0.889, -1, i + 4)
-    // A single reading spot leaves the center free for viewing the artwork.
+    // Retain the reading area without inventing an exhibition.
     const reader = 0.715 - w / 2,
       reading = d - 2.14
     fit.chair(x + reader, at(d - 1.22), s, true)
@@ -198,17 +69,6 @@ export function namedFittings(
       box(plain, ivory, offset + 0.009, 0.571 + j * 0.041, reading, 0.244, 0.027, 0.29)
     }
     notes(reader + 0.177, reading, 0.552, swatches[3])
-    // An open, woven seed form on a timber plinth.
-    const u = w / 2 - 0.628,
-      v = d - 0.85
-    solid(u, v, 0.601, 0.601)
-    box(wood, 0xa37752, u, 0.498, v, 0.55, 0.973, 0.55)
-    box(plain, ivory, u, 0.998, v, 0.597, 0.041, 0.597)
-    for (let j = 0; j < 11; j++) {
-      const a = (j * Math.PI) / 11
-      const rib = new T.TorusGeometry(0.19, 0.007, 4, 20).scale(0.82, 1.38, 1).rotateZ(0.27).rotateY(a)
-      b.geometry(wood, j % 2 ? 0x81543a : 0xc79956, rib.translate(x + u, 1.285, at(v)))
-    }
     for (const side of [-1, 1]) fit.pendant(x + side * w * 0.282, at(d * 0.57), 2.878, 0.542)
     return true
   }
@@ -258,19 +118,6 @@ export function namedFittings(
     part(metal, steel, 0, 0.809, direction * 0.06, 1.32, 0.038, 0.117)
     for (let j = 0; j < 3; j++)
       part(plain, swatches[j], -0.47 + j * 0.164, 0.842, direction * 0.085, 0.136, 0.023, 0.023)
-    for (let j = 0; j < 19; j++) {
-      const t = j % 7
-      part(
-        plain,
-        [0xf0ce55, 0xe4836f, 0x8fc5ac, 0xa4cce2][(t + Math.floor(j / 7)) % 4],
-        -0.681 + t * 0.203 + 0.012 * Math.sin(31 * j),
-        1.819 - Math.floor(j / 7) * 0.189 - 0.108 * Math.sin(t * 3.81),
-        direction * 0.047,
-        0.118,
-        0.115,
-        0.005,
-      )
-    }
     solid(u, v, vertical ? 0.551 : 1.864, vertical ? 1.864 : 0.551)
   }
   function cart(u: number, v: number, a: number, c: number, top = 0.757) {
@@ -483,56 +330,7 @@ export function namedFittings(
     return true
   }
 
-  // Instructional Development Studio. Paired displays contrast two moments
-  // in the same invented exercise. No active screen sharing is required.
-  const slide = m.surfaceMap(
-    pattern(1024, 288, (c) => {
-      for (let i = 0; i < 2; i++) {
-        c.save()
-        c.translate(i * 512, 0)
-        c.fillStyle = '#f6f3ec'
-        c.fillRect(0, 0, 512, 288)
-        c.fillStyle = '#213744'
-        c.font = 'bold 22px Georgia'
-        c.fillText('How fast is the water rising?', 27, 41)
-        c.font = '15px sans-serif'
-        c.fillText(
-          i ? 'Compare your estimate with a partner.' : 'Estimate the slope at the marked point.',
-          27,
-          69,
-        )
-        const py = (n: number) => 242 - 129 * n * n
-        const px = (n: number) => 63 + n * 396
-        c.lineWidth = 1.25
-        c.strokeStyle = '#9eaeb1'
-        for (let j = 0; j < 5; j++) {
-          c.beginPath()
-          c.moveTo(62, 242 - j * 33)
-          c.lineTo(462, 242 - j * 33)
-          c.stroke()
-        }
-        c.lineWidth = 3
-        c.strokeStyle = '#2b8077'
-        c.beginPath()
-        for (let j = 0; j <= 80; j++) c.lineTo(px(j / 80), py(j / 80))
-        c.stroke()
-        c.strokeStyle = c.fillStyle = '#b04d32'
-        const t = i ? 0.787 : 0.323
-        c.beginPath()
-        for (const sign of [-1, 1]) c.lineTo(px(t + sign * 0.18), py(t) - sign * 258 * t * 0.18)
-        c.stroke()
-        c.beginPath()
-        c.arc(px(t), py(t), 6, 0, 2 * Math.PI)
-        c.fill()
-        c.fillStyle = '#213744'
-        c.font = 'bold 14px sans-serif'
-        c.fillText('Time', 246, 266)
-        c.rotate(-Math.PI / 2)
-        c.fillText('Water level', -207, 44)
-        c.restore()
-      }
-    }),
-  )
+  // Keep the studio equipment in standby between sessions.
   for (const side of [-1, 1]) {
     const u = w * 0.213 * side,
       edge = d - 0.478
@@ -546,8 +344,7 @@ export function namedFittings(
     }
     box(metal, charcoal, u, 1.755, edge - 0.058, 2.484, 1.425, 0.096)
     box(lamp, 0x75b899, u + 1.151, 1.067, edge - 0.111, 0.019, 0.007, 0.008)
-    const start = side > 0 ? 0.5 : 0
-    panel(slide, u, 1.755, edge - 0.111, 2.398, 1.348, 0, [start + 0.001, 0.002, start + 0.499, 0.998])
+    box(plain, 0x1c2329, u, 1.755, edge - 0.111, 2.398, 1.348, 0.009)
     solid(u, edge, 2.484, 0.671)
     for (const v of [5.1, d - 3.977]) board((w / 2 - 0.692) * side, v, true)
     const bench = side * (w / 2 - 1.038)

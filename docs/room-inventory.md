@@ -4,6 +4,8 @@
 
 Press **B** and search for a room such as **WDS 1111A** or **MCK 2100M**. Inside a building, open the floor guide to locate an individual doorway. The game models 748 distinct room numbers from the Facilities inventory and eight additional destinations from service and visitor guides. Real appointments, bookings, eligibility and building access still apply.
 
+Earlier screenshots. See the [revised map cases](interior-model-search.md) and [review of simulated displays](exterior-signs.md#stamp-and-interior-lettering) for current conditions.
+
 | Finding a study room | Atlas drawers on 4 |
 | --- | --- |
 | ![Study room highlighted in the library floor guide](district/study-finder.jpg) | ![Wide flat files with room between banks to browse maps](district/map-collection.jpg) |

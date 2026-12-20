@@ -18,8 +18,9 @@ export const stairEdge = (r: Level) => r.stairX
 export function rideEase(p: number) {
   return p * p * (3 - 2 * p)
 }
-// The palette and lettering are interpretive. The same dimensions drive solids and walking.
+// The palette is approximate. The same dimensions drive solids and walking.
 const facings: Record<string, number> = {
+  SSU: 0x665279,
   MCK: 0x725037,
   ADM: 0x49392f,
   JMZ: 0x70433b,
@@ -103,7 +104,7 @@ export function core(r: Level) {
     angle: number,
     width: number,
   ) {
-    // The same finite set of signs is mounted in every building. As with
+    // The car indicator uses the actual level ID. As with
     // the brushed panels, unloading one floor must not dispose another's map.
     const tex = surfacePattern('floor-sign-' + label, 384, 128, (ctx) => {
       ctx.fillStyle = '#252521'
@@ -151,7 +152,6 @@ export function core(r: Level) {
       stair.box(stone, 0xdfd9cb, 0, y + (h + 2.35) / 2, -0.05, 2.88, h - 2.35, 0.11)
       for (const sign of [-1, 1])
         stair.box(stone, finish, sign * 1.407, y + 0.42, -landing / 2, 0.025, 0.84, landing)
-      placard(shell, 'Floor ' + fs[i], 1.391, y + 1.43, -0.7, -Math.PI / 2, 0.42)
       stair.box(luminous, 0xfff4d9, 0, y + h - 0.295, -0.76, 1.2, 0.048, 0.39)
       if (i === fs.length - 1) continue
       stair.box(stone, 0xc7bfaa, 0, y + h / 2 - 0.103, -(back + depth) / 2, 2.91, 0.206, depth - back)
@@ -262,9 +262,9 @@ export function core(r: Level) {
     leaves.push(panel)
   }
   shell.position.set(stairEdge(r), 0, r.zCore)
-  shell.rotation.y = Math.PI / 2
+  shell.rotation.y = (r.coreSign * Math.PI) / 2
   car.position.set(liftEdge(r), 0, r.zCore)
-  car.rotation.y = -Math.PI / 2
+  car.rotation.y = (-r.coreSign * Math.PI) / 2
   let openHatch: T.Mesh | undefined
   return {
     shell,

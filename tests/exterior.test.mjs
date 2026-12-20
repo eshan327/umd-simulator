@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { solar } from '../src/solar.ts'
+import { solar, sunsetMinute } from '../src/solar.ts'
 import { approach, flights } from '../src/approach.ts'
 
 test('College Park sun follows local date, DST and east/south world axes', () => {
@@ -25,6 +25,25 @@ test('College Park sun follows local date, DST and east/south world axes', () =>
   const before = v[0]
   sun('2026-03-08', 12)
   assert.ok(v[0] > before + 0.2)
+})
+
+test('Sunset rounds the descending −0.833° crossing in College Park civil time', () => {
+  const horizon = Math.sin((-0.833 * Math.PI) / 180)
+  for (const [date, hour] of [
+    ['2026-06-21', 20],
+    ['2026-10-14', 18],
+    ['2026-12-21', 16],
+    ['2026-03-07', 18],
+    ['2026-03-08', 19],
+    ['2026-10-31', 18],
+    ['2026-11-01', 17],
+  ]) {
+    const minute = sunsetMinute(date)
+    assert.ok(Number.isInteger(minute))
+    assert.equal(Math.floor(minute / 60), hour, date)
+    const altitude = (offset) => solar(date, (minute + offset) / 60, { set() {} })
+    assert.ok(altitude(-0.5) >= horizon && altitude(0.5) <= horizon, date)
+  }
 })
 
 test('all three library flights meet their landings at both ends', () => {

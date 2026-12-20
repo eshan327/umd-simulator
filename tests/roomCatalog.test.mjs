@@ -85,6 +85,30 @@ test('Exact room numbers beat suffixes, landing labels and call numbers', () => 
   assert.deepEqual(roomMatches(building('MCK'), '2100M', '0'), [])
 })
 
+test('Short room numbers suggest an existing leading zero before unrelated prefixes in both guides', () => {
+  let ordinary = 0,
+    basement = 0
+  for (const b of buildings)
+    for (const floor of b.floors)
+      for (const room of floorRooms(b, floor)) {
+        if (!/^B?0\d{3}[A-Z]?$/.test(room.number)) continue
+        if (room.number.startsWith('B')) basement++
+        else ordinary++
+        const short = room.number.replace('0', '')
+        const query = b.code + ' ' + short
+        assert.equal(districtRooms(query)[0]?.room, room, query)
+        assert.equal(roomMatches(b, short, floor)[0], room, query)
+      }
+  // The reconstruction kit counts only addresses starting with a literal zero.
+  assert.deepEqual({ ordinary, basement }, { ordinary: 123, basement: 8 })
+  assert.equal(ids('Tydings Hall room 130')[0], 'TYD 0130')
+  assert.deepEqual(ids('JMZ 120'), ['JMZ 0120', 'JMZ 1204', 'JMZ 1205'])
+  assert.equal(ids('120')[0].split(' ')[1], '0120')
+  assert.deepEqual(ids('ADM 109 A'), ['ADM 0109A'])
+  assert.deepEqual(ids('ESJB201'), ['ESJ B0201'])
+  assert.deepEqual(ids('MCK PQ 600'), ids('MCK PQ 6000'))
+})
+
 test('Building names, formatted addresses, program and visitor aliases resolve to the right source marker', () => {
   const examples = {
     'TLF seminar 2100': 'TLF 2100',
@@ -119,14 +143,14 @@ test('Building names, formatted addresses, program and visitor aliases resolve t
   for (const [query, id] of Object.entries(examples)) assert.deepEqual(ids(query), [id], query)
 })
 
-test('The floor guide, search and saved views agree on the 17 entrances', () => {
+test('The floor guide, search and saved views agree on the entrance floors', () => {
   const doors = new Set()
   for (const b of buildings) {
     for (const f of b.floors) {
       const target = entryFor(b, f)
       assert.equal(
         target,
-        b.code === 'ESJ' ? { B: 'G', G: 'G', 1: '1', 2: '1', Loft: 'Loft' }[f] : b.entryFloor,
+        b.code === 'ESJ' ? { B: 'G', G: 'G', 1: '1', 2: '1', Loft: 'Loft' }[f] : b.code === 'SSU' ? f : b.entryFloor,
         b.code + ' ' + f,
       )
       assert.equal(entryFor(b, target), target)
@@ -136,7 +160,7 @@ test('The floor guide, search and saved views agree on the 17 entrances', () => 
     }
     assert.equal(entryFor(b, 'not a floor'), undefined)
   }
-  assert.equal(doors.size, 17)
+  assert.equal(doors.size, 19)
 })
 
 test('Stair travel is reversible and reaches the exact elevation of each connected floor', () => {
@@ -169,7 +193,7 @@ test('Stair travel is reversible and reaches the exact elevation of each connect
       pairs++
     }
   }
-  assert.equal(pairs, 52)
+  assert.equal(pairs, 53)
   const esj = building('ESJ')
   assert.equal(floorHeight(esj, 'Loft'), floorHeight(esj, '2'))
   assert.equal(between({ building: esj, floor: 'Loft' }, 1), undefined)

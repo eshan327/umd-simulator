@@ -1,3 +1,4 @@
+import extents from './extents.json' with { type: 'json' }
 import { outsideElevation } from './extension.ts'
 import grade from '../study/data/grade.json' with { type: 'json' }
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi))
@@ -44,7 +45,13 @@ export type Seat = {
   yaw: number
   occupied?: boolean
 }
-export const campusBounds = { west: -310, east: 310, north: -190, south: 170 } as const
+export const campusBounds = extents.playable
+
+// Only the surveyed forecourt opens north of the original playable rectangle.
+export function northLimit(x: number) {
+  const spur = extents.stampApproach
+  return x >= spur.west && x <= spur.east ? spur.north : campusBounds.north
+}
 export const arrivals = [
   {
     name: 'East lawn',
@@ -72,6 +79,8 @@ export const arrivals = [
   },
 ]
 export function areaName(x: number, z: number) {
+  if (z < campusBounds.north && z >= northLimit(x)) return 'Stamp Student Union'
+  if (z < -161 && x < 115) return 'Campus Drive'
   if (Math.abs(z) > 38) return z > 0 ? 'South walk' : 'North walk'
   if (x < -150) return 'Library plaza'
   if ((x + 22) ** 2 + (z + 2) ** 2 <= 9 ** 2) return 'Sundial plaza'
@@ -109,8 +118,8 @@ export class Walker {
     this.vx = this.vz = 0
   }
   clear(x: number, z: number) {
-    const { west, east, north, south } = campusBounds
-    return x > west && x < east && z > north && z < south && !this.blocked(x, z, 0.26)
+    const { west, east, south } = campusBounds
+    return x > west && x < east && z > northLimit(x) && z < south && !this.blocked(x, z, 0.26)
   }
   place(p: Pose) {
     if (!this.clear(p.x, p.z)) return false

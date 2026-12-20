@@ -32,13 +32,16 @@ const revision = out + '/capture-info.json'
 const links = {}
 const save = () => writeFileSync(manifest, JSON.stringify(links, null, 2))
 try {
+  const standalone = url.startsWith('file:')
+  if (standalone) await page.context().setOffline(true)
   await page.goto(url)
   await page.locator('#loading').waitFor({ state: 'hidden' })
   // Only a versioned production entry can identify a build across sessions.
-  const src = await page.locator('script[type=module][src]').first().getAttribute('src')
+  const src = standalone ? url : await page.locator('script[type=module][src]').first().getAttribute('src')
   const entry = new URL(src, page.url())
   const stamp = JSON.stringify({ entry: entry.href, viewport: page.viewportSize() })
   if (
+    !standalone &&
     process.env.RESUME &&
     /-[\w-]{8,}\.js$/.test(entry.pathname) &&
     existsSync(revision) &&

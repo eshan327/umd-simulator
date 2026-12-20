@@ -373,11 +373,10 @@ export function growOaks(
   )
   bough.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0.5, 0.5], 2))
   bough.setIndex([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4])
-  const flat = new T.PlaneGeometry()
   // An irregular belt of low evergreen understory at the cropped map
   // boundary keeps daylight from leaking between the distant trunks.
   const edge = seeded(1186)
-  const hedge = new T.InstancedMesh(flat, foliage.mat, 512)
+  const hedge = new T.InstancedMesh(bough, foliage.mat, 512)
   const obj = new T.Object3D(),
     color = new T.Color()
   let b = 0
@@ -394,7 +393,7 @@ export function growOaks(
           edge() * 0.65 - 0.33,
           'YXZ',
         )
-        obj.scale.set(11 + edge() * 10, 10 + edge() * 8, 1)
+        obj.scale.set(11 + edge() * 10, 10 + edge() * 8, 11)
         obj.updateMatrix()
         hedge.setMatrixAt(b, obj.matrix)
         hedge.setColorAt(b++, color.setRGB(0.79 - edge(), 0.5 + edge() * 0.3, -3))
@@ -403,7 +402,7 @@ export function growOaks(
   }
   hedge.count = b
   scene.add(hedge)
-  skylineTrees(scene, foliage.mat)
+  skylineTrees(scene, foliage.mat, bough)
   const groups = new Map<string, Tree[]>()
   for (const tree of trees) {
     const key = Math.floor(tree.x / 108) + '_' + Math.floor(tree.z / 112)

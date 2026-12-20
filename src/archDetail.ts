@@ -80,10 +80,6 @@ export function details(b: Masonry, m: Palette, p: Facade) {
     for (const s of [-1, 1]) {
       rod(v(0.56 * s, 0.71), v(0.51 * s, 0.02), 0.038 * r, shade)
       rod(v(0.51 * s, 0.02), v(0, -0.46), 0.038 * r, shade)
-      for (let i = 0; i < 3; i++) {
-        const a = (i + 0.5) * 0.142 * s
-        box(x + 0.031, y + 0.33 * r, a * r, 0.063, 0.674 * r, 0.073 * r, shade)
-      }
     }
   }
   function ornament(x: number, eave: number, peak: number) {

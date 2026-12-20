@@ -26,6 +26,12 @@ const endBays = {
   'JMZ-G': [-3.858, 11.075],
   'JMZ-4': [11.075, 11.075],
   'HJP-4': [8.071, 8.071, 1.6],
+  'ESJ-1': [-14.67, 5.47, 1.45],
+  'ESJ-G': [-9, -17.55, 1.45],
+  'SYM-G': [-57.8, -31.26, 1.45],
+  'SYM-3': [-57.8, -31.26, 1.45],
+  'TYD-G': [0.03, 0.03, 1.45],
+  'TYD-5': [0.03, 0.03, 1.45],
   'ESJ-B': [4.667, -9.688, 1.6],
   'ESJ-Loft': [1.375, 1.375],
   'CHC-1': [-1.5, -1.5, 1.14],
@@ -34,16 +40,21 @@ try {
   await p.goto(url)
   await p.locator('#loading').waitFor({ state: 'hidden' })
   for (const b of buildings) {
-    for (const floor of [b.floors[0], b.floors.at(-1)]) {
-      const { bridge, wings } = program(b, floor).mapped
+    for (const floor of b.code === 'ESJ' ? ['B', 'G', '1', 'Loft'] : [b.floors[0], b.floors.at(-1)]) {
+      const { bridge, wings, core } = program(b, floor).mapped
       const left = Math.min(...wings.map(([x]) => x))
       const right = Math.max(...wings.map(([, , x]) => x))
       const [leftZ, rightZ, inset = 2] = endBays[b.code + '-' + floor] ?? [0, 0]
-      for (const [name, x, z, yaw] of [
-        ['east', right - inset, rightZ, -1.57],
-        ['front', 0, bridge - 2.4, 3.14],
-        ['west', left + inset, leftZ, 1.57],
-      ]) {
+      const front = ['front', 0, bridge - 2.4, 3.14]
+      // Only the exterior faces of the public Stamp route have windows.
+      // Keep both directions along the concourse and the two lobby bays.
+      const points =
+        b.code !== 'SSU'
+          ? [['east', right - inset, rightZ, -1.57], front, ['west', left + inset, leftZ, 1.57]]
+          : floor === 'G'
+            ? [['east', right - 2.75, 19.02, -1.57], front, ['concourse', 0, core[2] + 6.6, 1.57]]
+            : [['east', 3.93, bridge - 2.5, 3.14], front, ['west', -3.93, bridge - 2.5, 3.14]]
+      for (const [name, x, z, yaw] of points) {
         const id = b.code + '-' + floor + '-' + name
         await p.goto(
           url +

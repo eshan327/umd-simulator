@@ -1,0 +1,161 @@
+{
+  "MCK": {
+    "id": "035",
+    "imapObject": 289,
+    "footprints": [29129],
+    "shells": [458078],
+    "observed": "Three recessed lower arches below a tall columned entrance, broad brick terraces and a round attic window.",
+    "next": "Check the three lower openings against the interior lobby in a reverse view. Verify the reading room and stacks independently of the map cabinet tour.",
+    "quietSpaces": {
+      "mckeldin.jpg": "Three low arches below the portico, independently identifiable by the library sign."
+    }
+  },
+  "ADM": {
+    "id": "077",
+    "imapObject": 258,
+    "footprints": [29055],
+    "shells": [458070],
+    "observed": "Gable relief around a circular window, broad central stair and brick retaining walls.",
+    "next": "Measure the stair landings and trace the step-free public approach around the retaining walls."
+  },
+  "JMZ": {
+    "id": "034",
+    "imapObject": 137,
+    "footprints": [91325],
+    "shells": [457937],
+    "observed": "A lower central arch below a balcony and a divided entrance flight.",
+    "next": "Confirm which lower openings work. Retain 1123 as an unmodeled catalog exception unless a dated room record supersedes the loss."
+  },
+  "HJP": {
+    "id": "073",
+    "imapObject": 294,
+    "footprints": [29164],
+    "shells": [458083],
+    "observed": "A flat entrance entablature below a cupola, and a lower adjoining wing.",
+    "next": "Resolve wing joints and accessible cross-slope from the Campus Drive side. Verify 0226 from the teaching end."
+  },
+  "ESJ": {
+    "id": "226",
+    "imapObject": 298,
+    "footprints": [13580, 13583],
+    "shells": [458092, 458093],
+    "observed": "Glass corner, lower glazed bank, terrace railing and planted grade change.",
+    "next": "Measure the returns and thresholds at the four additional openings. Use a second visit from the opposite direction on both levels.",
+    "quietSpaces": {
+      "esjohn1.jpg": "Glazed lower wing across a change of grade.",
+      "esjohn2.jpg": "Multicolored corridor seating.",
+      "huddleroom.jpg": "Enclosed meeting table with a wall display."
+    }
+  },
+  "SYM": {
+    "id": "076",
+    "imapObject": 293,
+    "footprints": [29052],
+    "shells": [458069],
+    "observed": "Paired outside columns, two projecting chimneys, flanking dormers and a pediment roundel.",
+    "next": "Hold out a side view of the east wing and cross-check its corridor against the corrected envelope. Do not substitute roof edges for interior walls."
+  },
+  "CHC": {
+    "id": "059",
+    "imapObject": 167,
+    "footprints": [13562],
+    "shells": [458090],
+    "observed": "White upper portico above three shadowed openings, with planted beds beside the stair.",
+    "next": "Resolve the rear service wing and the landing between the lower side arches. Verify the public entrance to room 2117."
+  },
+  "KEY": {
+    "id": "048",
+    "imapObject": 67,
+    "footprints": [29168],
+    "shells": [458085],
+    "observed": "A triangular pediment, pale lower level and two-part flight leading to the portico.",
+    "next": "Inspect the connection to Taliaferro in both directions. Confirm 0107 use separately from its guest catalog record.",
+    "quietSpaces": {
+      "keyhall.jpg": "Broad divided stair leading to central doors."
+    }
+  },
+  "WDS": {
+    "id": "047",
+    "imapObject": 83,
+    "footprints": [29169],
+    "shells": [458086],
+    "observed": "Brick circular forecourt and stair flight leading to a pale recessed doorway.",
+    "next": "Align the connector to Skinner independently. Verify 1114 and 1127 using the alternate layout photographs.",
+    "quietSpaces": {
+      "woodshall.jpg": "Four columns against a bright upper wall."
+    }
+  },
+  "MMH": {
+    "id": "046",
+    "imapObject": 91,
+    "footprints": [29109],
+    "shells": [458074],
+    "observed": "A fanlight in the pediment, round-headed dormers and a divided flight with pale cheek walls.",
+    "next": "Find a dated photograph of 0100 and identify the 1399 atrium approach. Reject the mislabeled duplicate image in Quiet Spaces."
+  },
+  "TYD": {
+    "id": "042",
+    "imapObject": 247,
+    "footprints": [29047],
+    "shells": [458067],
+    "observed": "Recessed portico between two projecting wings with separate approaches around the courtyard.",
+    "next": "Check the wing ends on the south return. Resolve the 1108 furniture conflict with a dated reverse photograph.",
+    "quietSpaces": {
+      "tydingshall.jpg": "Two wings frame a central arch below a porch."
+    }
+  },
+  "LEE": {
+    "id": "071",
+    "imapObject": 28,
+    "footprints": [29124],
+    "shells": [458077],
+    "observed": "Round pediment grille, dormers and four principal shafts behind a broad stair.",
+    "next": "Confirm the long raised roof section and record the level change toward the public service counters."
+  },
+  "MIT": {
+    "id": "052",
+    "imapObject": 122,
+    "footprints": [29112],
+    "shells": [458076],
+    "observed": "Central portico screened by small trees with a curved path across a broad lawn.",
+    "next": "Record an unobstructed lower-threshold view and the reverse walk from the registrar. Distinguish this building from Art-Sociology."
+  },
+  "TLF": {
+    "id": "043",
+    "imapObject": 64,
+    "footprints": [29168],
+    "shells": [458085],
+    "observed": "Two tall evergreens frame the entrance and an attic band above the columns.",
+    "next": "Check the upper connection to Key. Request an authorized 1101 layout photo since neither catalog layout has one.",
+    "quietSpaces": {
+      "taliaferro.jpg": "Trees frame a pale entrance."
+    }
+  },
+  "SKN": {
+    "id": "044",
+    "imapObject": 35,
+    "footprints": [29169],
+    "shells": [458086],
+    "observed": "Tall stone columns seen obliquely, a sculptural pediment and a sloping handrailed approach.",
+    "next": "Locate the break in the shared Woods envelope and verify each end of the ramp. Check 0200 from the reverse aisle.",
+    "quietSpaces": {
+      "skinner.jpg": "Stone columns viewed obliquely. Also used under Marie Mount in the guide."
+    }
+  },
+  "SSU": {
+    "id": "163",
+    "imapObject": 256,
+    "footprints": [1257947],
+    "shells": [],
+    "archiveOnly": [
+      {
+        "id": 457944,
+        "lod": "2",
+        "source": "Lidar 2018 Processed",
+        "worldBoundsXZy": [-261.488, -154.226, -293.347, -194.074, 11.758, 37.056]
+      }
+    ],
+    "observed": "A four-column portico, three door banks, a brick plaza and benches. The road in this image predates the completed track.",
+    "next": "Check the southeast setback from the opposite corner. Confirm the west ramp profile and both lift landings. Other levels remain outside the public pilot."
+  }
+}

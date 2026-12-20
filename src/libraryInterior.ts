@@ -1,4 +1,4 @@
-import { pattern, type Masonry } from './archMesh'
+import type { Masonry } from './archMesh'
 import type { furnishings } from './interiorFurniture'
 import type { interiorMaterials } from './interiorMaterials'
 import type { program } from './interiorProgram'
@@ -77,33 +77,6 @@ export function libraryInterior(
   }
   for (const x of [-24.35, -6.36, 4.42, 24.4])
     for (const z of [12.47, 25.53]) column(x === 4.42 && z === 12.47 ? 2.47 : x, z)
-  // The printed wall behind the single desks faces inward into quiet study.
-  const letters = m.surfaceMap(
-    pattern(768, 96, (ctx) => {
-      ctx.fillStyle = '#eae9df'
-      ctx.fillRect(0, 0, 768, 96)
-      ctx.fillStyle = '#434646'
-      ctx.font = 'bold 85px Arial,sans-serif'
-      ctx.textAlign = 'center'
-      ctx.fillText('Q   U   I   E   T', 384, 80)
-    }),
-  )
-  b.face(
-    letters,
-    0xffffff,
-    [
-      [-27.145, 2.331, 11.91],
-      [-27.145, 2.331, 16.37],
-      [-27.145, 2.908, 16.37],
-      [-27.145, 2.908, 11.91],
-    ],
-    [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ],
-  )
   for (const z of [9.35, 18.92]) fit.table(-31.87, z)
   // The guide shows a printer bank opposite the public computers. Add
   // wheeled drawers under the glass bed and a raised feeder at the rear.
@@ -121,10 +94,6 @@ export function libraryInterior(
     b.box(plain, 0xa2bbbf, x + 0.237, 1.031, -0.979, 0.212, 0.093, 0.028)
     block(x, -1.366, 0.927, 0.82)
     m.shadow(x, -1.366, 1.062, 0.965)
-  }
-  for (const x of [-20.61, -11.74, -9.62]) {
-    b.box(wood, 0x6b4634, x, 1.629, -1.883, 1.083, 1.303, 0.069)
-    m.art(b, x, 1.629, -1.844, 1.01, 1.223)
   }
 
   marker(0, 20.1, 9.2, 8.31, 'Popular reading')
@@ -159,8 +128,6 @@ export function libraryInterior(
   }
   b.box(plain, ink, 6.024, h - 0.3, 5.16, 1.61, 0.6, 11.21)
   b.box(plain, ink, 7.87, h - 0.3, 11.28, 5.302, 0.6, 1.04)
-  m.sign('Library Services', 5.211, h - 0.303, 6.19, 3.945, 0.504, -Math.PI / 2)
-  m.sign('Library Services', 7.87, h - 0.303, 11.812, 3.945, 0.504)
   for (const z of [1.36, 5.57, 9.77]) {
     b.box(wood, 0x845134, 9.23, 0.535, z, 0.802, 1.069, 3.68)
     for (const y of [0.21, 0.53, 0.85])
@@ -205,47 +172,7 @@ export function libraryInterior(
     block(x, -2, 0.12, 0.208)
   }
 
-  // The Forum's orange and red wall graphic and the study lounge make the
-  // transition to open seating at the end of the long periodicals aisle.
-  const mural = m.surfaceMap(
-    pattern(768, 448, (ctx) => {
-      ctx.fillStyle = '#f4f0e8'
-      ctx.fillRect(0, 0, 768, 448)
-      const band = (offset: number, tint: string) => {
-        ctx.strokeStyle = tint
-        ctx.lineWidth = 83
-        ctx.beginPath()
-        ctx.moveTo(-14, 147 + offset)
-        ctx.bezierCurveTo(200, 387 + offset, 309, 293 + offset, 390, 185 + offset)
-        ctx.bezierCurveTo(466, 79 + offset, 670, 269 + offset, 780, 7 + offset)
-        ctx.stroke()
-      }
-      band(-52, '#f7b610')
-      band(26, '#cf1734')
-      band(102, '#2e3a5c')
-      ctx.fillStyle = '#28262c'
-      ctx.font = 'bold 60px Arial,sans-serif'
-      ctx.fillText('Idea Forum', 375, 82, 313)
-    }),
-  )
-  b.face(
-    mural,
-    0xffffff,
-    [
-      [-6.025, 0.162, -12.011],
-      [-2.45, 0.162, -12.011],
-      [-2.45, 2.32, -12.011],
-      [-6.025, 2.32, -12.011],
-    ],
-    [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ],
-  )
-  b.box(metal, ink, -5.14, 1.822, -11.962, 1.35, 0.793, 0.061)
-  m.sign('Financial Wellness Hub', -5.14, 1.822, -11.922, 1.302, 0.294)
+  // The visitor plan locates this lounge but does not establish wall lettering.
   for (const x of [-5.42, -4.32, -3.22]) fit.chair(x, -11.413, -1, true)
   marker(8.78, -16, 11.9, 13.6, 'Open study')
   b.box(rug, 0x77736e, 12.32, 0.004, -19.3, 28, 0.009, 34, 1.95)

@@ -12,10 +12,11 @@ import { fixtures } from './fixtures'
 import { weather } from './conditions'
 import { environment, climate } from './environment'
 import { createLand } from './land'
+import { nearNorth, neighbor } from './neighbor'
 import { createArchitecture } from './architecture'
 import { createFountain } from './fountain'
 import { grove } from './grove'
-import { areaName, arrivals, elevation, Walker, clamp, Adaptive } from './world'
+import { areaName, arrivals, campusBounds, elevation, Walker, clamp, Adaptive } from './world'
 import { el, initMenu, reflectSettings, input, preference, menu, notify, value } from './menu'
 import { Soundscape } from './audio'
 import { Trace, testPose } from './trace'
@@ -47,6 +48,8 @@ function start() {
   const hemi = new T.HemisphereLight(0xddecff, 0xf0c9a7, 1.36)
   sun.castShadow = true
   sun.shadow.mapSize.set(2560, 2560)
+  const shadowEye = new T.Vector3(),
+    shadowSun = new T.Vector3()
   const right = new T.Vector3(),
     up = new T.Vector3()
   sun.shadow.bias = -0.00024
@@ -64,6 +67,43 @@ function start() {
   const arch = createArchitecture(scene, elevation)
   const viewshed = portals(renderer, scene.children.slice(startOfCampus))
   const stream = streamDistrict(scene.children.slice())
+  let trip = 0,
+    arriving = false
+  const north = neighbor(
+    () => import('./northDistrict'),
+    ({ buildNorth }) => {
+      const stage = new T.Scene()
+      const cell = buildNorth(stage)
+      try {
+        viewshed.attach(stage)
+        scene.add(...stage.children.slice())
+        arch.attachNorth(cell)
+        dirtyShadows = true
+      } catch (e) {
+        cell.dispose()
+        throw e
+      }
+      return () => {
+        arch.attachNorth()
+        cell.dispose()
+        dirtyShadows = true
+      }
+    },
+    () => notify('Campus Drive could not load. Try the entrance again.', 4000),
+  )
+  function prepareTrip(required: boolean, arrive: () => void, active: () => boolean) {
+    const id = ++trip
+    arriving = required && !north.ready
+    if (!arriving) {
+      arrive()
+      return
+    }
+    void north.ensure().then((ok) => {
+      if (id !== trip) return
+      arriving = false
+      if (ok && active()) arrive()
+    })
+  }
   const ground = (x: number, z: number) => arch.surface(x, z) ?? elevation(x, z)
   const trees = grove(scene, land, arch.blocked)
   const { lamps } = trees
@@ -75,7 +115,11 @@ function start() {
   const sounds = new Soundscape(pool.falls)
   const player = new Walker(
     (x, z, r) =>
-      pool.inside(x, z, r) || details.blocked(x, z, r) || arch.blocked(x, z, r) || trees.blocked(x, z, r),
+      (z <= campusBounds.north && !north.ready) ||
+      pool.inside(x, z, r) ||
+      details.blocked(x, z, r) ||
+      arch.blocked(x, z, r) ||
+      trees.blocked(x, z, r),
     seats,
   )
   const scooter = scooterModel(scene)
@@ -98,6 +142,7 @@ function start() {
     rate = 0,
     oldTime = 0,
     ready = false,
+    wasSwinging = false,
     lastShadow = -10
   type Report = ReturnType<Trace['finish']>
   let lastReport: Report | Report[] | undefined
@@ -130,9 +175,13 @@ function start() {
       document.body.classList.toggle('inside', !!room)
     },
     arch.doors,
+    () => views.cancel(),
+    (code, arrive, active) => prepareTrip(code === 'SSU', arrive, active),
   )
   const surface = (x: number, z: number) => campus.surface(x, z) ?? ground(x, z)
   function travel(index: number) {
+    ++trip
+    arriving = false
     notify('')
     campus.leave()
     views.cancel()
@@ -340,6 +389,10 @@ function start() {
   const navigation = bearings(campus, player)
   const running = () => player.runLock || keys.has('ShiftLeft') || keys.has('ShiftRight')
   function mount() {
+    if (views.timedWalk) {
+      notify('Stay on foot for the timed walk. Finish or end it to ride.')
+      return
+    }
     if (campus.room || player.seat || views.openPanel) {
       notify(player.seat ? 'Stand up to ride.' : 'Scooters are available outdoors while walking.')
       return
@@ -393,9 +446,19 @@ function start() {
     )
   apply()
   travel(1)
-  views.restore()
+  function restoreView() {
+    const source = location.hash
+    const pose = source.replace(/^#view=(v2,)?/, '').split(',')
+    const requiresNorth = pose[11] === 'SSU' || (!pose[11] && nearNorth(Number(pose[0]), Number(pose[1])))
+    prepareTrip(
+      requiresNorth,
+      () => views.restore(),
+      () => location.hash === source && !menu.open && !bench,
+    )
+  }
+  restoreView()
   window.addEventListener('hashchange', () => {
-    if (!menu.open && !bench) views.restore()
+    if (!menu.open && !bench) restoreView()
   })
   const activity = () => sounds.start()
   window.addEventListener('pointerdown', activity, { capture: true })
@@ -449,7 +512,8 @@ function start() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
       if (['KeyM', 'KeyB'].includes(e.code) && !e.repeat) {
         e.preventDefault()
-        menu.close()
+        if (e.code === 'KeyB' && !el('places').hidden) directory()
+        else menu.close()
       }
       return
     }
@@ -494,6 +558,7 @@ function start() {
         if (!views.openPanel) input('minimap').click()
         break
       case 'KeyB':
+        e.preventDefault() // The search field receives focus during this keystroke.
         directory()
         break
       case 'KeyC':
@@ -697,22 +762,51 @@ function start() {
     // Keep the clock running during timed walks, even with the metrics menu open.
     updateEnvironment(elapsed, seconds, outdoor, readyMs > 0 && (!!bench || !menu.open) && !views.preview)
     sounds.elevator(campus.ride?.phase)
-    sounds.update(x, eye, z, yaw, clock, room, entryDistance, room ? campus.portal : null, outdoor.position.y)
+    sounds.update(
+      x,
+      eye,
+      z,
+      yaw,
+      clock,
+      room,
+      entryDistance,
+      room ? campus.portal : null,
+      outdoor.position.y,
+      room ? campus.nearest().door.amount : undefined,
+    )
     if (room) {
       room.update(seconds, camera)
       const closed = !isOpen(room.building, climate.date, climate.hour)
       if (closed && !closedNotice) notify(room.building.name + ' has closed. Please use the main exit.')
       closedNotice = closed
     }
+    north.update(
+      clock,
+      outdoor.position.x,
+      outdoor.position.z,
+      room ? 0 : player.vx,
+      room ? 0 : player.vz,
+      arriving || room?.building.code === 'SSU',
+    )
     stream(outdoor.position, clock)
     land.update(seconds, outdoor)
     arch.update(seconds)
     trees.update(seconds, outdoor)
     pool.update(seconds, outdoor, room ? 0 : water)
+    // The sun map is in world space. A pan or a few centimetres of
+    // walking need no redraw. Keep the snapped light transform paired with
+    // its map until another crop is needed. Animate actual door swings.
+    const moved = shadowEye.distanceToSquared(outdoor.position) > 0.24 ** 2
+    const swinging = arch.doors.some((d) => d.amount > 0 && d.amount < 1)
+    const period = room?.building?.code && !swinging ? 0.55 : [0.12, 0.07, auto.auto ? 0.052 : 0.033][shadows]
     if (
       dirtyShadows ||
-      clock - lastShadow >= (room?.building ? 0.55 : [0.12, 0.07, auto.auto ? 0.052 : 0.033][shadows])
+      (wasSwinging && !swinging) ||
+      (clock - lastShadow >= period &&
+        (moved || swinging || clock - lastShadow >= 0.55 || shadowSun.distanceToSquared(weather.sun) > 1e-6))
     ) {
+      shadowEye.copy(outdoor.position)
+      shadowSun.copy(weather.sun)
       // Expand the shadow camera in aerial photo mode, with a smooth
       // handoff to the broad ground shadows outside the close-up view.
       const lift = views.photo ? T.MathUtils.smoothstep(value('altitude'), 5, 57) : 0
@@ -748,6 +842,7 @@ function start() {
       dirtyShadows = false
       lastShadow = clock
     }
+    wasSwinging = swinging
   }
   function hud(now: number) {
     const { x, z, seat } = player
@@ -788,7 +883,7 @@ function start() {
   }
   function frame(now: number) {
     if (ready && (views.preview || ui.paused() || (menu.open && !bench && !dirtyShadows))) {
-      previous = now
+      previous = 0
       clear()
       return
     }
@@ -808,7 +903,12 @@ function start() {
     tick(dt, now, ms / 1000)
     hud(now)
     renderer.info.reset()
-    finish.begin(camera, auto.auto ? auto.level >= 1 : input('contact').checked, dt)
+    finish.begin(
+      camera,
+      auto.auto ? auto.level >= 1 : input('contact').checked,
+      dt,
+      campus.room || views.photo ? 0 : T.MathUtils.smoothstep(campus.nearest().d, 1.8, 6),
+    )
     viewshed.draw(
       scene,
       camera,
@@ -822,6 +922,7 @@ function start() {
       campus.core,
       campus.landing,
       clock,
+      campus.room ? campus.nearest().door : undefined,
     )
     finish.finish()
     views.afterRender(canvas)
@@ -832,7 +933,7 @@ function start() {
       })
       if (bench.time(now) >= bench.duration) stopRun(true)
     }
-    if (!ready && clock > 0.22 && texturesReady) {
+    if (!ready && !arriving && clock > 0.22 && texturesReady) {
       ready = true
       el('loading').style.opacity = '0'
       setTimeout(() => {

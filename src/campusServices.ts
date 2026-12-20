@@ -417,6 +417,7 @@ export function campusServices(
       solid(side * 4.59, v, 0.12, 4.9)
     }
     b.box(m.tile, 0xac7b56, 0, 0.005, v, 9.2, 0.01, 4.9, 1.56)
+    // Storefront photo linked in docs/library-rooms.md shows both lines.
     const logo = m.surfaceMap(
       pattern(512, 128, (ctx) => {
         ctx.fillStyle = '#4a291c'
@@ -429,7 +430,7 @@ export function campusServices(
         ctx.fillRect(62, 92, 388, 36)
         ctx.fillStyle = '#fff3d6'
         ctx.font = '23px Georgia, serif'
-        ctx.fillText('C A F É', 256, 118)
+        ctx.fillText('C A F E', 256, 118)
       }),
     )
     b.face(

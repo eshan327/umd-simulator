@@ -66,6 +66,19 @@ export function optics(renderer: T.WebGLRenderer) {
   const size = new T.Vector2(),
     lens = new T.Vector4(),
     px = new T.Vector2()
+  // The canvas MSAA only sees a full-screen triangle after the depth pass.
+  // Keep two compact display-space targets to reproject exterior detail.
+  // Alpha stores logarithmic eye distance, so foreground silhouettes never
+  // blindly reuse background pixels. No camera jitter or persistence indoors.
+  const target = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: false })
+  let read = target(),
+    write = target()
+  const prior = new T.Matrix4(),
+    reprojection = new T.Matrix4()
+  const lastPosition = new T.Vector3(),
+    lastRotation = new T.Quaternion()
+  let valid = false,
+    accumulating = false
   const material = new T.ShaderMaterial({
     uniforms: {
       photo: { value: frame.texture },
@@ -73,6 +86,10 @@ export function optics(renderer: T.WebGLRenderer) {
       lens: { value: lens },
       px: { value: px },
       contact: { value: 1 },
+      previousFrame: { value: read.texture },
+      previousView: { value: reprojection },
+      retention: { value: 0 },
+      toneMappingExposure: { value: 1.05 },
     },
     vertexShader: `varying vec2 coord;
     void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
@@ -83,6 +100,12 @@ export function optics(renderer: T.WebGLRenderer) {
     uniform vec4 lens;
     uniform vec2 px;
     uniform float contact;
+    #ifndef TONE_MAPPING
+      #include <tonemapping_pars_fragment>
+      uniform sampler2D previousFrame;
+      uniform mat4 previousView;
+      uniform float retention;
+    #endif
     vec3 point(vec2 p){
       float z=texture2D(depthMap,p).r;
       float d=lens.x/(lens.y-z);
@@ -123,29 +146,104 @@ export function optics(renderer: T.WebGLRenderer) {
       vec3 along=mix((c+d)*.5,(a+b)*.5,v/(v+h+.001));
       vec3 detail=rgb-(a+b+c+d)*.25;
       // Restore low contrast material detail without halos along hard edges.
-      rgb+=.29*(1.-edge)*clamp(detail,-.062,.062);
-      rgb=mix(rgb,along,edge*.28);
+      // A subpixel highlight or railing can have equal neighbours on
+      // opposite sides. The two-sided gradient alone misses that case.
+      float L=luma(rgb);
+      float kink=abs(luma(detail))/(.35+L);
+      float thin=smoothstep(.085,.42,kink);
+      float contrast=max(thin,edge);
+      rgb+=.24*(1.-contrast)*clamp(detail,-.062,.062);
+      rgb=mix(rgb,along,edge*.34);
+      rgb-=detail*thin*.29;
       if(contact>0. && p.z> -50.){
         float occlusion=shade(p,n);
         rgb*=mix(vec3(mix(1.,occlusion,contact)),vec3(1.),vec3(.036,.018,0.));
       }
       gl_FragColor=vec4(max(rgb,vec3(0.)),1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
+      #ifdef TONE_MAPPING
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      #else
+        // Identical ACES exposure and sRGB transfer to the canvas path.
+        vec3 now=sRGBTransferOETF(vec4(ACESFilmicToneMapping(gl_FragColor.rgb),1.)).rgb;
+        vec4 oldPosition=previousView*vec4(p,1.);
+        vec2 uv=.5+.5*oldPosition.xy/max(oldPosition.w,.001);
+        vec4 old=texture2D(previousFrame,uv);
+        float expected=log2(max(.0625,oldPosition.w));
+        // Linear filtering at a railing can invent a depth between
+        // foreground and background. Require a real sample there as well.
+        ivec2 dim=textureSize(previousFrame,0);
+        ivec2 tap=clamp(ivec2(clamp(uv,0.,1.)*vec2(dim)),ivec2(0),dim-1);
+        float nearest=texelFetch(previousFrame,tap,0).a;
+        float error=max(abs(old.a*15.-4.-expected),abs(nearest*15.-4.-expected));
+        float trust=1.-smoothstep(.042,.16,error);
+        vec2 travel=abs((uv-coord)/px);
+        trust*=1.-smoothstep(11.,48.,max(travel.x,travel.y));
+        vec2 border=min(uv,1.-uv)/px;
+        trust*=step(1.,min(border.x,border.y));
+        // Clip history to local contrast. Limit retention of moving water,
+        // wind-blown leaves and reflections even at matching depths.
+        float delta=max(max(abs(luma(a)-L),abs(luma(b)-L)),max(abs(luma(c)-L),abs(luma(d)-L)));
+        float room=clamp(.018+.32*delta/(.16+L),.018,.205);
+        vec3 change=old.rgb-now;
+        trust*=1.-smoothstep(.23,.54,abs(luma(change)));
+        gl_FragColor=vec4(now+retention*trust*clamp(change,-room,room),
+                           (log2(max(.0625,-p.z))+4.)/15.);
+      #endif
     }`,
     depthTest: false,
     depthWrite: false,
   })
   const screen = new FullScreenQuad(material)
+  const present = new FullScreenQuad(
+    new T.ShaderMaterial({
+      uniforms: { resolved: { value: write.texture } },
+      vertexShader: material.vertexShader,
+      fragmentShader: `varying vec2 coord; uniform sampler2D resolved;
+      void main(){gl_FragColor=vec4(texture2D(resolved,coord).rgb,1.);}`,
+      toneMapped: false,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  )
   // Switching between a linear target and the canvas invalidates the
   // output color-space and tone-mapping variants of every scene material.
   // Fade the costly sampling in this one pass instead. A zero weight
   // skips all neighbour depth taps without a shader compile at a busy door.
-  function begin(camera: T.PerspectiveCamera, enabled: boolean, dt: number) {
+  function begin(camera: T.PerspectiveCamera, enabled: boolean, dt: number, exterior = 0) {
     if (!supported) return
     const amount = material.uniforms.contact
     amount.value = T.MathUtils.clamp(amount.value + (enabled ? dt : -dt) * 3.5, 0, 1)
     renderer.getDrawingBufferSize(size)
+    material.uniforms.toneMappingExposure.value = renderer.toneMappingExposure
+    accumulating = exterior > 0 && size.x * size.y <= 4_200_000
+    if (size.x * size.y > 4_200_000 && read.width > 1) {
+      // A large native resolution can otherwise retain an extra 32 MiB.
+      read.setSize(1, 1)
+      write.setSize(1, 1)
+    }
+    if (accumulating) {
+      const resized = read.width !== size.x || read.height !== size.y
+      if (resized) {
+        read.setSize(size.x, size.y)
+        write.setSize(size.x, size.y)
+      }
+      camera.updateMatrixWorld()
+      const continuous =
+        valid &&
+        !resized &&
+        dt > 0 &&
+        dt < 0.09 &&
+        lastPosition.distanceToSquared(camera.position) < 1 &&
+        Math.abs(lastRotation.dot(camera.quaternion)) > 0.998
+      material.uniforms.retention.value = continuous ? exterior * Math.min(0.71, Math.exp(-dt * 19)) : 0
+      material.uniforms.previousFrame.value = read.texture
+      reprojection.multiplyMatrices(prior, camera.matrixWorld)
+      prior.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      lastPosition.copy(camera.position)
+      lastRotation.copy(camera.quaternion)
+    }
+    valid = accumulating
     frame.setSize(size.x, size.y)
     px.set(1 / size.x, 1 / size.y)
     const f = camera.far / (camera.far - camera.near),
@@ -156,8 +254,16 @@ export function optics(renderer: T.WebGLRenderer) {
   }
   function finish() {
     if (!supported) return
-    renderer.setRenderTarget(null)
+    renderer.setRenderTarget(accumulating ? write : null)
     screen.render(renderer)
+    if (accumulating) {
+      renderer.setRenderTarget(null)
+      ;(present.material as T.ShaderMaterial).uniforms.resolved.value = write.texture
+      present.render(renderer)
+      const old = read
+      read = write
+      write = old
+    }
   }
   return { begin, finish, supported }
 }

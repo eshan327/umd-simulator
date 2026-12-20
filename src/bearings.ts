@@ -3,7 +3,8 @@ import { buildings } from './campus'
 import type { District } from './district'
 import type { Walker } from './world'
 import type { Level } from './transit'
-import { el, paintCampus } from './menu'
+import extents from './extents.json' with { type: 'json' }
+import { el, paintCampus, buildingLabel, entranceColor } from './menu'
 
 const tau = Math.PI * 2
 function layer(w: number, h: number) {
@@ -23,8 +24,9 @@ function disk(c: CanvasRenderingContext2D, x: number, z: number, r: number, fill
 // orientation, lens or target. Nothing here needs a second Three.js camera.
 export function bearings(campus: District, player: Walker) {
   const c = el<HTMLCanvasElement>('radar').getContext('2d')!
-  const streets = layer(1600, 1200)
-  streets.setTransform(2, 0, 0, -2, 800, 600)
+  const { west, east, north, south } = extents.minimap
+  const streets = layer(2 * (east - west), 2 * (south - north))
+  streets.setTransform(2, 0, 0, -2, -2 * west, -2 * north)
   paintCampus(streets)
   const floors = new WeakMap<Level, HTMLCanvasElement>()
   function floor(room: Level) {
@@ -119,7 +121,15 @@ export function bearings(campus: District, player: Walker) {
         c.strokeStyle = '#995410'
         c.stroke()
       }
-    } else c.drawImage(streets.canvas, -400, -300, 800, 600)
+    } else {
+      c.drawImage(streets.canvas, west, north, east - west, south - north)
+      for (const d of campus.doors) {
+        const ink = entranceColor(d)
+        if (!ink) continue
+        disk(c, d.x, d.z, 6.6, '#fff')
+        disk(c, d.x, d.z, 5.6, ink)
+      }
+    }
     c.restore()
     c.textAlign = 'center'
     c.textBaseline = 'middle'
@@ -146,9 +156,18 @@ export function bearings(campus: District, player: Walker) {
     if (room) {
       for (const t of room.transitions) {
         if (t.kind === 'exit' && room.floor !== campus.portal?.floor) continue
-        label(t.x, t.z, t.kind === 'stairs' ? 'Stairs' : t.kind === 'lift' ? 'Lift' : 'Exit', '#235850')
+        label(
+          t.x,
+          t.z,
+          t.kind === 'stairs' ? 'Stairs' : t.kind === 'lift' ? 'Lift' : t.accessible ? 'Access' : 'Exit',
+          '#235850',
+        )
       }
-    } else for (const h of buildings) label(h.x, h.z, h.code, '#4a2b24')
+    } else
+      for (const h of buildings) {
+        const p = buildingLabel(h)
+        label(p.x, p.z, h.code, '#4a2b24')
+      }
     c.save()
     c.rotate(-yaw - turn)
     const angle = Math.atan(Math.tan((fov * Math.PI) / 360) * aspect)

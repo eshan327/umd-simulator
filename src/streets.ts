@@ -1,5 +1,5 @@
+import { campusDrive, crossings, trackStations } from './northSite.ts'
 import { bays, spacing } from './parking'
-import * as T from 'three'
 import paving from '../study/data/paving.json' with { type: 'json' }
 import { extraPaving } from './extension'
 
@@ -149,16 +149,6 @@ export function pavementDetails(ctx: CanvasRenderingContext2D) {
     )
     line(
       [
-        [-237, -172.4 + offset],
-        [-151, -173 + offset],
-        [-6, -174.4 + offset],
-        [59, -175.1 + offset],
-      ],
-      0.125,
-      yellow,
-    )
-    line(
-      [
         [-317 + offset, 129],
         [-293 + offset, 148],
         [-269 + offset, 169],
@@ -186,74 +176,78 @@ export function pavementDetails(ctx: CanvasRenderingContext2D) {
   crossing(185.3, -5.4, -0.023, 16.8)
   crossing(184.5, -63.3, -0.023, 7.4)
   crossing(187.5, 55.4, -0.023, 7.4)
-  crossing(-184.4, -172.9, 1.56, 7.2)
-  crossing(-37.5, -174.1, 1.56, 7.2)
-  crossing(65, 166.6, 1.525, 5.6)
-  ctx.restore()
-}
-
-// A local symbol, so the signs work without a font or an extra texture load.
-// Plates and posts are merged into one low-detail instanced draw.
-export function crossingSigns(scene: T.Scene, yAt: (x: number, z: number) => number) {
-  const positions: number[] = [],
-    colors: number[] = [],
-    normals: number[] = []
-  function add(mesh: T.BufferGeometry, hex: number) {
-    const g = mesh.index ? mesh.toNonIndexed() : mesh
-    const color = new T.Color(hex)
-    const p = g.getAttribute('position'),
-      n = g.getAttribute('normal')
-    for (let i = 0; i < p.count; i++) {
-      positions.push(p.getX(i), p.getY(i), p.getZ(i))
-      normals.push(n.getX(i), n.getY(i), n.getZ(i))
-      colors.push(color.r, color.g, color.b)
+  // The county surface predates the Purple Line. Keep the source polygons
+  // intact and draw the current embedded-track road and walk over the mask.
+  const strip = (offset: number, width: number, color: string) =>
+    line(
+      trackStations.map(([x, z]) => [x, z + offset]),
+      width,
+      color,
+    )
+  strip(-9.65, 4.8, concrete)
+  strip(0, 14.7, '#0000ff')
+  for (const sign of [-1, 1]) {
+    strip(7.28 * sign, 0.16, white)
+    strip(0.13 * sign, 0.12, yellow)
+    for (const rail of [-0.72, 0.72])
+      line(
+        trackStations.map(([x, z, h]) => [x, z + sign * h + rail]),
+        0.14,
+        concrete,
+      )
+  }
+  for (const x of crossings) {
+    const { z, slope } = campusDrive(x)
+    const angle = Math.atan(slope)
+    crossing(x, z, Math.PI / 2 + angle, 14.4)
+    for (const sign of [-1, 1]) {
+      const end = sign * 7.55
+      line(
+        [
+          [x - end * slope, z + end],
+          [x - (end + sign * 5) * slope, z + end + sign * 5],
+        ],
+        4.1,
+        concrete,
+      )
+      line(
+        [
+          [x - end * slope - 1.9, z + end - 1.9 * slope],
+          [x - end * slope + 1.9, z + end + 1.9 * slope],
+        ],
+        0.46,
+        yellow,
+      )
     }
   }
-  const grey = 0x777b76,
-    ink = 0x171916,
-    yellow = 0xbec454
-  add(new T.CylinderGeometry(0.033, 0.04, 3.29, 8).translate(0, 1.537, 0), grey)
-  add(new T.CylinderGeometry(0.063, 0.085, 0.11, 10).translate(0, 0.035, 0), 0x535857)
-  const y = 2.67
-  for (const [size, z, color] of [
-    [0.806, 0.049, grey],
-    [0.799, 0.055, yellow],
-    [0.76, 0.058, ink],
-    [0.729, 0.061, yellow],
-  ])
-    add(new T.BoxGeometry(size, size, 0.01).rotateZ(Math.PI / 4).translate(0, y, z), color)
-  function stroke(x: number, v: number, u: number, w: number, size: number) {
-    add(
-      new T.BoxGeometry(Math.hypot(u - x, w - v) + size * 0.37, size, 0.006)
-        .rotateZ(Math.atan2(w - v, u - x))
-        .translate((x + u) / 2, y + (v + w) / 2, 0.073),
-      ink,
-    )
-  }
-  add(new T.CircleGeometry(0.055, 12).translate(-0.04, y + 0.241, 0.077), ink)
-  stroke(-0.025, 0.145, 0.036, -0.028, 0.106)
-  stroke(-0.042, 0.151, -0.086, 0.057, 0.046)
-  stroke(-0.086, 0.057, -0.186, 0.009, 0.045)
-  stroke(0.003, 0.151, 0.125, 0.087, 0.052)
-  stroke(0.125, 0.087, 0.127, -0.02, 0.045)
-  stroke(0.032, -0.024, -0.125, -0.23, 0.068)
-  stroke(0.05, -0.028, 0.108, -0.169, 0.069)
-  stroke(0.108, -0.169, 0.189, -0.205, 0.061)
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  const poles = [
-    [175, -2.5, 0],
-    [194.65, -8.3, Math.PI],
-
-    [-40, -179, -Math.PI / 2],
-  ]
-  const signs = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({ vertexColors: true }), poles.length)
-  signs.castShadow = signs.receiveShadow = true
-  poles.forEach(([x, z, a], i) =>
-    signs.setMatrixAt(i, new T.Matrix4().makeRotationY(a).setPosition(x, yAt(x, z), z)),
+  line(
+    [
+      [-155, -184],
+      [-158, -191],
+      [-158, -199],
+      [-164.5, -201],
+      [-164.5, -208],
+    ],
+    5.7,
+    concrete,
   )
-  scene.add(signs)
-  return poles.map(([x, z]) => ({ x, z, r: 0.09 }))
+  line(
+    [
+      [-223.8, -177],
+      [-223.8, -196],
+    ],
+    10.8,
+    brick,
+  )
+  line(
+    [
+      [-252, -172],
+      [-252, -195.5],
+      [-224, -195.5],
+    ],
+    2.7,
+    brick,
+  )
+  crossing(65, 166.6, 1.525, 5.6)
+  ctx.restore()
 }

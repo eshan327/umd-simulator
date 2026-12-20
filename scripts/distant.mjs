@@ -2,8 +2,21 @@
 // County Building Footprints, 2201 only. Retain height, roof and simplified outline.
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+const { distant } = JSON.parse(readFileSync('src/extents.json', 'utf8'))
+const {
+  origin: [easting, northing],
+  bounds: [west, south, east, north],
+} = JSON.parse(readFileSync('study/data/grade.json', 'utf8'))
+const envelope = [
+  easting + distant.west,
+  northing - distant.south,
+  easting + distant.east,
+  northing - distant.north,
+].join(',')
 const url =
-  'https://gis.princegeorgescountymd.gov/arcgis/rest/services/Cultural/Cultural/MapServer/12/query?where=FEATURE_CODE%3D2201&geometry=404335,145962,405685,146938&geometryType=esriGeometryEnvelope&inSR=6487&spatialRel=esriSpatialRelIntersects&outFields=HEIGHT,ROOF_TYPE,FEATURE_CODE&returnGeometry=true&outSR=6487&geometryPrecision=2&f=json'
+  'https://gis.princegeorgescountymd.gov/arcgis/rest/services/Cultural/Cultural/MapServer/12/query?where=FEATURE_CODE%3D2201&geometry=' +
+  envelope +
+  '&geometryType=esriGeometryEnvelope&inSR=6487&spatialRel=esriSpatialRelIntersects&outFields=HEIGHT,ROOF_TYPE,FEATURE_CODE&returnGeometry=true&outSR=6487&geometryPrecision=2&f=json'
 const data = process.argv[2]
   ? JSON.parse(readFileSync(process.argv[2], 'utf8'))
   : await (await fetch(url)).json()
@@ -14,8 +27,8 @@ const study = JSON.parse(readFileSync('study/data/buildings.json', 'utf8'))
 const near = study.flatMap((b) => b.xy[0])
 const rounded = (x) => Math.round(x * 10) / 10
 for (const { attributes, geometry } of data.features) {
-  const pts = geometry.rings[0].slice(0, -1).map(([x, n]) => [rounded(x - 405000), rounded(146450 - n)])
-  if (pts.some(([x, z]) => x >= -290 && x <= 310 && Math.abs(z) <= 120)) continue
+  const pts = geometry.rings[0].slice(0, -1).map(([x, n]) => [rounded(x - easting), rounded(northing - n)])
+  if (pts.some(([x, z]) => x >= west && x <= east && z >= -north && z <= -south)) continue
   if (pts.some(([x, z]) => near.some(([i, j]) => Math.hypot(x - i, z + j) < 1.1))) continue
   const area =
     Math.abs(

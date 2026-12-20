@@ -1,4 +1,3 @@
-import { folios } from './featureExhibits'
 import { readingFurniture } from './featureLibrary'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import * as T from 'three'
@@ -55,7 +54,6 @@ export function furnishings(
     shadow(x, z, 0.69 * k, 0.69 * k)
     block(x, z, 0.51 * k, 0.51 * k)
   }
-  const folio = folios(b, m)
   const tiers: { x: number; z: number; w: number; d: number; h: number }[] = []
   function surface(x: number, z: number) {
     for (const t of tiers) if (Math.abs(t.x - x) < t.w / 2 && Math.abs(t.z - z) <= t.d / 2) return t.h
@@ -345,7 +343,6 @@ export function furnishings(
     plant(x + w * 0.5 - 0.62, s * (cross + 0.72), 0.88)
   }
   return {
-    folio,
     readingCarpet: reading.readingCarpet,
     bench,
     solid: block,

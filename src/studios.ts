@@ -1,6 +1,5 @@
-import { Masonry, pattern } from './archMesh'
+import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
-import { elevation } from './world'
 type Block = (x: number, z: number, w: number, d: number) => void
 
 // All three One Button studios use dimensions from their fitted suite.
@@ -66,49 +65,11 @@ export function recordingStudio(
       )
     b.rod(metal, ink, [u + 0.082, y + 0.039, v - 0.054], [u + 0.036, y + 0.039, v + 0.09], 0.005, 5)
   }
-  const profile = Array.from({ length: 601 }, (_, j) => elevation(-190 + (380 * j) / 600, 4.4))
-  const high = Math.max(...profile),
-    range = Math.max(0.01, high - Math.min(...profile))
-  const slide = m.surfaceMap(
-    pattern(768, 432, (c) => {
-      c.fillStyle = '#163944'
-      c.fillRect(0, 0, 768, 432)
-      c.fillStyle = '#f2ece1'
-      c.font = 'bold 33px Georgia'
-      c.fillText('The Mall in profile', 52, 65)
-      c.fillStyle = '#aac4c4'
-      c.font = '21px sans-serif'
-      c.fillText(`380 m across campus  ·  ${range.toFixed(1)} m of relief`, 54, 101)
-      for (let k = 0; k < 6; k++) c.fillRect(73, 147 + k * 42, 621, 1)
-      c.lineWidth = 6
-      c.strokeStyle = '#77b4bc'
-      c.beginPath()
-      for (let i = 0; i <= 600; i++) c.lineTo(79 + i, 156 + (189 * (high - profile[i])) / range)
-      c.stroke()
-      c.fillText('West', 72, 395)
-      c.fillText('East', 598, 395)
-    }),
-  )
   function display(u: number, v: number, y: number, width: number) {
     const height = (width * 9) / 16
     b.box(plain, ink, u, y, v, width + 0.068, height + 0.068, 0.091)
     b.box(lamp, 0x61b69e, u + width * 0.47, y - height * 0.5 - 0.017, v - 0.046, 0.012, 0.006, 0.003)
-    b.face(
-      slide,
-      0xffffff,
-      [
-        [u + width / 2, y - height / 2, v - 0.047],
-        [u - width / 2, y - height / 2, v - 0.047],
-        [u - width / 2, y + height / 2, v - 0.047],
-        [u + width / 2, y + height / 2, v - 0.047],
-      ],
-      [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ],
-    )
+    b.box(plain, 0x1c2329, u, y, v - 0.047, width, height, 0.004)
   }
   const width = w - 0.194
   const edge = (width + 0.115) / 2,

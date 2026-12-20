@@ -1,3 +1,4 @@
+import { mapFiles } from './mapFiles'
 import { namedFittings } from './namedFittings'
 import { recordingStudio } from './studios'
 import { Masonry } from './archMesh'
@@ -181,8 +182,6 @@ export function fitSuites(
         batch.box(metal, ink, pu, 1.405, front - s * 0.085, pw, 0.145, 0.034)
         const [A, B] = at(pu, front - s * 0.106)
         m.sign(n, A, 1.421, B, pw * 0.95, 0.087, angle)
-        for (let j = -3; j <= 3; j++)
-          batch.box(plain, 0xe7e4d6, pu + j * 0.014, 1.36, front - s * 0.105, 0.005, 0.005, 0.005)
       }
       if (w > 3.1 && !quiet && d > 3.85 && !lib && !/^(210|220|410A|030)/.test(use)) {
         // Open leaves tuck against the jamb. Keep the full walking channel free.
@@ -373,36 +372,55 @@ function populate(
     }
     return
   }
-  // The map collection on 4 is browsed in long flat-file drawers, with
-  // room at the ends of the banks to unfold a sheet and consult an atlas.
+  // Four paired banks facing across the aisles. The fifth run holds
+  // narrow vertical compartments. The detached ramp-side group is pending.
   if (code === 'MCK' && n === '4200') {
-    const span = 1.526
-    for (const side of [-1, 1]) {
-      const banks = Math.floor((w / 2 - 2.54) / span)
-      const rows = Math.floor((d - 1.57) / 2.86)
-      for (let j = 0; j < rows; j++) {
-        const v = z + s * (1.95 - d / 2 + j * 2.86)
-        for (let i = 0; i < banks; i++) {
-          const u = x + side * (1.118 + (i + 0.5) * span)
-          const finish = [0x99998a, 0x918975, 0x85847d, 0x9d9a8b][(j + i) % 4]
-          b.box(metal, ink, u, 0.061, v, span - 0.11, 0.104, 1.001)
-          b.box(metal, finish, u, 0.511, v, span - 0.024, 0.856, 1.09)
-          b.box(wood, 0xb08b60, u, 0.947, v, span - 0.006, 0.041, 1.114)
-          block(u, v, span, 1.105)
-          m.shadow(u, v, span + 0.1, 1.27)
-          for (let drawer = 0; drawer < 10; drawer++) {
-            const y = 0.155 + 0.077 * drawer
-            b.box(metal, 0xb1ab97, u, y, v - 0.556 * s, span - 0.109, 0.068, 0.033)
-            for (const k of [-1, 1]) {
-              b.box(metal, 0x544f47, u + k * 0.431, y, v - 0.593 * s, 0.167, 0.023, 0.051)
-            }
-            b.box(plain, 0xeae4d1, u, y, v - 0.576 * s, 0.21, 0.038, 0.012)
-          }
-          if ((i + 2 * j + side) % 5 === 0) fit.folio(u, v, 0.972, (j + i) % 2, 1.221, 0.814)
+    for (const [i, unit] of mapFiles.entries()) {
+      const { x: u, z: v, width: a, depth: length, top, face, drawers, slots } = unit
+      const front = u + (face * a) / 2
+      const finish = [0x99998a, 0x918975, 0x85847d, 0x9d9a8b][i % 4]
+      b.box(metal, ink, u, 0.056, v, a - 0.086, 0.108, length - 0.082)
+      b.box(metal, finish, u, (top + 0.106) / 2, v, a - 0.008, top - 0.106, length - 0.007)
+      b.box(wood, 0xb08b60, u, top + 0.011, v, a, 0.022, length)
+      block(u + face * 0.03, v, a + 0.06, length)
+      m.shadow(u, v, a + 0.072, length + 0.06)
+      if (drawers) {
+        const pitch = (top - 0.114) / drawers
+        for (let j = 0; j < drawers; j++) {
+          const y = 0.114 + pitch * (j + 0.5)
+          b.box(metal, 0xb1ab97, front + face * 0.012, y, v, 0.028, pitch - 0.009, length - 0.052)
+          for (const k of [-1, 1])
+            b.box(metal, 0x544f47, front + face * 0.041, y, v + k * 0.37, 0.042, 0.022, 0.156)
+          b.box(plain, 0xeae4d1, front + face * 0.029, y, v, 0.008, 0.037, 0.205)
         }
+      } else if (slots) {
+        // The thin returns avoid filling the aisle with the side of one
+        // enormous drawer. Rolled media and labels are representative.
+        const pitch = length / slots
+        for (let j = 0; j < slots; j++) {
+          const t = v + (j + 0.5) * pitch - length / 2
+          b.box(plain, ink, front + face * 0.002, (top + 0.12) / 2, t, 0.016, top - 0.18, pitch - 0.013)
+          for (let k = -1; k <= 1; k++) {
+            const h = 0.69 + 0.106 * Math.sin(i + k * 6.94 + j * 2.05)
+            b.box(
+              wood,
+              k === 1 ? 0xbfa57f : 0xe4d9c3,
+              front + face * 0.03,
+              0.157 + h / 2,
+              t + k * 0.052,
+              0.04,
+              h,
+              0.039,
+            )
+          }
+        }
+      } else {
+        // The slim cabinets are recorded as single objects.
+        b.box(metal, 0xb1ab97, front + face * 0.012, (top + 0.12) / 2, v, 0.031, top - 0.155, length - 0.052)
+        b.box(metal, ink, front + face * 0.041, top * 0.59, v, 0.038, 0.167, 0.023)
       }
-      fit.books(x + side * w * 0.231, z + s * (d / 2 - 0.564), w * 0.341, true)
     }
+    for (const side of [-1, 1]) fit.books(x + side * w * 0.231, z + s * (d / 2 - 0.564), w * 0.341, true)
     return
   }
   if (stock) {
@@ -481,7 +499,7 @@ function populate(
     }
     if (d > 5.67 && w > 5.85) {
       fit.plant(x - w / 2 + 0.57, edge - s * 0.546, 1.07)
-      fit.bench(x + Math.sign(x) * (w / 2 - 0.55), z - s * 0.766, 3)
+      fit.bench(x + Math.sign(x || r.x) * (w / 2 - 0.55), z - s * 0.766, 3)
     }
     return
   }

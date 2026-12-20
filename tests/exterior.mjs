@@ -87,6 +87,10 @@ test('facade rooms stay lit and crowns stay fixed across viewpoints and quality 
       camera.position.set(300, 1.75, 130)
       tick(1, camera, 0)
       const unchanged = JSON.stringify(near) === JSON.stringify(signature())
+      const border = grove.children.find((o) => o.name === 'Boundary crowns')
+      const depth = border.geometry.attributes.position
+      const curved =
+        border.count > 0 && Array.from({ length: depth.count }, (_, i) => depth.getZ(i)).some((z) => z > 0.1)
       const trees = grove.children.find((o) => o.name === 'Willow oak crowns').count
       createBackdrop(grove, new T.Texture(), [
         [-340, -220],
@@ -97,13 +101,13 @@ test('facade rooms stay lit and crowns stay fixed across viewpoints and quality 
       camera.lookAt(50, 7, 0)
       renderer.render(grove, camera)
       renderer.dispose()
-      return { daylight, oblique, before, after, unchanged, trees }
+      return { daylight, oblique, before, after, unchanged, trees, curved }
     })
     t.diagnostic(JSON.stringify(report))
     assert.deepEqual(errors, [])
     assert.ok(report.daylight > 40 && report.oblique > 40)
     assert.ok(report.after > 8 && Math.abs(report.after - report.before) < 1)
-    assert.ok(report.unchanged && report.trees > 100)
+    assert.ok(report.unchanged && report.trees > 100 && report.curved)
   } finally {
     await browser.close()
   }

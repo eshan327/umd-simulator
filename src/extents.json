@@ -1,0 +1,7 @@
+{
+  "terrain": { "west": -340, "east": 340, "north": -220, "south": 200 },
+  "playable": { "west": -310, "east": 310, "north": -190, "south": 170 },
+  "stampApproach": { "west": -277, "east": -145, "north": -216 },
+  "minimap": { "west": -430, "east": 430, "north": -336, "south": 290 },
+  "distant": { "west": -665, "east": 685, "north": -488, "south": 488 }
+}

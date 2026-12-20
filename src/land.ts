@@ -221,6 +221,15 @@ export function createLand(scene: T.Scene) {
     phase = { value: 0 },
     lights = { value: 0 }
   mat.onBeforeCompile = (s) => {
+    // A screen-space random PCF rotation changes the penumbra on every
+    // footstep. Use a fixed five-tap disk on the texel-snapped sun grid.
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <shadowmap_pars_fragment>',
+      T.ShaderChunk.shadowmap_pars_fragment.replace(
+        'interleavedGradientNoise( gl_FragCoord.xy ) * PI2',
+        '0.78539816',
+      ),
+    )
     Object.assign(s.uniforms, {
       sod: { value: grass },
       walkFrame: { value: joints },

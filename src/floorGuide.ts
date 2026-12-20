@@ -75,10 +75,24 @@ export function guide(
   const entrance = floor === entryFor(b, floor)
   for (const t of room.transitions) {
     if (t.kind === 'exit') {
-      if (entrance) text(0, room.bridge + 1.98, 'Mall', 110, '#305344')
+      if (t.doorId) text(t.x, t.z, t.label, 224, '#305344')
+      else if (entrance)
+        text(
+          0,
+          room.bridge + 1.98,
+          b.code === 'ESJ' && floor === 'G'
+            ? 'Mall · accessible'
+            : b.code === 'SSU'
+              ? floor === 'G'
+                ? 'Southeast'
+                : 'Main entrance'
+              : 'Mall',
+          220,
+          '#305344',
+        )
       continue
     }
-    const x = t.kind === 'lift' ? room.liftX + 0.92 : room.stairX - 0.92
+    const x = t.kind === 'lift' ? room.liftX + room.coreSign * 0.92 : room.stairX - room.coreSign * 0.92
     text(x, room.zCore, t.label, 124, '#305344')
   }
   if (link) text(0, -room.depth / 2 + 1, link, 115, '#2e6459')

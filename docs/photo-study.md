@@ -171,9 +171,9 @@ For the real buildings see [exterior photographs](facade-pass.md), [the aerial s
 
 | Classroom | Floor | Places | Facilities ft² | Model m × m | Reference |
 | --- | --- | ---: | ---: | ---: | --- |
-| [SYM 0200](https://eshan327.github.io/umd-simulator/#view=v2,29.94,-29.5,0,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,SYM,G) | G | 99 | 1245 | 10.65 × 10.86 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2399/details) |
-| [SYM 0209](https://eshan327.github.io/umd-simulator/#view=v2,29.765,-14.079941150214594,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,SYM,G) | G | 28 | 468 | 6.99 × 6.22 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2400/details) |
-| [SYM 0215](https://eshan327.github.io/umd-simulator/#view=v2,34.06,-16.630000000000003,3.141592653589793,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,SYM,G) | G | 35 | 569 | 6.93 × 7.63 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2401/details) |
+| [SYM 0200](https://eshan327.github.io/umd-simulator/#view=v2,-11.51,-59.65,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,SYM,G) | G | 99 | 1245 | 10.86 × 10.65 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2399/details) |
+| [SYM 0209](https://eshan327.github.io/umd-simulator/#view=v2,4.221673783439491,-58.36,3.141592653589793,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,SYM,G) | G | 28 | 468 | 6.92 × 6.28 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2400/details) |
+| [SYM 0215](https://eshan327.github.io/umd-simulator/#view=v2,1.32,-62.13,4.71238898038469,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,SYM,G) | G | 35 | 569 | 8.62 × 6.13 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2401/details) |
 
 ![Classroom views in table order for Symons Hall](study/SYM-rooms.jpg)
 
@@ -278,7 +278,7 @@ For the real buildings see [exterior photographs](facade-pass.md), [the aerial s
 
 ## TYD
 
-**Tydings Hall** · [Approach](https://eshan327.github.io/umd-simulator/#view=v2,-151,93,3.141592653589793,0.27829965900511133,2.2,61,13.35,autumn,clear,1,2026-10-14) · [Entrance](https://eshan327.github.io/umd-simulator/#view=v2,0,12.34,0,-0.045,1.65,63,13.35,autumn,clear,1,2026-10-14,TYD,1) · [Hallway](https://eshan327.github.io/umd-simulator/#view=v2,4.8,0,-1.5707963267948966,-0.042,1.65,63,13.35,autumn,clear,1,2026-10-14,TYD,1) · [Facilities](https://facilities.umd.edu/info-resources/building-inventory/bldg-042)
+**Tydings Hall** · [Approach](https://eshan327.github.io/umd-simulator/#view=v2,-151,93,3.141592653589793,0.27829965900511133,2.2,61,13.35,autumn,clear,1,2026-10-14) · [Entrance](https://eshan327.github.io/umd-simulator/#view=v2,0,11.54,0,-0.045,1.65,63,13.35,autumn,clear,1,2026-10-14,TYD,1) · [Hallway](https://eshan327.github.io/umd-simulator/#view=v2,4.8,0,-1.5707963267948966,-0.042,1.65,63,13.35,autumn,clear,1,2026-10-14,TYD,1) · [Facilities](https://facilities.umd.edu/info-resources/building-inventory/bldg-042)
 
 ![Earlier and current Tydings Hall approaches and new lobby](study/TYD.jpg)
 
@@ -291,25 +291,25 @@ For the real buildings see [exterior photographs](facade-pass.md), [the aerial s
 
 </details>
 
-[0103](https://eshan327.github.io/umd-simulator/#view=v2,8.42,2.1376897391304346,3.141592653589793,-0.15,1.59,70,13.35,autumn,clear,1,2026-10-14,TYD,G)
+[0103](https://eshan327.github.io/umd-simulator/#view=v2,-7.16,-1.6884689411764708,0,-0.31,1.59,83,13.35,autumn,clear,1,2026-10-14,TYD,G)
 
 | Classroom | Floor | Places | Facilities ft² | Model m × m | Reference |
 | --- | --- | ---: | ---: | ---: | --- |
-| [TYD 0101](https://eshan327.github.io/umd-simulator/#view=v2,7.35,-2.21,0,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 30 | 710 | 7.46 × 8.85 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2453/details) |
-| [TYD 0102](https://eshan327.github.io/umd-simulator/#view=v2,-5.69,-2.21,0,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 32 | 817 | 7.82 × 9.71 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2454/details) |
-| [TYD 0111](https://eshan327.github.io/umd-simulator/#view=v2,19.478,5.444504800343495,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 40 | 761 | 9.32 × 7.59 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2455/details) |
-| [TYD 0117](https://eshan327.github.io/umd-simulator/#view=v2,24.97,2.21,3.141592653589793,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 102 | 1260 | 9.32 × 12.57 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2456/details) |
-| [TYD 0130](https://eshan327.github.io/umd-simulator/#view=v2,-23.67,-2.4699999999999998,0,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 502 | 4051 | 18.63 × 20.20 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2457/details) |
-| [TYD 1101](https://eshan327.github.io/umd-simulator/#view=v2,12.185,-6.770538716452743,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 38 | 965 | 8.57 × 10.46 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2459/details) |
-| [TYD 1102](https://eshan327.github.io/umd-simulator/#view=v2,-9.805,-6.748857726954492,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 38 | 961 | 8.57 × 10.42 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2460/details) |
-| [TYD 1108](https://eshan327.github.io/umd-simulator/#view=v2,-9.82,2.1,3.141592653589793,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 26 | 548 | 7.13 × 7.14 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2461/details) |
-| [TYD 1114](https://eshan327.github.io/umd-simulator/#view=v2,-21.634999999999998,5.464259099183197,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 33 | 724 | 8.57 × 7.85 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2463/details) |
-| [TYD 1118](https://eshan327.github.io/umd-simulator/#view=v2,-30.615000000000002,6.868103169194866,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 48 | 983 | 8.57 × 10.66 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2466/details) |
-| [TYD 1132](https://eshan327.github.io/umd-simulator/#view=v2,-30.855,-19.12674277127072,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 40 | 804 | 9.05 × 8.25 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2468/details) |
-| [TYD 2102](https://eshan327.github.io/umd-simulator/#view=v2,-9.735,-6.230156417653392,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 49 | 956 | 9.29 × 9.56 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2470/details) |
-| [TYD 2106](https://eshan327.github.io/umd-simulator/#view=v2,-15.075,6.34355585026738,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 50 | 985 | 9.35 × 9.79 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2471/details) |
-| [TYD 2109](https://eshan327.github.io/umd-simulator/#view=v2,15.415,-6.2789708491978615,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 48 | 972 | 9.35 × 9.66 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2473/details) |
-| [TYD 2111](https://eshan327.github.io/umd-simulator/#view=v2,20.295,5.619886752740561,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 40 | 737 | 8.21 × 8.34 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2475/details) |
+| [TYD 0101](https://eshan327.github.io/umd-simulator/#view=v2,-10.2,1.96,3.141592653589793,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 30 | 710 | 8.10 × 8.14 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2453/details) |
+| [TYD 0102](https://eshan327.github.io/umd-simulator/#view=v2,6.76,1.96,3.141592653589793,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 32 | 817 | 8.66 × 8.76 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2454/details) |
+| [TYD 0111](https://eshan327.github.io/umd-simulator/#view=v2,-16.2,-5.764148977777779,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 40 | 761 | 8.10 × 8.73 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2455/details) |
+| [TYD 0117](https://eshan327.github.io/umd-simulator/#view=v2,-29.619999999999997,-5.867856122137406,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 102 | 1260 | 13.10 × 8.94 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2456/details) |
+| [TYD 0130](https://eshan327.github.io/umd-simulator/#view=v2,20.6,2.2199999999999998,3.141592653589793,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,G) | G | 502 | 4051 | 18.63 × 20.20 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2457/details) |
+| [TYD 1101](https://eshan327.github.io/umd-simulator/#view=v2,-15.344999999999999,5.9416126443768995,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 38 | 965 | 9.87 × 9.08 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2459/details) |
+| [TYD 1102](https://eshan327.github.io/umd-simulator/#view=v2,15.344999999999999,5.922787306990882,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 38 | 961 | 9.87 × 9.05 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2460/details) |
+| [TYD 1108](https://eshan327.github.io/umd-simulator/#view=v2,8.84,-1.96,0,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 26 | 548 | 5.55 × 9.17 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2461/details) |
+| [TYD 1114](https://eshan327.github.io/umd-simulator/#view=v2,19.11,-5.646325818181818,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 33 | 724 | 7.92 × 8.49 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2463/details) |
+| [TYD 1118](https://eshan327.github.io/umd-simulator/#view=v2,29.685,-5.811772382608696,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 48 | 983 | 10.35 × 8.82 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2466/details) |
+| [TYD 1132](https://eshan327.github.io/umd-simulator/#view=v2,28.535,22.22674277127072,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,1) | 1 | 40 | 804 | 9.05 × 8.25 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2468/details) |
+| [TYD 2102](https://eshan327.github.io/umd-simulator/#view=v2,11.5,5.805521142857144,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 49 | 956 | 10.08 × 8.81 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2470/details) |
+| [TYD 2106](https://eshan327.github.io/umd-simulator/#view=v2,15.959999999999999,-5.757594971428572,1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 50 | 985 | 10.50 × 8.72 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2471/details) |
+| [TYD 2109](https://eshan327.github.io/umd-simulator/#view=v2,-18.299999999999997,5.8265566117647065,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 48 | 972 | 10.20 × 8.85 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2473/details) |
+| [TYD 2111](https://eshan327.github.io/umd-simulator/#view=v2,-20.295,-5.56988675274056,-1.5707963267948966,-0.105,1.66,65,13.35,autumn,clear,1,2026-10-14,TYD,2) | 2 | 40 | 737 | 8.21 × 8.34 | [25Live](https://25live.collegenet.com/pro/umd#!/home/location/2475/details) |
 
 ![Classroom views in table order for Tydings Hall](study/TYD-rooms.jpg)
 

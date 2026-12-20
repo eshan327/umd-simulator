@@ -1,19 +1,13 @@
 import { landmarks } from './interiorLandmarks'
-import * as T from 'three'
 import { Masonry } from './archMesh'
 import type { CampusBuilding } from './campus'
 import type { program } from './interiorProgram'
 import type { interiorMaterials } from './interiorMaterials'
 import type { furnishings } from './interiorFurniture'
-import { seeded } from './world'
 
 type Palette = ReturnType<typeof interiorMaterials>
-const brass = 0xc39f58,
-  ivory = 0xf5efdf,
-  iron = 0x233234
+const iron = 0x233234
 
-// Materials in each entrance continue the architectural vocabulary of that precinct.
-// These details are a visual interpretation, not an inventory of campus artworks.
 export function hallDetails(
   b: Masonry,
   m: Palette,
@@ -23,17 +17,16 @@ export function hallDetails(
   aisle: number,
   D: number,
 ) {
-  const { plain, wood, metal, lamp, rug } = m
-  const { seed, index, theme, entry } = layout
-  const { color, wood: walnut } = theme
+  const { plain, metal, lamp } = m
+  const { index, theme, entry } = layout
+  const { color } = theme
   const { code } = building
   landmarks(b, m, fit, building, layout, aisle, D)
-  const rand = seeded(seed * 337 + index * 1089)
   // Day-to-day corridor fittings have different positions and finishes
   // in a brick academic wing, a study floor and a glass atrium.
   if (code === 'TYD' && index === 0) {
     const x = -aisle + 0.43,
-      z = 5.91
+      z = 3.81
     for (let j = 0; j < 3; j++) {
       const p = z + j * 0.581
       b.box(plain, [0x54564d, 0x476284, 0x466456][j], x, 0.405, p, 0.443, 0.793, 0.557)
@@ -43,24 +36,6 @@ export function hallDetails(
       m.shadow(x, p, 0.481, 0.674)
     }
     fit.solid(x, z + 0.584, 0.46, 1.732)
-  }
-  if (code === 'TYD' && entry) {
-    const x = -aisle + 0.227,
-      z = 6.45
-    // Brushed aluminum notice frame with individual thumbtacks and paper edges.
-    b.box(metal, 0x6b6966, x, 1.542, z, 0.104, 1.154, 2.031)
-    b.box(rug, 0xa48667, x + 0.057, 1.542, z, 0.048, 1.101, 1.969)
-    for (let k = 0; k < 13; k++) {
-      const u = z - 0.791 + (k % 6) * 0.307 + 0.07 * rand(),
-        v = 1.827 - Math.floor(k / 6) * 0.307 + rand() * 0.073
-      const tone = [0xf3f2e7, 0xe8daa5, 0xf3e9dd, 0xddddd1, 0xc8d8db][k % 5]
-      const t = x + 0.086 + k * 0.003
-      b.box(plain, tone, t, v, u, 0.003, 0.294, 0.219)
-      b.box(plain, k % 4 === 1 ? color : 0x535557, t + 0.002, v + 0.083, u, 0.002, 0.033, 0.159)
-      for (let l = 0; l < 6; l++)
-        b.box(plain, 0x777871, t + 0.002, v + 0.023 - l * 0.014, u, 0.002, 0.003, 0.102 + 0.076 * rand())
-      b.box(plain, k % 2 ? 0x962d28 : 0x255169, t + 0.005, v + 0.127, u, 0.007, 0.012, 0.012)
-    }
   }
   if (code === 'TYD' && entry) {
     const x = -aisle + 0.544,
@@ -91,39 +66,6 @@ export function hallDetails(
         fit.plant(side * (1.681 + k * 0.866), 1.29, 0.852 + 0.094 * k)
       }
   }
-  if (code === 'WDS' && entry) {
-    // Ceramic forms in the side cases by the gallery.
-    for (const s of [-1, 1]) {
-      const u = s * 1.962,
-        z = 2.074
-      b.box(wood, walnut, u, 0.513, z, 0.899, 1.025, 0.898)
-      b.box(plain, ivory, u, 1.055, z, 0.94, 0.071, 0.94)
-      b.box(m.glass, ivory, u, 1.551, z, 0.923, 0.951, 0.919)
-      b.box(metal, brass, u, 2.034, z, 0.943, 0.033, 0.931)
-      const profile = [
-        [0, 1.09],
-        [0.18, 1.09],
-        [0.134, 1.151],
-        [0.284, 1.47],
-        [0.294, 1.58],
-        [0.117, 1.662],
-        [0.093, 1.82],
-        [0.147, 1.883],
-        [0.132, 1.9],
-      ]
-      b.geometry(
-        plain,
-        s === 1 ? 0x9f4c2b : 0xa2916c,
-        new T.LatheGeometry(
-          profile.map(([r, y]) => new T.Vector2(r, y)),
-          20,
-        ).translate(u, 0, z),
-      )
-      m.shadow(u, z, 1.06, 1.06)
-
-      fit.solid(u, z, 0.943, 0.936)
-    }
-  }
   if (['MIT', 'LEE'].includes(code) && entry) {
     for (const u of code === 'MIT' ? [-5.362, -4.344, -3.328] : [-4.91, 4.91]) {
       const z = 1.969
@@ -131,8 +73,6 @@ export function hallDetails(
       b.box(plain, color, u, 0.423, z + 0.184, 0.432, 0.667, 0.077)
       b.box(plain, iron, u, 1.554, z, 0.724, 0.733, 0.113)
       b.box(plain, 0x94adbe, u, 1.554, z + 0.061, 0.665, 0.663, 0.022)
-
-      for (let j = 0; j < 3; j++) b.box(plain, 0xf3eee9, u, 1.49 - 0.069 * j, z + 0.079, 0.422, 0.034, 0.014)
       m.shadow(u, z, 0.705, 0.532)
       fit.solid(u, z, 0.773, 0.51)
     }

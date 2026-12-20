@@ -1,10 +1,13 @@
 import * as T from 'three'
+import type { Opening } from './doorFrame'
 import { weather } from './conditions'
 import { buildings } from './campus'
 import { Masonry, type materials } from './archMesh'
 
 /** Inward-facing yaw at the center of the finished sill. Coordinates are in world metres. */
 export type ExteriorDoor = {
+  id: string
+  opening?: Opening
   code: string
   floor: string
   x: number
@@ -104,6 +107,7 @@ export function exteriorDoors(scene: T.Scene, m: Palette) {
     halfWidth: number,
     height: number,
     floor?: string,
+    opening?: Opening,
   ) => {
     const { x, z, angle } = site,
       c = Math.cos(angle),
@@ -132,9 +136,12 @@ export function exteriorDoors(scene: T.Scene, m: Palette) {
       }
     }
     const floorY = y + (site.originY ?? 0)
+    const level = floor ?? buildings.find((b) => b.code === code)!.entryFloor
     const item: ExteriorDoor = {
       code,
-      floor: floor ?? buildings.find((b) => b.code === code)!.entryFloor,
+      id: opening?.id ?? code + '-' + level,
+      opening,
+      floor: level,
       x: x + front * c,
       y: floorY,
       z: z - front * s,

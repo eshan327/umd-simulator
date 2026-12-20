@@ -61,7 +61,8 @@ test('Individual inventory matches have one room on a playable floor', () => {
       }
       assert.deepEqual([...measured.keys()], [], key)
     }
-    assert.equal(ids.size, mallBaseline[b.code].modeled, b.code)
+    // The two Stamp public floors use the visitor map, outside the Mall inventory.
+    assert.equal(ids.size, b.code === 'SSU' ? 0 : mallBaseline[b.code].modeled, b.code)
     numbered += ids.size
   }
   assert.equal(remaining.size, 0)

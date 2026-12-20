@@ -1,8 +1,25 @@
 import * as T from 'three'
 import { elevation, seeded } from './world'
-import outlines from './skyline.json'
+import outlines from './skyline.json' with { type: 'json' }
 import { west, north, east, south, width, depth } from './extension'
 import { weather } from './conditions'
+
+// Resolve the county footprint by two corner controls, independently of
+// the order a county refresh returns. Keep the distant silhouette available
+// while the high detail district is absent, including after unloading.
+const stamp = outlines.find(
+  ({ outer }) =>
+    outer.some(([x, z]) => x === -256.5 && z === -293.3) &&
+    outer.some(([x, z]) => x === -160 && z === -207.8),
+)
+if (!stamp) throw new Error('Review Stamp ownership after skyline refresh')
+export const stampOutline = stamp.outer
+let northActive = false
+let stampProxy: T.Mesh | undefined
+export function setNorthActive(active: boolean) {
+  northActive = active
+  if (stampProxy) stampProxy.visible = !active
+}
 
 // The extended grounds meet several previously decorative skyline buildings.
 // Keep their original polygon, so paths in concave recesses stay walkable.
@@ -14,6 +31,7 @@ const fringe = outlines
   .filter(({ min, max }) => min.x < east && max.x > west && min.y < south && max.y > north)
 export function fringeBlocked(x: number, z: number, r: number) {
   for (const { min, max, outer } of fringe) {
+    if (northActive && outer === stampOutline) continue
     if (x < min.x - r || x > max.x + r || z < min.y - r || z > max.y + r) continue
     let inside = false
     for (let i = 0, j = outer.length - 1; i < outer.length; j = i++) {
@@ -99,7 +117,11 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
     vertices.push(p.x, y, p.y)
     faces.push(u, v)
   }
-  for (const { h, outer, gable } of outlines) {
+  // Build Stamp last, then split off its triangles so the merged skyline
+  // need not be rebuilt (or re-uploaded) on each district transition.
+  let stampStart = 0
+  for (const { h, outer, gable } of [...outlines.filter((b) => b !== stamp), stamp!]) {
+    if (outer === stampOutline) stampStart = vertices.length / 3
     const ring = outer.map(([x, z]) => new T.Vector2(x, z))
     const bounds = new T.Box2().setFromPoints(ring)
     const c = bounds.getCenter(new T.Vector2())
@@ -174,6 +196,10 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
       }
     }
   }
+  const proxy = new T.BufferGeometry()
+  proxy.setAttribute('position', new T.Float32BufferAttribute(vertices.splice(stampStart * 3), 3))
+  proxy.setAttribute('uv', new T.Float32BufferAttribute(faces.splice(stampStart * 2), 2))
+  proxy.computeVertexNormals()
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
   geo.setAttribute('uv', new T.Float32BufferAttribute(faces, 2))
@@ -227,7 +253,9 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
   `,
       )
   }
-  scene.add(new T.Mesh(geo, walls))
+  stampProxy = new T.Mesh(proxy, walls)
+  stampProxy.visible = !northActive
+  scene.add(new T.Mesh(geo, walls), stampProxy)
   return () => {
     season.value.set(weather.autumn, weather.winter, weather.snow, weather.night)
   }
@@ -235,11 +263,15 @@ export function createBackdrop(scene: T.Scene, turf: T.Texture, edge: [number, n
 
 // Reuse the same leaf material as the local trees. Two crossing sprays and
 // a tilted crown are sufficient for trees hundreds of metres from the camera.
-export function skylineTrees(scene: T.Scene, material: T.Material) {
+export function skylineTrees(scene: T.Scene, material: T.Material, bough: T.BufferGeometry) {
   const rng = seeded(2912)
   const matrix = new T.Object3D(),
     tint = new T.Color()
   const cards = new T.InstancedMesh(new T.PlaneGeometry(), material, 14400)
+  // Near the crop these sprays can subtend tens of degrees. A single
+  // tilted plane reads as a sharp slash when seen edge on. Give nearby
+  // crowns relief at authoring time, with no change on a camera turn.
+  const boundary: { matrix: T.Matrix4; color: T.Color }[] = []
   let n = 0
   const boxes = outlines.map((b) => new T.Box2().setFromPoints(b.outer.map(([x, z]) => new T.Vector2(x, z))))
   const p = new T.Vector2()
@@ -253,15 +285,26 @@ export function skylineTrees(scene: T.Scene, material: T.Material) {
       angle = rng() * 3.14,
       y = hill(x, z)
     const change = rng() * 0.92
+    const near = Math.max(west - x, x - east, north - z, z - south) < 66
     for (let j = 0; j < 3; j++) {
       matrix.position.set(x, y + size * (j === 2 ? 0.63 : 0.39), z)
-      matrix.scale.set(size, size * 0.94, 1)
+      matrix.scale.set(size, size * 0.94, near ? size : 1)
       matrix.rotation.set(j === 2 ? -0.63 : -0.19, angle + j * 1.08, rng() - 0.5, 'YXZ')
       matrix.updateMatrix()
-      cards.setMatrixAt(n, matrix.matrix)
-      cards.setColorAt(n++, tint.setRGB(rng() - 0.46, rng() - 0.52, change))
+      tint.setRGB(rng() - 0.46, rng() - 0.52, change)
+      if (near) boundary.push({ matrix: matrix.matrix.clone(), color: tint.clone() })
+      else {
+        cards.setMatrixAt(n, matrix.matrix)
+        cards.setColorAt(n++, tint)
+      }
     }
   }
+  const crowns = new T.InstancedMesh(bough, material, boundary.length)
+  crowns.name = 'Boundary crowns'
+  boundary.forEach(({ matrix, color }, i) => {
+    crowns.setMatrixAt(i, matrix)
+    crowns.setColorAt(i, color)
+  })
   cards.count = n
-  scene.add(cards)
+  scene.add(cards, crowns)
 }

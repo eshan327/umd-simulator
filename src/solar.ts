@@ -51,3 +51,18 @@ export function solar(
   out.set(-Math.cos(decl) * Math.sin(hourAngle), up, sinLat * projected - cosLat * Math.sin(decl))
   return up
 }
+
+// College Park always has an evening crossing between noon and midnight.
+// Bisect at half-minute boundaries to round once, in local civil time.
+export function sunsetMinute(date: string) {
+  const horizon = Math.sin(-0.833 * radians) // center of the sun, level horizon
+  const discard = { set() {} }
+  let lo = 12 * 60,
+    hi = 24 * 60 - 1
+  while (lo < hi) {
+    const minute = Math.floor((lo + hi) / 2)
+    if (solar(date, (minute + 0.5) / 60, discard) > horizon) lo = minute + 1
+    else hi = minute
+  }
+  return lo
+}

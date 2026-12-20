@@ -3,24 +3,14 @@ import { CampusCamera } from './optics'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { floorHeight, liftEdge, stairEdge, type Level, type core } from './transit'
 import { elevation } from './world'
+import { stampOutline } from './horizon'
 import { shellBuilding } from './facades'
 import shells from '../study/data/shells.json'
 import type { ExteriorDoor } from './exteriorDoors'
 
-type Point = { x: number; z: number }
+import { atDoor, toGround, floorSill, additionalExits } from './doorFrame'
+export { atDoor, toGround } from './doorFrame'
 export const lobbyRange = 30
-export function atDoor(d: ExteriorDoor, p: Point) {
-  const x = p.x - d.x,
-    z = p.z - d.z,
-    a = Math.sin(d.yaw),
-    b = Math.cos(d.yaw)
-  return { x: x * b - z * a, z: x * a + z * b }
-}
-export function toGround(d: ExteriorDoor, x: number, z: number) {
-  const a = Math.sin(d.yaw),
-    b = Math.cos(d.yaw)
-  return { x: d.x + x * b + z * a, z: d.z - x * a + z * b }
-}
 // The simplified public rooms do not always reach the back of the surveyed
 // building, or account for the drop in grade along a long wing. Recover the
 // extent of the host shell, leaving its neighbours and front portico intact.
@@ -38,6 +28,13 @@ function shellCuts(d: ExteriorDoor) {
       cuts[3] = Math.min(cuts[3], p.x - 0.65)
     }
   }
+  if (d.code === 'SSU')
+    for (const [x, z] of stampOutline) {
+      const p = atDoor(d, { x, z })
+      cuts[1] = Math.min(cuts[1], p.z - 0.65)
+      cuts[2] = Math.min(cuts[2], -p.x - 0.65)
+      cuts[3] = Math.min(cuts[3], p.x - 0.65)
+    }
   extents.set(d, cuts)
   return cuts
 }
@@ -56,16 +53,24 @@ export function floorDatum(r: Level, d: ExteriorDoor) {
 }
 export function toCampus(out: T.PerspectiveCamera, c: T.PerspectiveCamera, r: Level, d: ExteriorDoor) {
   out.copy(c)
-  const pos = toGround(d, c.position.x, c.position.z - r.originZ)
+  const pos = toGround(d, c.position.x - r.originX, c.position.z - r.originZ)
   // The outdoor pass must never see the underside of the triangulated
   // terrain. A sunken floor looks over the lip of a light well. Retain the
   // exact eye height at usable thresholds, including the swing of each door.
-  const base = floorDatum(r, d)
+  let base = floorDatum(r, d)
   const grade = elevation(pos.x, pos.z)
-  const proximity =
+  let proximity =
     r.floor === d.floor
       ? T.MathUtils.smoothstep(Math.hypot(c.position.x, c.position.z - r.bridge), 1.5, 4.5)
       : 1
+  // The surveyed hill meets the two concourses at different grades.
+  // Approach the actual sill smoothly, independent of the last door used.
+  for (const o of additionalExits(r.building.code, r.floor)) {
+    const range = Math.hypot(c.position.x - o.x, c.position.z - o.z)
+    if (range >= 14) continue
+    base = T.MathUtils.lerp(o.grade, base, T.MathUtils.smoothstep(range, 2, 14))
+    proximity = Math.min(proximity, T.MathUtils.smoothstep(range, 1.5, 4.5))
+  }
   const eye = base + c.position.y
   const clear = Math.max(grade + 0.48, Math.max(grade - 0.88, base) + c.position.y)
   out.position.set(pos.x, T.MathUtils.lerp(eye, clear, proximity), pos.z)
@@ -79,7 +84,7 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
   // to the architecture so the terrain and skyline also show through side windows.
   const clips = Array.from({ length: 4 }, () => new T.Plane(new T.Vector3(1, 0, 0), 10000))
   renderer.localClippingEnabled = true
-  for (const obj of buildings)
+  function attach(obj: T.Object3D) {
     obj.traverse((m) => {
       if (!(m instanceof T.Mesh)) return
       for (const material of Array.isArray(m.material) ? m.material : [m.material]) {
@@ -87,6 +92,8 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
         material.clipIntersection = true
       }
     })
+  }
+  buildings.forEach(attach)
   function expose(door: ExteriorDoor, front: number) {
     const a = Math.sin(door.yaw),
       b = Math.cos(door.yaw)
@@ -325,6 +332,7 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     mode: 'stairs' | 'lift' | null,
     landing: Level | null,
     time: number,
+    visibleDoor?: ExteriorDoor,
   ) {
     if (!r) {
       clips[0].constant = 10000
@@ -363,8 +371,10 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
           expose(d, -0.19)
           layer(outside, camera, 1)
           clips[0].constant = 10000
-          camera.position.set(loc.x, c.position.y - d.y, preview.bridge + loc.z)
-          camera.quaternion.premultiply(q.setFromAxisAngle(Y, -d.yaw))
+          const sill = floorSill(d, preview.bridge)
+          const inside = toGround(sill, loc.x, loc.z)
+          camera.position.set(inside.x, c.position.y - d.y, inside.z)
+          camera.quaternion.premultiply(q.setFromAxisAngle(Y, sill.yaw - d.yaw))
           preview.update(time, camera)
           layer(preview.scene, camera, 1)
           if (coverage < 1) overlay.render(renderer)
@@ -380,12 +390,31 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
       return
     }
     const sx = stairEdge(r),
-      lx = liftEdge(r)
+      lx = liftEdge(r),
+      stairYaw = (r.coreSign * Math.PI) / 2
     const inStairs = mode === 'stairs',
       inCar = mode === 'lift'
+    // Only moving cars have a nonzero offset. Both doors are then fully
+    // shut. Leave the original view in place at either landing, at the
+    // threshold or when either leaf can expose even a sliver of corridor.
+    if (
+      inCar &&
+      carY !== 0 &&
+      (c.position.x - lx) * r.coreSign > 0.26 &&
+      Math.abs(c.position.z - r.zCore) < 0.91
+    ) {
+      renderer.clear(true, true, true)
+      renderer.autoClear = false
+      layer(shaft.lift, c)
+      renderer.autoClear = true
+      return
+    }
     // Remove the entire entry assembly on a different floor. Otherwise
     // a ground-floor pair of doors can hang in front of a lower window.
-    expose(d, r.floor === d.floor ? 0.063 : -8.5)
+    const atExit =
+      visibleDoor &&
+      Math.hypot(visibleDoor.x - worldCamera.position.x, visibleDoor.z - worldCamera.position.z) < 7
+    expose(atExit ? visibleDoor : d, r.floor === d.floor ? 0.063 : -8.5)
     const adjacent = linked ?? landing
     const upload = adjacent && prepare(adjacent, c)
     if (upload) outside.add(upload)
@@ -406,13 +435,13 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
       layer(shaft.shell, c)
       const level = (next: Level, id: number) => {
         const dy = floorHeight(r.building, next.floor) - floorHeight(r.building, r.floor)
-        if (!opening(c, sx + 0.047, dy, r.zCore, Math.PI / 2, 2.81, 2.35, id)) return
+        if (!opening(c, sx + r.coreSign * 0.047, dy, r.zCore, stairYaw, 2.81, 2.35, id)) return
         camera.copy(c)
         camera.position.x += stairEdge(next) - sx
         camera.position.z += next.zCore - r.zCore
         camera.position.y -= dy
         if (next !== r) next.update(time, camera)
-        stairClip[0].constant = -stairEdge(next)
+        stairClip[0].setComponents(next.coreSign, 0, 0, -next.coreSign * stairEdge(next))
         renderer.clippingPlanes = stairClip
         layer(next.scene, camera, id)
         renderer.clippingPlanes = none
@@ -426,8 +455,8 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
       layer(r.scene, c)
       const h = Math.min(2.41, r.ceiling - 0.79)
       const cores = r.floor !== 'Loft'
-      const stair = cores && opening(c, sx - 0.049, 0, r.zCore, Math.PI / 2, 2.81, h, 2)
-      const car = cores && opening(c, lx + 0.049, carY, r.zCore, -Math.PI / 2, 2.47, h, 3)
+      const stair = cores && opening(c, sx - r.coreSign * 0.049, 0, r.zCore, stairYaw, 2.81, h, 2)
+      const car = cores && opening(c, lx + r.coreSign * 0.049, carY, r.zCore, -stairYaw, 2.47, h, 3)
       const rear = -r.depth / 2
       const other = linked && opening(c, 0, 0, rear - 0.046, 0, 2.86, 2.4, 4)
       if (stair) layer(shaft.shell, c, 2)
@@ -442,5 +471,5 @@ export function portals(renderer: T.WebGLRenderer, buildings: T.Object3D[]) {
     }
     renderer.autoClear = true
   }
-  return { draw }
+  return { draw, attach }
 }

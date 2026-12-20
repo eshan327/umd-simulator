@@ -265,8 +265,8 @@ export function teachingWall(
       b.box(lamp, 0xfff9e9, x, floor + 2.493, teaching - 0.238, pitch - 0.061, 0.045, 0.098)
     }
     board(pitch * 0.5)
+    board(-pitch * 0.5)
     if (skinner) {
-      board(-pitch * 0.5)
       b.box(wood, 0x885035, 0, floor + 0.442, teaching - 0.166, 2 * pitch + 0.21, 0.882, 0.112, 0.982)
       for (let j = -5; j <= 5; j++)
         b.box(wood, 0x523120, (j * pitch) / 6, floor + 0.443, teaching - 0.226, 0.014, 0.877, 0.018)

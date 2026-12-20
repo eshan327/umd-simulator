@@ -2,7 +2,6 @@ import { understory } from './underplanting'
 import { leafBanks } from './leafBanks'
 import { gardens } from './gardens'
 import { placeParking } from './parking'
-import { crossingSigns } from './streets'
 import * as T from 'three'
 import type { createLand } from './land'
 import { elevation, seeded } from './world'
@@ -535,10 +534,6 @@ export function grove(
     set.castShadow = set.receiveShadow = geo === iron
     set.name = 'Street lamps'
     streetCells(scene, set)
-  }
-  for (const sign of crossingSigns(scene, ground)) {
-    blockers.push(sign)
-    land.shade(sign.x, sign.z, 0.6, 0.55)
   }
   const parking = new T.Scene()
   blockers.push(...placeParking(parking, land.shade))

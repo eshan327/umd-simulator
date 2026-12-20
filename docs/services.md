@@ -1,5 +1,7 @@
 # Public service rooms
 
+> Historical study. The [fall 2026 evidence review](exterior-signs.md#stamp-and-interior-lettering) supersedes the descriptions of illustrative exhibits, wall art, simulated slides and signs below.
+
 The locations below use public university listings. Furniture, finishes, counter layouts, room proportions and circulation are approximations. The project uses original geometry and procedural textures. No source photographs or university floor-plan artwork are bundled.
 
 | Space | Public reference | Modeled details and limitations |

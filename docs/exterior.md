@@ -20,7 +20,7 @@ The library front spans approximately 74.72 m, close to the county shell’s 74.
 
 The [building-by-building reference review](facade-pass.md) compares campus photographs with each modeled elevation.
 
-Seventeen working door pairs serve fifteen buildings. At Edward St. John the ground floor and Academy Loft use their own entrances. Each pair shares its sill location, inward-facing yaw, open fraction and passage width with the crossing logic. The hardware includes bilateral handles, hinge barrels, kickplates and a closer housing. The moving panes tint the visible scene without writing to the depth buffer. Closed glass still blocks the walker. Decorative side bays remain fixed.
+The 16 buildings have 23 working exterior door pairs. The [seven ESJ entrances](esj-plan.md) include the separate Academy Loft door. [Stamp](stamp-interior.md) has two entrances at different heights. Each pair shares its sill location, outward-facing yaw, open fraction and passage width with the crossing logic. The hardware includes bilateral handles, hinge barrels, kickplates and a closer housing. The moving panes tint the visible scene without writing to the depth buffer. Closed glass still blocks the walker. Decorative side bays remain fixed.
 
 The [county shell assignments and trim](../src/facades.ts) separate adjoining halls even when two buildings share a survey mesh. The roof silhouettes and massing come from the county geometry. Window pitch, finish, fanlight details, masonry courses, lamp locations and hardware are interpretations. The brick facades now have recessed upper and lower window openings. Viewed from outside, stationary glass combines a sky and canopy panorama with a perspective projection of an enclosed room. Shelves, desks, shades and ceiling strips move in perspective as you pass. These are illustrative spaces and do not reflect actual layouts or occupancy. Entry glazing shows the modeled lobby when its doorway view is active and a recessed projection beyond that range.
 
@@ -30,7 +30,7 @@ The [county shell assignments and trim](../src/facades.ts) separate adjoining ha
 | Miller Administration | Broad central flight and paired lanterns, flanked by two recessed porticos with four columns each |
 | Jiménez | Three segmental arches, one through-door and a balcony |
 | H.J. Patterson | Lantern, flat entrance and arched dormers |
-| Edward St. John | Mall colonnade, two smaller entrances and the west atrium |
+| Edward St. John | Historic Mall colonnade, separate Loft, west atrium and ramps to the southwest and Hornbake doors |
 | Symons | Alternating masonry blocks and low vents |
 | Chincoteague | Stone arcade with three openings and elevated columns |
 | Francis Scott Key | Wide stairs, lamp brackets, raised head trim and keyed lintels |
@@ -41,12 +41,13 @@ The [county shell assignments and trim](../src/facades.ts) separate adjoining ha
 | Mitchell | Curved treads and layered door jambs |
 | Taliaferro | Asymmetric wings, deep side blocks and brick lintels |
 | Skinner | Stone columns, stepped portal trim and stone window keys |
+| Stamp Student Union | Main portico and steps, west terrace and lower southeast entrance |
 
 ## Outdoor lettering
 
 The model retains lettering on the masonry only where a photographic reference indicates a building name. McKeldin uses the [Facilities facade](https://www.facilities.umd.edu/node/290). The shorter Tydings inscription follows the [departmental entrance image](https://econweb.umd.edu/~coughlin/). [Key](https://alumni.umd.edu/networks/academic), [Woods](https://drupal-setup3.bsos.umd.edu/gradprofile/efird/mary), [Symons](https://www.arec.umd.edu/graduate/ms), [Chincoteague](https://www.gvpt.umd.edu/research-lab-researchers), [Lee](https://www.facilities.umd.edu/node/319), [Mitchell](https://admissions.umd.edu/connect) and [Edward St. John](https://sustainability.umd.edu/buildings) provide other entrance references. The model uses smaller engraved lettering over the original stone. Size, punctuation, apparent depth and historic wording are approximate. The secondary ESJ canopies remain unlettered. The Patterson frieze follows the [lecture directions photo](https://science.umd.edu/labs/atrium/Symposium10/directions.htm).
 
-The west capstone retains the [ODK name](https://odk.umd.edu/). The [east-end photograph](https://www.worldatlas.com/cities/8-of-the-most-walkable-towns-in-maryland.html) informed the simple ΟΔΚ medallion, low riser and two bronze inserts near the end of the pool. Their placement and dimensions are estimates. The [individual panel inscriptions](https://odk.umd.edu/odk-fountain) are omitted. Numbers around the sundial serve as hour markers. Three pedestrian symbols remain beside modeled street crossings. Their precise post locations are estimated.
+The west capstone retains the [ODK name](https://odk.umd.edu/). The [east-end photograph](https://www.worldatlas.com/cities/8-of-the-most-walkable-towns-in-maryland.html) informed the simple ΟΔΚ medallion, low riser and two bronze inserts near the end of the pool. Their placement and dimensions are estimates. The [49 panels](fountain-study.md#along-the-water) show initiation years and omit individual names. Their order along the banks is approximate. Numbers around the sundial serve as hour markers. The [entrance and lettering review](exterior-signs.md) removed three pedestrian signs whose locations had no photographic support.
 
 ## Fountain and planting
 

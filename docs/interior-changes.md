@@ -1,5 +1,7 @@
 # Inside the Mall buildings
 
+> Historical study. The [fall 2026 evidence review](exterior-signs.md#stamp-and-interior-lettering) supersedes the descriptions of illustrative exhibits, wall art, simulated slides and signs below.
+
 This build uses 68 playable destinations in 15 buildings. The [field guide](district.md#what-the-references-establish) links each building inventory, floor list and selected room photographs. The exhibits, signs and hardware are original. No university drawings or classroom photographs are packaged with the game.
 
 ## Scale of the named teaching rooms

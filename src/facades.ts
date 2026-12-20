@@ -192,15 +192,6 @@ export function surround(
   }
   if (['MIT', 'LEE', 'SKN'].includes(code)) cornice(3.69, code === 'MIT' ? 3.41 : 2.925)
   if (['KEY', 'TYD', 'MMH'].includes(code)) cornice(4.015, code === 'KEY' ? 3.607 : 3.192)
-  if (code === 'ADM' || code === 'HJP') {
-    // Disc and surrounding rosette in the shadow of the entablature.
-    rod(0, 4.343, 0.331, 0x746040)
-    rod(0, 4.343, 0.283, brass, 0.504)
-    for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI) / 6
-      rod(0.231 * Math.cos(a), 4.343 + 0.231 * Math.sin(a), 0.024, white, 0.56)
-    }
-  }
   if (height > 7 && code === 'ESJ')
     for (let i = 0; i < 4; i++)
       b.box(m.metal, 0x454e53, apron - 0.5 - 0.252 * i, top - 0.197, 0, 0.151, 0.123, span * 1.77)

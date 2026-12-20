@@ -1,8 +1,12 @@
 import { addDay } from './campus'
+import { galleryOpen } from './stampPlan'
+import { updatedHallView } from './hallViews'
+import { program } from './interiorProgram'
 import type { District } from './district'
 import { asset } from './assets'
 import { climate as live } from './environment'
-import { clamp, campusBounds, arrivals, type Walker } from './world'
+import { sunsetMinute } from './solar'
+import { clamp, campusBounds, northLimit, arrivals, type Walker } from './world'
 import { el, input, notify, value, menu } from './menu'
 
 export function explore(
@@ -13,7 +17,7 @@ export function explore(
   travel: (n: number) => void,
   campus: District,
 ) {
-  const { west, east, north, south } = campusBounds
+  const { west, east, south } = campusBounds
   let climate = live
   const dayFormat = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -84,8 +88,9 @@ export function explore(
     altitude.value = String(height)
   }
   const focusWorld = () => el('world').focus({ preventScroll: true })
+  const minuteOfDay = (hour: number) => Math.floor(hour * 60 + 1e-6) % 1440
   const format = (hour: number) => {
-    const t = Math.floor(hour * 60 + 1e-6) % 1440
+    const t = minuteOfDay(hour)
     return (
       (Math.floor(t / 60) % 12 || 12) + ':' + String(t % 60).padStart(2, '0') + (t >= 720 ? ' PM' : ' AM')
     )
@@ -93,20 +98,29 @@ export function explore(
   const showValue = (id: string, str: string) =>
     (document.querySelector('output[for="' + id + '"]')!.textContent = str)
   const times = document.querySelectorAll<HTMLButtonElement>('[data-hour]')
+  let sunsetDate = '',
+    sunset = 0
+  function presetMinute(button: HTMLButtonElement) {
+    if (button.dataset.hour !== 'sunset') return minuteOfDay(Number(button.dataset.hour))
+    if (sunsetDate !== climate.date) {
+      sunsetDate = climate.date
+      sunset = sunsetMinute(sunsetDate)
+    }
+    return sunset
+  }
   const skies = document.querySelectorAll<HTMLButtonElement>('[data-sky]')
   for (const id of ['morning', 'afternoon', 'dusk', 'night'])
     el<HTMLImageElement>(id + 'View').src = asset(id + '.webp')
   function labels() {
     if (document.activeElement !== input('date')) input('date').value = climate.date
-    input('hour').value = String(Math.floor(60 * climate.hour + 1e-6) % 1440)
+    const minute = minuteOfDay(climate.hour)
+    input('hour').value = String(minute)
     input('cycle').checked = climate.cycle
     input('season').value = climate.season
     showValue('hour', format(climate.hour))
     el('day').textContent = dayFormat.format(new Date(climate.date + 'T12:00Z'))
     el('timeHint').textContent = 'Paused at ' + format(live.hour)
-    times.forEach((b) =>
-      b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.hour) - climate.hour) < 0.02)),
-    )
+    times.forEach((b) => b.setAttribute('aria-pressed', String(presetMinute(b) === minute)))
     skies.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sky === climate.sky)))
     showValue('altitude', +value('altitude').toFixed(2) + ' m')
     showValue('lens', value('lens') + '°')
@@ -193,7 +207,7 @@ export function explore(
   times.forEach(
     (b) =>
       (b.onclick = () => {
-        goTo(climate.date, Number(b.dataset.hour))
+        goTo(climate.date, presetMinute(b) / 60)
       }),
   )
   skies.forEach(
@@ -340,15 +354,6 @@ export function explore(
     const values = location.hash.slice(6).split(',')
     const legacy = values[0] !== 'v2'
     if (!legacy) values.shift()
-    // Both published back-row links predate the hall's half-turn.
-    if (
-      values[11] === 'TYD' &&
-      values[12] === 'G' &&
-      ((legacy && Math.abs(Number(values[0]) + 21.25) < 0.06) ||
-        (Math.abs(Number(values[0]) + 17.976) < 0.06 && Math.abs(Number(values[1]) - 4.08) < 0.1))
-    ) {
-      values.splice(0, 3, '-23.67', '-2.47', '0')
-    }
     const [x, z, yaw, pitch, h, fov, hour] = values.slice(0, 7).map(Number)
     if (
       ![10, 11, 13].includes(values.length) ||
@@ -361,7 +366,7 @@ export function explore(
       ![x, z, yaw, pitch, h, fov, hour].every(Number.isFinite) ||
       x < west ||
       x > east ||
-      z < north ||
+      z < northLimit(x) ||
       z > south ||
       !['summer', 'spring', 'autumn', 'winter'].includes(values[7]) ||
       !['clear', 'rain', 'mist', 'snow'].includes(values[8])
@@ -376,7 +381,7 @@ export function explore(
       hour: clamp(hour, 0, 23.999999),
       season: values[7],
       sky: values[8],
-      cycle: true,
+      cycle: false,
     })
     if (!campus.restore(values[11], values[12])) {
       Object.assign(climate, previous)
@@ -387,14 +392,24 @@ export function explore(
     // A link can start on the far side of the elevator or stairwell.
     // The movement guard assumes a step from the current landing and can
     // reject an otherwise clear room across the building at the same Z.
-    if (campus.room && campus.room.blocked(x, z, 0.26)) {
+    const building = campus.room?.building
+    const pose =
+      building && (building.code === 'SYM' || building.code === 'TYD')
+        ? updatedHallView(program(building, values[12]).mapped, building.code, values[12], x, z, legacy)
+        : undefined
+    const view = pose ?? { x, z, yaw }
+    if (campus.room?.gallery?.hold(view.x, view.z) && !galleryOpen(climate.date, climate.hour)) {
+      notify('Gallery closed. Showing the entrance landing.')
+      return
+    }
+    if (campus.room && campus.room.blocked(view.x, view.z, 0.26)) {
       notify('Showing the nearest landing.')
       return
     }
     Object.assign(player, {
-      x,
-      z,
-      yaw: yaw % (2 * Math.PI),
+      x: view.x,
+      z: view.z,
+      yaw: view.yaw % (2 * Math.PI),
       pitch: clamp(pitch, -1.46, 1.46),
     })
     input('lens').value = String(fov)
@@ -414,7 +429,7 @@ export function explore(
       player.step(f, s, true, Math.min(dt, 0.045))
     } else {
       player.x = clamp(player.x + speed * (s * b - f * a), west, east)
-      player.z = clamp(player.z + speed * (-f * b - s * a), north, south)
+      player.z = clamp(player.z + speed * (-f * b - s * a), northLimit(player.x), south)
     }
     const lift = pressed('Space') - pressed('KeyQ')
     if (lift) {
@@ -469,6 +484,9 @@ export function explore(
     move,
     restore,
     cancel,
+    get timedWalk() {
+      return activeMs !== null
+    },
     advance,
     tick,
     get photo() {

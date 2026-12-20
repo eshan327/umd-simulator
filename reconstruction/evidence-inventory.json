@@ -1,0 +1,2075 @@
+{
+  "reviewDate": "2026-12-20",
+  "scope": "Public references for modeled buildings. Observations, provenance, limitations and usage rights in docs/evidence-inventory.md.",
+  "stateCredit": "State of Maryland, MD iMAP and UMD Facilities Management. Metadata for the original rooflines is linked in the source guide. Object IDs are lookup hints only.",
+  "countyCredit": "Prince George’s County Planning Department, CC BY 4.0. See study/SOURCES.md for transformations.",
+  "county3D": "https://gisdata.pgplanning.org/data/FGDB/Building_2020_3D_Py.zip",
+  "countyFootprints": "https://gisdata.pgplanning.org/data/FGDB/Building_2023_Py.zip",
+  "stampFootprint": "https://gis.princegeorgescountymd.gov/arcgis/rest/services/Cultural/Cultural/MapServer/12",
+  "guestSearch": "https://25live.collegenet.com/pro/umd#!/home/search/location/list",
+  "totals": {
+    "buildings": 16,
+    "floors": 70,
+    "destinations": 828,
+    "facilitiesPhotos": 16,
+    "alternatePhotosViewed": 15,
+    "quietSpacesPhotos": 9,
+    "catalogRecords": 94,
+    "catalogWithPhoto": 90,
+    "teachingRooms": 92,
+    "teachingWithPhoto": 90,
+    "archive3DShells": 15,
+    "local3DShells": 14
+  },
+  "gaps": {
+    "noArchiveCounty3D": [],
+    "noLocalCounty3D": [
+      "SSU"
+    ],
+    "alternateUnverified": [
+      "MCK"
+    ],
+    "noCatalogRows": [
+      "MCK",
+      "ADM",
+      "CHC",
+      "LEE",
+      "MIT",
+      "SSU"
+    ],
+    "modeledWithoutCatalog": [],
+    "modeledWithoutCatalogPhoto": [
+      "MMH 0100",
+      "TLF 1101"
+    ],
+    "unmodeledCatalog": [
+      "JMZ 1123",
+      "KEY 0107"
+    ]
+  },
+  "entries": [
+    {
+      "code": "MCK",
+      "id": "035",
+      "name": "McKeldin Library",
+      "floors": [
+        {
+          "floor": "1",
+          "destinations": 22,
+          "numbered": 17,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 31,
+          "numbered": 29,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 50,
+          "numbered": 49,
+          "teaching": 0
+        },
+        {
+          "floor": "4",
+          "destinations": 35,
+          "numbered": 34,
+          "teaching": 0
+        },
+        {
+          "floor": "5",
+          "destinations": 11,
+          "numbered": 10,
+          "teaching": 0
+        },
+        {
+          "floor": "6",
+          "destinations": 56,
+          "numbered": 55,
+          "teaching": 0
+        },
+        {
+          "floor": "7",
+          "destinations": 53,
+          "numbered": 52,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-035",
+      "guides": [
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/navigate",
+        "https://www.lib.umd.edu/sites/default/files/2026-09/McKeldin%20Map%20Handout%202026.pdf#page=1",
+        "https://facilities.umd.edu/info-resources/building-inventory/bldg-035",
+        "https://www.lib.umd.edu/sites/default/files/2026-08/McK%20Map%20for%20Web%20-%20Floor%201%20%282026%29.png",
+        "https://sustainability.umd.edu/sites/default/files/inline-images/mckeldin.jpg",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/quiet-study-room",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/one-button-studio",
+        "https://itsupport.umd.edu/itsupport/?id=kb_article_view&sysparm_article=KB0015710",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/focus-room",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/conversation-room",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/idea-forum",
+        "https://thrivecenter.umd.edu/get-support/financial-security",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/periodicals-room",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/tlc",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/groupstudy",
+        "https://umd.libcal.com/reserve/mckeldin/group-study",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/meeting/2111",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/meeting/2113",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/spaces/portico-room",
+        "https://calendar.umd.edu/black-history-month-read-a-thon-2",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/portico",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/meeting/2105",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/meeting",
+        "https://today.umd.edu/saving-sentiment-and-scholarship-too",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/podcasting-lab",
+        "https://umd.libcal.com/space/86486",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/graduate",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/reflection",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/family-study-room",
+        "https://umd.libcal.com/space/86488",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/reading",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/instruction-labs",
+        "https://gradschool.umd.edu/about-us/newsroom/tax-preparation-assistance-program-graduate-students-opens-march-28",
+        "https://gradschool.umd.edu/cwoc",
+        "https://calendar.umd.edu/map-tour-2",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/specialevents",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/alcoves",
+        "https://www.lib.umd.edu/visit/libraries/mckeldin/carrels-open",
+        "https://umd.libcal.com/reserve/mckeldin/carrels-4hr",
+        "https://umd.libcal.com/spaces?gid=0&lid=2552",
+        "https://mapcollection3d.umd.edu/"
+      ],
+      "floorEvidence": "docs/floor-audit.md#mck",
+      "earlierInventory": {
+        "records": 662,
+        "modeled": 246
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/035.jpg?itok=HxPMyOW8",
+        "observed": "Three recessed lower arches below a tall columned entrance, broad brick terraces and a round attic window.",
+        "context": "https://commons.wikimedia.org/wiki/File%3AMcKeldin_Library_%5E_Mall_-_panoramio.jpg",
+        "alternate": "https://upload.wikimedia.org/wikipedia/commons/2/26/McKeldin_Library_%5E_Mall_-_panoramio.jpg",
+        "alternateReview": "HTTP 403"
+      },
+      "quietSpaces": [
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/mckeldin.jpg",
+          "observed": "Three low arches below the portico, independently identifiable by the library sign."
+        }
+      ],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29129
+        ],
+        "models": [
+          {
+            "id": 458078,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 289,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27035%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404707,146402,404806,146497&bboxSR=6487&imageSR=6487&size=594,570&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 0,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": []
+      },
+      "next": "Check the three lower openings against the interior lobby in a reverse view. Verify the reading room and stacks independently of the map cabinet tour."
+    },
+    {
+      "code": "ADM",
+      "id": "077",
+      "name": "Miller Administration",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 7,
+          "numbered": 6,
+          "teaching": 0
+        },
+        {
+          "floor": "1",
+          "destinations": 5,
+          "numbered": 4,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 6,
+          "numbered": 5,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-077",
+      "guides": [
+        "https://www.umdconf.umd.edu/drupal/jobdescriptions/visitor/visitor%20services%20tour%20student%20manager.pdf#page=1",
+        "https://academiccatalog.umd.edu/about-university/campus-administration-deans/academic-affairs/"
+      ],
+      "floorEvidence": "docs/floor-audit.md#adm",
+      "earlierInventory": {
+        "records": 184,
+        "modeled": 15
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/077.jpg?itok=hiKlMQJP",
+        "observed": "Gable relief around a circular window, broad central stair and brick retaining walls.",
+        "context": "https://admin.umd.edu/who-we-are",
+        "alternate": "https://admin.umd.edu/sites/default/files/styles/optimized/public/2021-10/MillerAdminBuilding_01222021_JC_9790.jpg?itok=8c9W91Pg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29055
+        ],
+        "models": [
+          {
+            "id": 458070,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 258,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27077%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=405193,146410,405242,146501&bboxSR=6487&imageSR=6487&size=294,546&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 0,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": []
+      },
+      "next": "Measure the stair landings and trace the step-free public approach around the retaining walls."
+    },
+    {
+      "code": "JMZ",
+      "id": "034",
+      "name": "Jiménez Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 13,
+          "numbered": 12,
+          "teaching": 8
+        },
+        {
+          "floor": "1",
+          "destinations": 16,
+          "numbered": 15,
+          "teaching": 9
+        },
+        {
+          "floor": "2",
+          "destinations": 10,
+          "numbered": 9,
+          "teaching": 6
+        },
+        {
+          "floor": "3",
+          "destinations": 11,
+          "numbered": 10,
+          "teaching": 4
+        },
+        {
+          "floor": "4",
+          "destinations": 5,
+          "numbered": 4,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-034",
+      "guides": [
+        "https://www.academiccatalog.umd.edu/undergraduate/colleges-schools/arts-humanities/languages-literatures-cultures/",
+        "https://sllc.umd.edu/faculty-staff",
+        "https://sllc.umd.edu/contact"
+      ],
+      "floorEvidence": "docs/floor-audit.md#jmz",
+      "earlierInventory": {
+        "records": 218,
+        "modeled": 50
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/034.jpg?itok=3UP5tdyC",
+        "observed": "A lower central arch below a balcony and a divided entrance flight.",
+        "context": "https://sllc.umd.edu/news/foreign-language-studies-are-overlooked-mandate-would-change",
+        "alternate": "https://sllc.umd.edu/sites/default/files/2023-12/030623_jimenezhall_jd-01-2048x1365.jpg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          91325
+        ],
+        "models": [
+          {
+            "id": 457937,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 137,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27034%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404770,146512,404833,146572&bboxSR=6487&imageSR=6487&size=378,360&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 27,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0103",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1460/details",
+            "places": 32,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0118",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1462/details",
+            "places": 26,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0120",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1463/details",
+            "places": 25,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0122",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1464/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0125",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1465/details",
+            "places": 33,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0205",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1468/details",
+            "places": 25,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0208",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1469/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0220",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1470/details",
+            "places": 170,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "1103",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1471/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1104",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3081/details",
+            "places": 16,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1117",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1473/details",
+            "places": 27,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1120",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1474/details",
+            "places": 26,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1122",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1475/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1123",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1476/details",
+            "places": 14,
+            "photo": false,
+            "modeledFloor": null
+          },
+          {
+            "number": "1124",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1477/details",
+            "places": 25,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1215",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1479/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1224",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1480/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1226",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1481/details",
+            "places": 18,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "2120",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1484/details",
+            "places": 26,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2122",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1485/details",
+            "places": 31,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2123",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1486/details",
+            "places": 31,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2125",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1487/details",
+            "places": 21,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2206",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1488/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2207",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1489/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "3120",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1494/details",
+            "places": 29,
+            "photo": true,
+            "modeledFloor": "3"
+          },
+          {
+            "number": "3122",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1495/details",
+            "places": 22,
+            "photo": true,
+            "modeledFloor": "3"
+          },
+          {
+            "number": "3203",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1496/details",
+            "places": 25,
+            "photo": true,
+            "modeledFloor": "3"
+          },
+          {
+            "number": "3205",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1497/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "3"
+          }
+        ]
+      },
+      "next": "Confirm which lower openings work. Retain 1123 as an unmodeled catalog exception unless a dated room record supersedes the loss."
+    },
+    {
+      "code": "HJP",
+      "id": "073",
+      "name": "H.J. Patterson Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 6,
+          "numbered": 5,
+          "teaching": 1
+        },
+        {
+          "floor": "1",
+          "destinations": 17,
+          "numbered": 16,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 14,
+          "numbered": 13,
+          "teaching": 2
+        },
+        {
+          "floor": "3",
+          "destinations": 17,
+          "numbered": 16,
+          "teaching": 0
+        },
+        {
+          "floor": "4",
+          "destinations": 3,
+          "numbered": 2,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-073",
+      "guides": [
+        "https://marylandglobal.umd.edu/global-learning-all/study-abroad/apply/meet-advisor",
+        "https://marylandglobal.umd.edu/global-learning-all/international-students-scholars/connect-isss",
+        "https://academiccatalog.umd.edu/undergraduate/campus-administration-resources-student-services/academic-resources-services/maryland-global/"
+      ],
+      "floorEvidence": "docs/floor-audit.md#hjp",
+      "earlierInventory": {
+        "records": 368,
+        "modeled": 52
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/073.jpg?itok=pGQmm5IS",
+        "observed": "A flat entrance entablature below a cupola, and a lower adjoining wing.",
+        "context": "https://cidcm.umd.edu/landingtopic/policy-and-applied-research",
+        "alternate": "https://cidcm.umd.edu/sites/cidcm.umd.edu/files/Buildings%2040.JPG",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29164
+        ],
+        "models": [
+          {
+            "id": 458083,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 294,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27073%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404834,146527,404940,146618&bboxSR=6487&imageSR=6487&size=636,546&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 3,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0226",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1362/details",
+            "places": 258,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "2217",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3059/details",
+            "places": 36,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2242",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1383/details",
+            "places": 60,
+            "photo": true,
+            "modeledFloor": "2"
+          }
+        ]
+      },
+      "next": "Resolve wing joints and accessible cross-slope from the Campus Drive side. Verify 0226 from the teaching end."
+    },
+    {
+      "code": "ESJ",
+      "id": "226",
+      "name": "Edward St. John",
+      "floors": [
+        {
+          "floor": "B",
+          "destinations": 9,
+          "numbered": 8,
+          "teaching": 3
+        },
+        {
+          "floor": "G",
+          "destinations": 27,
+          "numbered": 26,
+          "teaching": 3
+        },
+        {
+          "floor": "1",
+          "destinations": 38,
+          "numbered": 37,
+          "teaching": 4
+        },
+        {
+          "floor": "2",
+          "destinations": 19,
+          "numbered": 18,
+          "teaching": 4
+        },
+        {
+          "floor": "Loft",
+          "destinations": 1,
+          "numbered": 1,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-226",
+      "guides": [
+        "https://provost.umd.edu/resources/esjfaq",
+        "https://provost.umd.edu/resources/esjhelp",
+        "https://provost.umd.edu/resources/esjmaps",
+        "https://facilities.umd.edu/info-resources/building-inventory/bldg-226",
+        "https://provost.umd.edu/resources/esjspaces",
+        "https://muellerassoc.com/projects/higher-education/edward-st-john-learning-teaching-center/",
+        "https://it.umd.edu/sites/default/files/styles/optimized/public/2025-07/UMDVideoConferencingScreen_0015.jpg?itok=fiqHwtt6",
+        "https://provost.umd.edu/resources/esjaccess"
+      ],
+      "floorEvidence": "docs/floor-audit.md#esj",
+      "earlierInventory": {
+        "records": 317,
+        "modeled": 90
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/226.jpg?itok=Bi726qb1",
+        "observed": "Glass corner, lower glazed bank, terrace railing and planted grade change.",
+        "context": "https://tltc.umd.edu/mission",
+        "alternate": "https://tltc.umd.edu/sites/default/files/styles/optimized/public/2021-09/About%20Us_ESJ_Street%20Side.png?itok=02FCh-P5",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/esjohn1.jpg",
+          "observed": "Glazed lower wing across a change of grade."
+        },
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/esjohn2.jpg",
+          "observed": "Multicolored corridor seating."
+        },
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/huddleroom.jpg",
+          "observed": "Enclosed meeting table with a wall display."
+        }
+      ],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          13580,
+          13583
+        ],
+        "models": [
+          {
+            "id": 458092,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          },
+          {
+            "id": 458093,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 298,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27226%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404992,146521,405101,146621&bboxSR=6487&imageSR=6487&size=654,600&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 14,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0202",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2948/details",
+            "places": 334,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0215",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2950/details",
+            "places": 78,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0224",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2951/details",
+            "places": 244,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "1202",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2952/details",
+            "places": 132,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1215",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2953/details",
+            "places": 78,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1224",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2954/details",
+            "places": 156,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1309",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2955/details",
+            "places": 42,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "2204",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2956/details",
+            "places": 156,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2208",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2957/details",
+            "places": 161,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2212",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2958/details",
+            "places": 78,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2309",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2959/details",
+            "places": 60,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "B0320",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2947/details",
+            "places": 36,
+            "photo": true,
+            "modeledFloor": "B"
+          },
+          {
+            "number": "B0322",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3038/details",
+            "places": 40,
+            "photo": true,
+            "modeledFloor": "B"
+          },
+          {
+            "number": "B0324",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3085/details",
+            "places": 40,
+            "photo": true,
+            "modeledFloor": "B"
+          }
+        ]
+      },
+      "next": "Measure the returns and thresholds at the four additional openings. Use a second visit from the opposite direction on both levels."
+    },
+    {
+      "code": "SYM",
+      "id": "076",
+      "name": "Symons Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 14,
+          "numbered": 13,
+          "teaching": 3
+        },
+        {
+          "floor": "1",
+          "destinations": 9,
+          "numbered": 8,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 11,
+          "numbered": 10,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 8,
+          "numbered": 8,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-076",
+      "guides": [
+        "https://studentsuccess.umd.edu/academic-advising",
+        "https://shel.arec.umd.edu/gettinghere.php",
+        "https://cmns.umd.edu/undergraduate/current-students/office-student-services",
+        "https://prehealth.umd.edu/current-students-alumni/advising-policy",
+        "https://prehealth.umd.edu/current-students-alumni/advising-policy/meet-student-ambassadors",
+        "https://www.iaa.umd.edu/about/visitor-information-0"
+      ],
+      "floorEvidence": "docs/floor-audit.md#sym",
+      "earlierInventory": {
+        "records": 366,
+        "modeled": 38
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/076.jpg?itok=yyhCzFVf",
+        "observed": "Paired outside columns, two projecting chimneys, flanking dormers and a pediment roundel.",
+        "context": "https://agnr.umd.edu/undergraduate/current-students/academic-advising-and-support",
+        "alternate": "https://agnr.umd.edu/sites/agnr.umd.edu/files/styles/optimized/public/2019-01/remsberg20170801-334.JPG?itok=hWFAKHR4",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29052
+        ],
+        "models": [
+          {
+            "id": 458069,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 293,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27076%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=405092,146524,405163,146623&bboxSR=6487&imageSR=6487&size=426,594&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 3,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0200",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2399/details",
+            "places": 99,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0209",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2400/details",
+            "places": 28,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0215",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2401/details",
+            "places": 35,
+            "photo": true,
+            "modeledFloor": "G"
+          }
+        ]
+      },
+      "next": "Hold out a side view of the east wing and cross-check its corridor against the corrected envelope. Do not substitute roof edges for interior walls."
+    },
+    {
+      "code": "CHC",
+      "id": "059",
+      "name": "Chincoteague Hall",
+      "floors": [
+        {
+          "floor": "1",
+          "destinations": 5,
+          "numbered": 4,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 8,
+          "numbered": 7,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 4,
+          "numbered": 3,
+          "teaching": 0
+        },
+        {
+          "floor": "4",
+          "destinations": 3,
+          "numbered": 2,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-059",
+      "guides": [
+        "https://idcm.umd.edu/",
+        "https://gvpt.umd.edu/contact-mair",
+        "https://bsos.umd.edu/faculty-staff/bsos-multimedia-production-studio"
+      ],
+      "floorEvidence": "docs/floor-audit.md#chc",
+      "earlierInventory": {
+        "records": 112,
+        "modeled": 16
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/059.jpg?itok=x8HG4jRo",
+        "observed": "White upper portico above three shadowed openings, with planted beds beside the stair.",
+        "context": "https://cidcm.umd.edu/feature/about-cidcm",
+        "alternate": "https://cidcm.umd.edu/sites/cidcm.umd.edu/files/CHI.jpg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          13562
+        ],
+        "models": [
+          {
+            "id": 458090,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 167,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27059%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404773,146349,404838,146388&bboxSR=6487&imageSR=6487&size=390,234&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 0,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": []
+      },
+      "next": "Resolve the rear service wing and the landing between the lower side arches. Verify the public entrance to room 2117."
+    },
+    {
+      "code": "KEY",
+      "id": "048",
+      "name": "Francis Scott Key Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 16,
+          "numbered": 15,
+          "teaching": 13
+        },
+        {
+          "floor": "1",
+          "destinations": 6,
+          "numbered": 4,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 9,
+          "numbered": 8,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 5,
+          "numbered": 4,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-048",
+      "guides": [
+        "https://history.umd.edu/contact-us"
+      ],
+      "floorEvidence": "docs/floor-audit.md#key",
+      "earlierInventory": {
+        "records": 171,
+        "modeled": 31
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/048.jpg?itok=q_O6Rz_A",
+        "observed": "A triangular pediment, pale lower level and two-part flight leading to the portico.",
+        "context": "https://history.umd.edu/news/history-department-newsletter-april-2021",
+        "alternate": "https://history.umd.edu/sites/default/files/2021-04/newsletter_embedded_option01.jpg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/keyhall.jpg",
+          "observed": "Broad divided stair leading to central doors."
+        }
+      ],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29168
+        ],
+        "models": [
+          {
+            "id": 458085,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [
+          "TLF"
+        ],
+        "imapObject": 67,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27048%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404885,146297,404972,146380&bboxSR=6487&imageSR=6487&size=522,498&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 13,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0100",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2944/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0102",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1281/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0103",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1282/details",
+            "places": 35,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0106",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1283/details",
+            "places": 240,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0107",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1284/details",
+            "places": 10,
+            "photo": false,
+            "modeledFloor": null
+          },
+          {
+            "number": "0116",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1285/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0117",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1286/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0119",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1287/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0120",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1288/details",
+            "places": 22,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0121",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1289/details",
+            "places": 22,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0123",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1290/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0124",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1291/details",
+            "places": 18,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0125",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1292/details",
+            "places": 26,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0126",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1293/details",
+            "places": 46,
+            "photo": true,
+            "modeledFloor": "G"
+          }
+        ]
+      },
+      "next": "Inspect the connection to Taliaferro in both directions. Confirm 0107 use separately from its guest catalog record."
+    },
+    {
+      "code": "WDS",
+      "id": "047",
+      "name": "Woods Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 8,
+          "numbered": 7,
+          "teaching": 1
+        },
+        {
+          "floor": "M",
+          "destinations": 1,
+          "numbered": 0,
+          "teaching": 0
+        },
+        {
+          "floor": "1",
+          "destinations": 9,
+          "numbered": 8,
+          "teaching": 4
+        },
+        {
+          "floor": "2",
+          "destinations": 3,
+          "numbered": 2,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-047",
+      "guides": [
+        "https://anth.umd.edu/contact-department",
+        "https://ensp.umd.edu/specializations/culture-environment"
+      ],
+      "floorEvidence": "docs/floor-audit.md#wds",
+      "earlierInventory": {
+        "records": 86,
+        "modeled": 17
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/047.jpg?itok=7wvFWcTQ",
+        "observed": "Brick circular forecourt and stair flight leading to a pale recessed doorway.",
+        "context": "https://umdanth.blogspot.com/2014/02/reflections-university-of-maryland-and.html",
+        "alternate": "https://3.bp.blogspot.com/-uc8dN1sPXRU/V1h3MrdqG7I/AAAAAAAABcs/X_oCmrWjYRAR3HNL1eRIpue7uu1Y_8pjQCK4B/s1600/5811856553_817452811b_b.jpg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/woodshall.jpg",
+          "observed": "Four columns against a bright upper wall."
+        }
+      ],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29169
+        ],
+        "models": [
+          {
+            "id": 458086,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [
+          "SKN"
+        ],
+        "imapObject": 83,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27047%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404994,146298,405082,146383&bboxSR=6487&imageSR=6487&size=528,510&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 5,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0104",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2563/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "1102",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3066/details",
+            "places": 25,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1114",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2567/details",
+            "places": 35,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1127",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2570/details",
+            "places": 19,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1131",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2572/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "1"
+          }
+        ]
+      },
+      "next": "Align the connector to Skinner independently. Verify 1114 and 1127 using the alternate layout photographs."
+    },
+    {
+      "code": "MMH",
+      "id": "046",
+      "name": "Marie Mount Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 7,
+          "numbered": 6,
+          "teaching": 2
+        },
+        {
+          "floor": "1",
+          "destinations": 18,
+          "numbered": 18,
+          "teaching": 2
+        },
+        {
+          "floor": "2",
+          "destinations": 23,
+          "numbered": 22,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 10,
+          "numbered": 9,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-046",
+      "guides": [
+        "https://linguistics.umd.edu/contact",
+        "https://www.ugst.umd.edu/ombuds/",
+        "https://www.aap.umd.edu/mcnair-services.html",
+        "https://www.aap.umd.edu/location.html",
+        "https://scholarships.umd.edu/about/contact-us",
+        "https://fellowsprogram.umd.edu/fellows/contact/",
+        "https://belonging.umd.edu/news/making-office-moves",
+        "https://lgbtq.umd.edu/about-us/contact-us"
+      ],
+      "floorEvidence": "docs/floor-audit.md#mmh",
+      "earlierInventory": {
+        "records": 408,
+        "modeled": 52
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/046.jpg?itok=Uzxgpss7",
+        "observed": "A fanlight in the pediment, round-headed dormers and a divided flight with pale cheek walls.",
+        "context": "https://advance.umd.edu/",
+        "alternate": "https://advance.umd.edu/sites/default/files/images/marie_mount.jpg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29109
+        ],
+        "models": [
+          {
+            "id": 458074,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 91,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27046%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=405089,146298,405171,146384&bboxSR=6487&imageSR=6487&size=492,516&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 4,
+        "withoutRecord": [],
+        "withoutPhoto": [
+          "0100"
+        ],
+        "records": [
+          {
+            "number": "0100",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3115/details",
+            "places": 48,
+            "photo": false,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0108",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1844/details",
+            "places": 24,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "1304",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1854/details",
+            "places": 36,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1400",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/1858/details",
+            "places": 193,
+            "photo": true,
+            "modeledFloor": "1"
+          }
+        ]
+      },
+      "next": "Find a dated photograph of 0100 and identify the 1399 atrium approach. Reject the mislabeled duplicate image in Quiet Spaces."
+    },
+    {
+      "code": "TYD",
+      "id": "042",
+      "name": "Tydings Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 9,
+          "numbered": 9,
+          "teaching": 5
+        },
+        {
+          "floor": "1",
+          "destinations": 14,
+          "numbered": 13,
+          "teaching": 6
+        },
+        {
+          "floor": "2",
+          "destinations": 14,
+          "numbered": 13,
+          "teaching": 4
+        },
+        {
+          "floor": "3",
+          "destinations": 14,
+          "numbered": 13,
+          "teaching": 0
+        },
+        {
+          "floor": "4",
+          "destinations": 10,
+          "numbered": 9,
+          "teaching": 0
+        },
+        {
+          "floor": "5",
+          "destinations": 1,
+          "numbered": 0,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-042",
+      "guides": [
+        "https://fellercenter.umd.edu/aboutus",
+        "https://bsos.umd.edu/about-us/location-directions-contacts-resources",
+        "https://www.gvpt.umd.edu/people",
+        "https://www.econ.umd.edu/about-us/contact-information",
+        "https://econ.umd.edu/undergraduate/advising-resources"
+      ],
+      "floorEvidence": "docs/floor-audit.md#tyd",
+      "earlierInventory": {
+        "records": 394,
+        "modeled": 57
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/042.jpg?itok=ns0rDIV2",
+        "observed": "Recessed portico between two projecting wings with separate approaches around the courtyard.",
+        "context": "https://econweb.umd.edu/~coughlin/",
+        "alternate": "https://econweb.umd.edu/~coughlin/Tydings.jpg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/tydingshall.jpg",
+          "observed": "Two wings frame a central arch below a porch."
+        }
+      ],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29047
+        ],
+        "models": [
+          {
+            "id": 458067,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 247,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27042%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404808,146295,404891,146357&bboxSR=6487&imageSR=6487&size=498,372&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 15,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0101",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2453/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0102",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2454/details",
+            "places": 32,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0111",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2455/details",
+            "places": 40,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0117",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2456/details",
+            "places": 102,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0130",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2457/details",
+            "places": 502,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "1101",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2459/details",
+            "places": 38,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1102",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2460/details",
+            "places": 38,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1108",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2461/details",
+            "places": 26,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1114",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2463/details",
+            "places": 33,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1118",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2466/details",
+            "places": 48,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1132",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2468/details",
+            "places": 40,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "2102",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2470/details",
+            "places": 49,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2106",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2471/details",
+            "places": 50,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2109",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2473/details",
+            "places": 48,
+            "photo": true,
+            "modeledFloor": "2"
+          },
+          {
+            "number": "2111",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2475/details",
+            "places": 40,
+            "photo": true,
+            "modeledFloor": "2"
+          }
+        ]
+      },
+      "next": "Check the wing ends on the south return. Resolve the 1108 furniture conflict with a dated reverse photograph."
+    },
+    {
+      "code": "LEE",
+      "id": "071",
+      "name": "Lee Building",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 5,
+          "numbered": 4,
+          "teaching": 0
+        },
+        {
+          "floor": "1",
+          "destinations": 5,
+          "numbered": 5,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 6,
+          "numbered": 5,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 5,
+          "numbered": 4,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-071",
+      "guides": [
+        "https://billpay.umd.edu/contact",
+        "https://gradschool.umd.edu/admissions/faqs/enrollment"
+      ],
+      "floorEvidence": "docs/floor-audit.md#lee",
+      "earlierInventory": {
+        "records": 166,
+        "modeled": 17
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/071.jpg?itok=yT1KTVoY",
+        "observed": "Round pediment grille, dormers and four principal shafts behind a broad stair.",
+        "context": "https://gradschool.umd.edu/funding/assistantship-information/graduate-assistant-tuition-assistance",
+        "alternate": "https://gradschool.umd.edu/sites/default/files/2024-12/Hero%20Image%20on%20Website%20%285%29.png",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29124
+        ],
+        "models": [
+          {
+            "id": 458077,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 28,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27071%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=405198,146360,405286,146403&bboxSR=6487&imageSR=6487&size=528,258&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 0,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": []
+      },
+      "next": "Confirm the long raised roof section and record the level change toward the public service counters."
+    },
+    {
+      "code": "MIT",
+      "id": "052",
+      "name": "Mitchell Building",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 5,
+          "numbered": 3,
+          "teaching": 0
+        },
+        {
+          "floor": "1",
+          "destinations": 7,
+          "numbered": 6,
+          "teaching": 0
+        },
+        {
+          "floor": "2",
+          "destinations": 8,
+          "numbered": 7,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 4,
+          "numbered": 3,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-052",
+      "guides": [
+        "https://admissions.umd.edu/connect",
+        "https://financialaid.umd.edu/contact-us",
+        "https://registrar.umd.edu/contact-us",
+        "https://studentaffairs.umd.edu/about-us/contact-us",
+        "https://deanofstudents.umd.edu/about-us/contact"
+      ],
+      "floorEvidence": "docs/floor-audit.md#mit",
+      "earlierInventory": {
+        "records": 191,
+        "modeled": 19
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/052.jpg?itok=JiOJqgxE",
+        "observed": "Central portico screened by small trees with a curved path across a broad lawn.",
+        "context": "https://admissions.umd.edu/connect",
+        "alternate": "https://umd-admissions.transforms.svdcdn.com/production/rich-text/MitchellBuilding_09052018_0109-1.jpg?auto=compress%2Cformat&dm=1686605784&fit=crop&h=1080&s=9dc7d8088b11fe77afdba0dd5634cf99&w=1920",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29112
+        ],
+        "models": [
+          {
+            "id": 458076,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [],
+        "imapObject": 122,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27052%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=405195,146510,405283,146554&bboxSR=6487&imageSR=6487&size=528,264&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 0,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": []
+      },
+      "next": "Record an unobstructed lower-threshold view and the reverse walk from the registrar. Distinguish this building from Art-Sociology."
+    },
+    {
+      "code": "TLF",
+      "id": "043",
+      "name": "Taliaferro Hall",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 11,
+          "numbered": 10,
+          "teaching": 2
+        },
+        {
+          "floor": "1",
+          "destinations": 9,
+          "numbered": 7,
+          "teaching": 2
+        },
+        {
+          "floor": "2",
+          "destinations": 10,
+          "numbered": 9,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 3,
+          "numbered": 2,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-043",
+      "guides": [
+        "https://jewishstudies.umd.edu/research/meyerhoff-center/contact",
+        "https://aaas.umd.edu/Administrative%20Staff",
+        "https://history.umd.edu/events/cgms-book-launch-dr-richard-bell",
+        "https://calendar.umd.edu/cedar-gallery-grand-opening?start=2026-05-01",
+        "https://theclarice.umd.edu/events/environmental-collaging"
+      ],
+      "floorEvidence": "docs/floor-audit.md#tlf",
+      "earlierInventory": {
+        "records": 201,
+        "modeled": 28
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/043.jpg?itok=Oxx4jEj3",
+        "observed": "Two tall evergreens frame the entrance and an attic band above the columns.",
+        "context": "https://studentaffairs.umd.edu/articles/see-our-2023-visitor-guide",
+        "alternate": "https://studentaffairs.umd.edu/sites/default/files/styles/optimized/public/2023-04/Students%20Entering%20Taliaferro%20Campus.png?itok=UYoDXW8V",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/taliaferro.jpg",
+          "observed": "Trees frame a pale entrance."
+        }
+      ],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29168
+        ],
+        "models": [
+          {
+            "id": 458085,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [
+          "KEY"
+        ],
+        "imapObject": 64,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27043%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404885,146297,404972,146380&bboxSR=6487&imageSR=6487&size=522,498&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 4,
+        "withoutRecord": [],
+        "withoutPhoto": [
+          "1101"
+        ],
+        "records": [
+          {
+            "number": "0103",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3064/details",
+            "places": 25,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0110",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/3065/details",
+            "places": 25,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "1101",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2414/details",
+            "places": 32,
+            "photo": false,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1103",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2416/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "1"
+          }
+        ]
+      },
+      "next": "Check the upper connection to Key. Request an authorized 1101 layout photo since neither catalog layout has one."
+    },
+    {
+      "code": "SKN",
+      "id": "044",
+      "name": "Skinner Building",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 7,
+          "numbered": 7,
+          "teaching": 2
+        },
+        {
+          "floor": "1",
+          "destinations": 7,
+          "numbered": 6,
+          "teaching": 2
+        },
+        {
+          "floor": "2",
+          "destinations": 6,
+          "numbered": 5,
+          "teaching": 0
+        },
+        {
+          "floor": "3",
+          "destinations": 3,
+          "numbered": 2,
+          "teaching": 0
+        },
+        {
+          "floor": "4",
+          "destinations": 1,
+          "numbered": 0,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-044",
+      "guides": [
+        "https://communication.umd.edu/academics/undergraduate/advising",
+        "https://communication.umd.edu/occ"
+      ],
+      "floorEvidence": "docs/floor-audit.md#skn",
+      "earlierInventory": {
+        "records": 215,
+        "modeled": 20
+      },
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/044.jpg?itok=mid9lHLI",
+        "observed": "Tall stone columns seen obliquely, a sculptural pediment and a sloping handrailed approach.",
+        "context": "https://umd-occ.squarespace.com/",
+        "alternate": "https://images.squarespace-cdn.com/content/v1/66b1390e6ab97663695a5c82/42f7b598-90dd-4fba-960d-03dd15068177/skinner%2Bbuilding.jpeg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [
+        {
+          "url": "https://www.ugst.umd.edu/quietspaces/assets/images/skinner.jpg",
+          "observed": "Stone columns viewed obliquely. Also used under Marie Mount in the guide."
+        }
+      ],
+      "geometry": {
+        "footprintSource": "2023 county study extract",
+        "footprintIds": [
+          29169
+        ],
+        "models": [
+          {
+            "id": 458086,
+            "lod": "2",
+            "source": "Lidar 2018 Processed"
+          }
+        ],
+        "archiveOnly": [],
+        "sharedWith": [
+          "WDS"
+        ],
+        "imapObject": 35,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27044%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404994,146298,405082,146383&bboxSR=6487&imageSR=6487&size=528,510&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 4,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": [
+          {
+            "number": "0104",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2303/details",
+            "places": 44,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "0200",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2306/details",
+            "places": 280,
+            "photo": true,
+            "modeledFloor": "G"
+          },
+          {
+            "number": "1112",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2307/details",
+            "places": 20,
+            "photo": true,
+            "modeledFloor": "1"
+          },
+          {
+            "number": "1115",
+            "url": "https://25live.collegenet.com/pro/umd#!/home/location/2308/details",
+            "places": 30,
+            "photo": true,
+            "modeledFloor": "1"
+          }
+        ]
+      },
+      "next": "Locate the break in the shared Woods envelope and verify each end of the ramp. Check 0200 from the reverse aisle."
+    },
+    {
+      "code": "SSU",
+      "id": "163",
+      "name": "Adele H. Stamp Student Union",
+      "floors": [
+        {
+          "floor": "G",
+          "destinations": 2,
+          "numbered": 0,
+          "teaching": 0
+        },
+        {
+          "floor": "1",
+          "destinations": 3,
+          "numbered": 1,
+          "teaching": 0
+        }
+      ],
+      "facilities": "https://facilities.umd.edu/info-resources/building-inventory/bldg-163",
+      "guides": [
+        "https://stamp.umd.edu/sites/default/files/styles/optimized/public/2024-08/webimage-4F8108B9-5294-469A-B4B7978A446E514B.jpg?itok=TuELCSYP",
+        "https://stamp.umd.edu/sites/default/files/inline-images/FA26_STAMP%20Updated%20Floorplans%20and%20KeyFloorplan_GroundFloor_0.jpg",
+        "https://stamp.umd.edu/sites/default/files/inline-images/FA26_STAMP%20Updated%20Floorplans%20and%20KeyFloorplan_FirstFloor.jpg",
+        "https://stamp.umd.edu/visit/accessibility_resources",
+        "https://stamp.umd.edu/visit/building_map"
+      ],
+      "floorEvidence": "docs/stamp-interior.md",
+      "earlierInventory": null,
+      "exterior": {
+        "photo": "https://facilities.umd.edu/sites/default/files/styles/optimized/public/UMDBuildings/163.jpg?itok=MOKZU7BD",
+        "observed": "A four-column portico, three door banks, a brick plaza and benches. The road in this image predates the completed track.",
+        "context": "https://stamp.umd.edu/visit/building_map",
+        "alternate": "https://conferences.sigcomm.org/hotnets/2025/imgs/UMD_stamp.jpg",
+        "alternateReview": "viewed"
+      },
+      "quietSpaces": [],
+      "geometry": {
+        "footprintSource": "live county layer 12, existing skyline proxy",
+        "footprintIds": [
+          1257947
+        ],
+        "models": [],
+        "archiveOnly": [
+          {
+            "id": 457944,
+            "lod": "2",
+            "source": "Lidar 2018 Processed",
+            "worldBoundsXZy": [
+              -261.488,
+              -154.226,
+              -293.347,
+              -194.074,
+              11.758,
+              37.056
+            ]
+          }
+        ],
+        "sharedWith": [],
+        "imapObject": 256,
+        "imapRecord": "https://mdgeodata.md.gov/imap/rest/services/Structure/MD_CampusFacilities/FeatureServer/2/query?where=BUILDINGID%3D%27163%27&outFields=OBJECTID,BUILDINGID,NAME&returnGeometry=false&f=pjson",
+        "aerialView": "https://mdgeodata.md.gov/Imagery/rest/services/SixInch/SixInchImagery/ImageServer/exportImage?bbox=404728,146634,404856,146754&bboxSR=6487&imageSR=6487&size=768,720&format=jpg&f=image"
+      },
+      "catalog": {
+        "teachingRooms": 0,
+        "withoutRecord": [],
+        "withoutPhoto": [],
+        "records": []
+      },
+      "next": "Check the southeast setback from the opposite corner. Confirm the west ramp profile and both lift landings. Other levels remain outside the public pilot."
+    }
+  ]
+}

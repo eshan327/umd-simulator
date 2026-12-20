@@ -11,7 +11,7 @@ Start at ODK Fountain at 3:15 p.m. on Wednesday, October 14, 2026. Use **B** to 
 | ![Library exterior](district/front-door.jpg) | ![Edward St. John from the shaded path](district/esj-entrance.jpg) |
 | **McKeldin, floor 5** | **Edward St. John, entrance gallery** |
 | ![Library stacks](district/MCK-5.jpg) | ![Entrance hall and seating](district/lobby-ESJ.jpg) |
-| **McKeldin Library floor guide** | **[Tydings 0130](https://eshan327.github.io/umd-simulator/#view=v2,-23.67,-2.47,0,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G)** |
+| **McKeldin Library floor guide** | **[Tydings 0130](https://eshan327.github.io/umd-simulator/#view=v2,20.6,2.22,3.141592653589793,-0.108,1.67,52,13.34,autumn,clear,1,2026-10-14,TYD,G)** |
 | ![Floor guide for the library lobby](district/library-guide.jpg) | ![Auditorium at Tydings](district/auditorium.jpg) |
 
 The links open a camera view. Press **Esc** to walk from the restored position, usually the floor landing. These images document several builds. The current campus has no simulated people. Bike parking at Skinner draws on its entrance photo. Other racks and bicycles are illustrative.
@@ -20,7 +20,11 @@ The links open a camera view. Press **Esc** to walk from the restored position, 
 | --- | --- |
 | ![The classroom from the back](district/esj-1202.jpg) | ![View through the doors](district/mck-inside.jpg) |
 
-## Chrome checks
+## Beyond the Mall
+
+The [ESJ crossings](esj-plan.md) lead to Campus Drive and [Stamp Student Union](stamp-interior.md). This adds two stops on G and 1, bringing the total to 70 across 16 buildings. Search with **B** for SSU, STU, Food Court or Gallery 1220. Visit during gallery hours. For the evidence, uncertainties and latest measurements, see [the reconstruction results](reconstruction-results.md).
+
+## Earlier Chrome checks for the Mall
 
 The district test visits all 68 stops across 15 buildings, including the Academy Loft. The walk test crosses McKeldin, Tydings and Edward St. John in both directions using movement keys. It climbs the library stairs, calls the elevator, returns to the Mall, re-enters and rides to the fifth-floor stacks. The walk uses fixed animation steps for consistent distances.
 
@@ -90,7 +94,7 @@ The [registrar's 25Live guide](https://registrar.umd.edu/faculty-staff/systems-a
 
 ## What remains approximate
 
-- The 68 playable floor stops include the separately accessed Loft. Unconfirmed basements, the library's eighth floor and ESJ's third floor are excluded. Upper-level corridors in office buildings and the Woods mezzanine are modeled as student-accessible estimates. No real access rights are implied. Staff-only offices, back-of-house areas, restricted collections and technical spaces are omitted or closed.
+- The original 68 Mall stops include the separately accessed Loft. Unconfirmed basements, the library's eighth floor and ESJ's third floor are excluded. Upper-level corridors in office buildings and the Woods mezzanine are modeled as student-accessible estimates. No real access rights are implied. Staff-only offices, back-of-house areas, restricted collections and technical spaces are omitted or closed.
 - The exterior uses measured ground and building data plus modeled entrances, stairs, glazing, tree cover and landscaping. Room proportions, wall positions, seats, interiors beyond the named destinations and some finishes are interpretations. The stairs, door leaves and elevator cars are walkable. They connect separately modeled floor scenes using aligned openings, with estimated stair and lift placement. The interior walls and window counts can differ from the surveyed shell.
 - [General academic building hours](https://umpd.umd.edu/about-us/our-units/building-security-systems), [ESJ hours](https://provost.umd.edu/resources/esjfaq) and [library hours](https://umd.libcal.com/hours) inform recurring time rules. The game uses weekday office hours of 8–5 and a representative library week. Special events and building-specific exceptions are not live. The calendar uses local campus wall time, with a separate artistic season control.
 - A subset of seats is usable. The [soundscape](exterior.md) mixes CC0 field recordings and synthesized ambience with the room response and sound entering through the doorway.

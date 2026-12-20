@@ -210,8 +210,7 @@ export function entryInteriors(
   if (code === 'CHC') {
     vestibule(1.495, 2.533, true, 0xb6aba0)
     if (entry) {
-      // The installer describes three double sheets against stone. An
-      // original abstract contour print substitutes for the protected art.
+      // Keep the documented three double glass sheets and stone backing.
       const z = -1.117
       const relief = m.surfaceMap(
         pattern(768, 512, (ctx, r) => {
@@ -227,17 +226,6 @@ export function entryInteriors(
               }
               x += w
             }
-          for (let i = 0; i < 44; i++) {
-            ctx.strokeStyle = '#19303395'
-            ctx.lineWidth = 0.85 + i * 0.044
-            ctx.beginPath()
-            for (let x = 0; x <= 768; x += 2) {
-              const y =
-                264 + 99 * Math.sin(x / 101 + i * 0.066) + i * 4 - 96 + 28 * Math.cos(x / 45 + i * 0.044)
-              ctx.lineTo(x, y)
-            }
-            ctx.stroke()
-          }
         }),
       )
       b.box(wood, 0xa3744d, 0, h / 2, z, 3.226, h, 0.258)

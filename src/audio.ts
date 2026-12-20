@@ -543,18 +543,20 @@ export class Soundscape {
     doorDistance: number,
     portal?: Portal | null,
     outdoorY?: number,
+    amount = portal?.amount,
   ) {
     const ctx = this.ctx
     if (!ctx || !this.wind || !this.level) return
     const now = ctx.currentTime
     // Room axes and outdoor axes differ. Transform both the listener and
     // its forward direction across the sill before panning outdoor sources.
-    const bridge = room?.bridge ?? (room?.spawn.z ?? 0) + 2
+    const localX = x - (room?.originX ?? 0)
+    const bridge = room?.originZ ?? room?.bridge ?? (room?.spawn.z ?? 0) + 2
     const angle = portal?.yaw ?? 0
     const right = Math.cos(angle),
       forward = Math.sin(angle)
-    const wx = portal ? portal.x + x * right + (z - bridge) * forward : x
-    const wz = portal ? portal.z - x * forward + (z - bridge) * right : z
+    const wx = portal ? portal.x + localX * right + (z - bridge) * forward : x
+    const wz = portal ? portal.z - localX * forward + (z - bridge) * right : z
     const wy = outdoorY ?? (portal?.y ?? 0) + y
     const c = Math.cos(yaw + angle),
       s = Math.sin(yaw + angle)
@@ -565,8 +567,8 @@ export class Soundscape {
     // Upper floors keep the entry transform for their windows. An entrance
     // opening below must never expose the listener directly to the Mall.
     const sameLevel = !room?.floor || !portal?.floor || room.floor === portal.floor
-    const nearEntry = !room ? doorDistance : sameLevel ? Math.hypot(x, z - bridge) : Infinity
-    const openDoor = portal?.amount ?? clamp(1 - (now - this.lastDoor) / 2)
+    const nearEntry = !room || sameLevel ? doorDistance : Infinity
+    const openDoor = amount ?? clamp(1 - (now - this.lastDoor) / 2)
     const exposure = indoor ? openDoor / (1 + nearEntry * 0.52) : 1
     const leak = indoor ? 0.055 + 0.9 * exposure + 0.085 / (1 + nearEntry) : 1
     const waterLeak = room && !portal ? 0 : leak

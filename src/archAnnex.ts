@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { exteriorStep } from './exteriorStep'
 import { westFlight } from './approach'
 import { Masonry, type materials, pattern } from './archMesh'
 type Palette = ReturnType<typeof materials>
@@ -206,15 +207,23 @@ export function westApproach(
     for (let i = 0; i < 16; i++) {
       const x = start + 0.2 + 0.4 * i,
         y = top - rise * (i + 0.5)
-      b.box(m.stone, limestone, x, y - 0.393, f.z, 0.404, 0.786, f.half * 2 + 0.128)
-      b.box(m.solid, white, x + 0.179, y - 0.019, f.z, 0.052, 0.039, f.half * 2 + 0.029)
-      b.box(m.stone, limestone, x, y - 0.819, f.z + f.half + 0.086, 0.406, 2.093, 0.33)
+      exteriorStep(
+        b,
+        'west',
+        [x, y, f.z],
+        0.4,
+        f.half * 2 + 0.128,
+        0.786,
+        [m.stone, limestone],
+        [m.solid, white],
+      )
+      b.box(m.stone, limestone, x, y - 0.819, f.z + f.half + 0.086, 0.4, 2.093, 0.33)
     }
     for (const s of [-1, 1]) rail(start, start + 6.4, top, top - 16 * rise, f.z + s * (f.half - 0.126))
   }
   const midY = (f.top + f.bottom) / 2
-  b.box(m.stone, limestone, (f.mid + f.restart) * 0.5, midY - 0.441, f.z, 1.41, 0.882, f.half * 2 + 0.147)
-  b.box(m.stone, limestone, (f.mid + f.restart) * 0.5, midY - 0.862, f.z + f.half + 0.086, 1.398, 2.11, 0.33)
+  b.box(m.stone, limestone, (f.mid + f.restart) * 0.5, midY - 0.441, f.z, 1.4, 0.882, f.half * 2 + 0.147)
+  b.box(m.stone, limestone, (f.mid + f.restart) * 0.5, midY - 0.862, f.z + f.half + 0.086, 1.4, 2.11, 0.33)
   for (const s of [-1, 1]) {
     const z = f.z + s * (f.half - 0.126)
     rail(f.mid + 0.011, f.restart - 0.011, midY, midY, z)

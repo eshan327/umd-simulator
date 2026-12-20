@@ -1,3 +1,4 @@
+import type { Opening } from './doorFrame'
 import type { Scene } from 'three'
 import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
@@ -5,7 +6,7 @@ import type { IndoorSeat } from './interiors'
 import type { furnishings } from './interiorFurniture'
 import type { MappedPlan } from './mappedPlan'
 import { theatre } from './interiorTheatre'
-import { classroom, sideClassroom } from './teachingRows'
+import { classroom, turnClassroom } from './teachingRows'
 import { huddle } from './huddle'
 import { campusServices } from './campusServices'
 
@@ -39,6 +40,7 @@ export function mappedInterior(
   aisle: number,
   h: number,
   link: boolean,
+  openings: readonly Opening[] = [],
 ) {
   const { wings, width: W, depth: D, bridge, classrooms, huddles } = plan
   const inside = (x: number, z: number) => wings.some(([a, p, c, q]) => x > a && x < c && z > p && z < q)
@@ -48,6 +50,24 @@ export function mappedInterior(
   const zs = sorted([-D, D, ...wings.flatMap(([, p, , q]) => [p, q])])
   const { plain } = m
   function edge(x: number, z: number, length: number, angle: number) {
+    const horizontal = angle % Math.PI === 0
+    const center = horizontal ? x : z
+    let start = center - length / 2
+    const end = center + length / 2
+    const segment = (a: number, b: number) =>
+      wall(horizontal ? (a + b) / 2 : x, horizontal ? z : (a + b) / 2, b - a, angle)
+    const gaps = openings
+      .filter((o) => Math.abs(horizontal ? o.z - z : o.x - x) < 1e-5 && Math.cos(o.yaw - angle) < -0.999)
+      .sort((a, b) => (horizontal ? a.x - b.x : a.z - b.z))
+    for (const o of gaps) {
+      const u = horizontal ? o.x : o.z
+      if (u < start || u > end) continue
+      segment(start, u - o.halfWidth)
+      start = u + o.halfWidth
+    }
+    segment(start, end)
+  }
+  function wall(x: number, z: number, length: number, angle: number) {
     if (length < 0.001) return
     if (length < 1.3)
       b.box(
@@ -105,7 +125,33 @@ export function mappedInterior(
       else if (!inHall(x, z)) slab(x, z, w, d)
     }
   const stages: ReturnType<typeof theatre>[] = []
-  for (const { number, x, z, w, d, door, s, hall, room, fit: size, seminar } of classrooms) {
+  // A quarter turn converts a transverse classroom's (+x,+z) to
+  // (+z,-x) on the floor. Apply it to every part of the room, including
+  // instanced furniture and its collision volumes, before batching.
+  function buildRoom(
+    {
+      number,
+      x,
+      z,
+      w,
+      d,
+      door,
+      s,
+      hall,
+      room,
+      fit: size,
+      seminar,
+      transverse,
+    }: MappedPlan['classrooms'][number],
+    scene: Scene,
+    b: Masonry,
+    m: ReturnType<typeof interiorMaterials>,
+    seats: IndoorSeat[],
+    block: Rect,
+    partition: Partition,
+    inside: (x: number, z: number) => boolean,
+    tiers: typeof fit.tiers,
+  ) {
     const angle = s === 1 ? Math.PI : 0
     const label =
       seminar?.title ??
@@ -114,7 +160,8 @@ export function mappedInterior(
         : hall && ['MMH', 'SKN'].includes(code)
           ? number + ' · Lecture hall'
           : number)
-    marker(x, z, w, d, label)
+    if (transverse) marker(z, -x, d, w, label)
+    else marker(x, z, w, d, label)
     if (hall) {
       // An interior door may face either way. Test the width against the
       // envelope before orienting a side window into an adjoining corridor.
@@ -130,9 +177,13 @@ export function mappedInterior(
             : daylight(1)
               ? 1
               : 0
-      stages.push(theatre(scene, b, m, seats, block, x, door * s, w, d, h, hall, code, s, windowSide))
-      partition(x, door, w, angle, true, code === 'ESJ' && number === '1202', number)
-      continue
+      const stage = theatre(scene, b, m, seats, block, x, door * s, w, d, h, hall, code, s, windowSide)
+      const glazed = (code === 'ESJ' && number === '1202') || (code === 'SYM' && number === '0200')
+      // The two rear entrances straddle the central seating bank.
+      if (code === 'TYD' && number === '0130') {
+        for (const k of [-1, 1]) partition(x + (k * w) / 4, door, w / 2, angle, true, false, number)
+      } else partition(x, door, w, angle, true, glazed, number)
+      return stage
     }
     for (const k of [-1, 1]) partition(x + (k * w) / 2, z, d, (-k * Math.PI) / 2, false, false, '')
     const end = door + s * d
@@ -142,17 +193,76 @@ export function mappedInterior(
       b.box(m.rug, 0x777572, x, 0.002, z, w - 0.2, 0.008, d - 0.242, 1.84)
       if (number === '2100') fit.seminar(x, s, w, d, door * s)
       else campusServices(b, m, block, seats, 'conference', x, s, w, d, door * s, h)
-      continue
+      return
     }
     if (!room || !size) throw Error('Missing dimensions for ' + number)
     if (size.across) {
       const k = Math.sign(x) || 1
-      partition(x + (k * (w - 2.957)) / 2, door, 2.957, angle, true, false, number, -s * k)
-      partition(x - (k * 2.957) / 2, door, w - 2.957, angle, false, false, '')
-      sideClassroom(scene, b, m, seats, block, x, s, door * s, h, code, room, size)
+      if (code === 'TYD' && number === '1132') {
+        for (const i of [-1, 0, 1])
+          partition(x + (i * w) / 3, door, w / 3, angle, true, false, number, -s * k)
+      } else {
+        partition(x + (k * (w - 2.957)) / 2, door, 2.957, angle, true, false, number, -s * k)
+        partition(x - (k * 2.957) / 2, door, w - 2.957, angle, false, false, '')
+      }
+      const row = turnClassroom(scene, b, m, seats, block, tiers, x + (k * w) / 2, z, -k)
+      classroom(
+        row.group,
+        row.local,
+        row.kit,
+        row.chairs,
+        row.block,
+        row.levels,
+        0,
+        1,
+        d,
+        w,
+        0,
+        h,
+        code,
+        room,
+        size,
+        -k * s,
+      )
+      row.finish()
     } else {
       partition(x, door, w, angle, true, code === 'ESJ', number)
-      classroom(scene, b, m, seats, block, fit.tiers, x, s, w, d, door * s, h, code, room, size)
+      classroom(scene, b, m, seats, block, tiers, x, s, w, d, door * s, h, code, room, size)
+    }
+  }
+  type Partition = typeof partition
+  for (const room of classrooms) {
+    if (!room.transverse) {
+      const stage = buildRoom(room, scene, b, m, seats, block, partition, inside, fit.tiers)
+      if (stage) stages.push(stage)
+      continue
+    }
+    const wing = turnClassroom(scene, b, m, seats, block, fit.tiers, 0, 0, 1)
+    const stage = buildRoom(
+      { ...room, x: -room.z, z: room.x, w: room.d, d: room.w },
+      wing.group,
+      wing.local,
+      wing.kit,
+      wing.chairs,
+      wing.block,
+      (x, z, length, a, ...rest) => partition(z, -x, length, a + wing.angle, ...rest),
+      (x, z) => inside(z, -x),
+      wing.levels,
+    )
+    wing.finish()
+    if (stage) {
+      const slide = stage.slideRow
+      stages.push({
+        ...stage,
+        grade: (x, z) => stage.grade(-z, x),
+        blocked: (x, z, r) => stage.blocked(-z, x, r),
+        slideRow: slide
+          ? (x, z, dx, dz) => {
+              const next = slide(-z, x, -dz, dx)
+              return next && { x: next.z, z: -next.x }
+            }
+          : undefined,
+      })
     }
   }
   if (huddles.length) {

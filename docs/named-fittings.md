@@ -1,5 +1,7 @@
 # Rooms for workshops, design and environmental art
 
+> Historical study. The [fall 2026 evidence review](exterior-signs.md#stamp-and-interior-lettering) supersedes the descriptions of illustrative exhibits, wall art, simulated slides and signs below.
+
 The [room fittings](../src/namedFittings.ts) use the generated room bounds and the same seat and obstacle system as the rest of the interiors. They show possible arrangements. Counts, lighting, colors, furniture dimensions and equipment positions are illustrative. No source photograph or student work is embedded.
 
 ## Edward St. John

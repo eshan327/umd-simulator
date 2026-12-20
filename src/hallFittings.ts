@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { Masonry, pattern } from './archMesh'
+import { Masonry } from './archMesh'
 import type { interiorMaterials } from './interiorMaterials'
 import type { program } from './interiorProgram'
 import type { Seat } from './world'
@@ -307,15 +307,6 @@ export function hallFittings(
       const x = side * (aisle - (side === 1 ? 0.237 : 0.143))
       b.box(plain, 0xe7cb85, x, h / 2, center, side < 0 ? 0.02 : 0.044, h - 0.02, length)
       b.box(wood, 0x67462f, x - side * 0.036, 0.866, center, 0.061, 0.057, length)
-      for (let i = 0; i < 3; i++) {
-        if (side < 0 && i === 1) continue // existing cork noticeboard
-        const z = cross + (length * (i + 0.5)) / 3
-        const art = new Masonry()
-        art.box(wood, base, 0, 1.896, 0, 1.021, 1.298, 0.077)
-        art.box(plain, ivory, 0, 1.896, 0.05, 0.937, 1.218, 0.029)
-        m.art(art, 0, 1.896, 0.067, 0.831, 1.036)
-        b.append(art, x - side * 0.05, 0, z, (-side * Math.PI) / 2)
-      }
       const u = 3.52 * side
       settee(u, center + 0.5, (side * Math.PI) / 2, 3, 0x782b30, 'leather')
       lowTable(u, center - 1.107)
@@ -325,20 +316,10 @@ export function hallFittings(
   } else if (tyd && first) {
     // Tydings' vending lobby was catalogued near 0102.
     for (let j = 0; j < 3; j++)
-      drinkCase(aisle - 0.78, bridge - 5.523 - j * 1.101, -Math.PI / 2, [0x476476, 0x9c2a29, 0x414d50][j])
+      drinkCase(0.78 - aisle, bridge - 5.523 - j * 1.101, Math.PI / 2, [0x476476, 0x9c2a29, 0x414d50][j])
   }
   if (mount && plan.halls?.hub) {
-    // Floor-mounted posts underpin the freestanding waveform in landmarks().
     const hallDoor = plan.mapped.classrooms.find((room) => room.hall)!.door
-    const exhibitX = 6.95
-    const exhibitZ = hallDoor + 2.4
-    for (const q of sides) {
-      const x = exhibitX + q * 0.852
-      b.box(metal, iron, x, 0.386, exhibitZ, 0.061, 0.772, 0.066)
-      b.box(metal, iron, x, 0.024, exhibitZ, 0.193, 0.048, 0.39)
-      b.box(metal, gold, x, 0.646, exhibitZ, 0.068, 0.028, 0.077)
-    }
-    m.shadow(exhibitX, exhibitZ, 2.17, 0.61)
     // Upholstered benches with side tables at the documented 1399 atrium.
     const mid = hallDoor + 4.62
     for (const q of sides) {
@@ -383,31 +364,10 @@ export function hallFittings(
     }
   }
   if (woods && entry) {
-    // The anthropology department occupies Woods' first floor. Slim
-    // vitrines carry original specimen studies beside the older ceramics.
     for (const q of sides) {
       const x = 2.812 * q,
         z = 3.715
       settee(x, z, (q * Math.PI) / 2, 2, base, 'wood')
-      b.box(wood, base, x + q * 0.364, 0.988, z, 0.126, 1.888, 1.647)
-      b.box(plain, 0xe8dbc3, x + q * 0.281, 1.428, z, 0.053, 0.883, 1.506)
-      for (let j = -2; j <= 2; j++) {
-        const height = 0.119 + 0.027 * Math.sin(j * 2 + q)
-        for (const u of [1.294, 1.619]) {
-          b.geometry(
-            plain,
-            (j + q) % 2 === 0 ? 0xaa8961 : 0x956449,
-            new T.IcosahedronGeometry(1, 0)
-              .scale(0.044, height, 0.077)
-              .rotateX(j * 0.08)
-              .translate(x + q * 0.227, u, z + 0.278 * j),
-          )
-          b.box(plain, 0xfcf3db, x + 0.19 * q, u - 0.145, z + 0.278 * j, 0.008, 0.026, 0.117)
-        }
-      }
-      b.box(glass, 0xe9ede6, x + q * 0.165, 1.438, z, 0.012, 0.863, 1.494)
-      b.box(metal, gold, x + q * 0.164, 1.903, z, 0.153, 0.019, 1.568)
-      b.box(lamp, 0xffeacc, x + q * 0.164, 1.89, z, 0.071, 0.008, 1.539)
     }
     for (const z of [0.974, -3.4]) pendent(0, z, 2.613, true)
   }
@@ -465,71 +425,10 @@ export function hallFittings(
   }
 
   if (terra && entry) {
-    // Environmental art, literature and gathering space are documented
-    // in UMD's CEDAR Gallery account. These botanical studies are original.
-    const print = m.surfaceMap(
-      pattern(768, 512, (ctx, rand) => {
-        ctx.fillStyle = '#dbc89e'
-        ctx.fillRect(0, 0, 768, 512)
-        for (let j = 0; j < 2; j++) {
-          ctx.save()
-          ctx.translate(384 * j, 0)
-          ctx.fillStyle = j ? '#35584f' : '#184351'
-          ctx.fillRect(11, 11, 362, 490)
-          ctx.fillStyle = j ? '#cf8450' : '#e3bc78'
-          ctx.beginPath()
-          ctx.arc(j ? 122 : 261, 108, 62, 0, 2 * Math.PI)
-          ctx.fill()
-          for (let k = 0; k < 12; k++) {
-            ctx.beginPath()
-            ctx.strokeStyle = k % 3 === 0 ? '#d5cb92' : '#aec39a'
-            ctx.lineWidth = 2.2
-            const x = 92 + rand() * 199,
-              y = 140 + rand() * 280
-            ctx.moveTo(202, 479)
-            ctx.quadraticCurveTo(165, 337, x, y)
-            ctx.stroke()
-            for (let i = 0; i < 10; i++) {
-              ctx.save()
-              ctx.translate(x + (203 - x) * i * 0.036, y + (479 - y) * i * 0.036)
-              ctx.rotate((i % 2 === 0 ? 1 : -1) * (0.22 + rand() * 0.87))
-              ctx.fillStyle = ['#719067', '#94aa81', '#c0be73', '#b09049', '#a6bb92'][Math.floor(rand() * 5)]
-              ctx.beginPath()
-              ctx.ellipse(0, -21, 4 + rand() * 11, 12 + rand() * 21, 0, 0, Math.PI * 2)
-              ctx.fill()
-              ctx.restore()
-            }
-          }
-          ctx.restore()
-        }
-        for (let i = 0; i < 13500; i++) {
-          ctx.fillStyle = rand() < 0.427 ? '#1f130c25' : '#f7eeb51b'
-          ctx.fillRect(rand() * 768, rand() * 512, 1.2, 1.2)
-        }
-      }),
-    )
+    // Preserve the CEDAR gathering area and shelving.
     for (const q of sides) {
       const x = 2.49 * q,
         z = 3.469
-      b.box(wood, base, x, 1.112, z, 1.156, 2.221, 0.156)
-      b.box(plain, ivory, x, 1.421, z + 0.091, 1.046, 1.426, 0.036)
-      const a = q < 0 ? 0 : 0.5
-      b.face(
-        print,
-        0xffffff,
-        [
-          [x - 0.461, 0.803, z + 0.114],
-          [x + 0.461, 0.803, z + 0.114],
-          [x + 0.461, 2.033, z + 0.114],
-          [x - 0.461, 2.033, z + 0.114],
-        ],
-        [
-          [a, 0],
-          [a + 0.5, 0],
-          [a + 0.5, 1],
-          [a, 1],
-        ],
-      )
       b.box(wood, theme.wood, x, 0.314, z, 1.189, 0.628, 0.437)
       b.box(wood, base, x, 0.632, z, 1.232, 0.049, 0.469)
       for (let j = -4; j <= 4; j++) {

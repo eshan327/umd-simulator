@@ -1,6 +1,7 @@
 import { destinations } from './roomPlan.ts'
 import { libraryFloors } from './libraryPlan.ts'
 import { esjFloors } from './esjPlan.ts'
+import { stampFloors, stampRise } from './stampPlan.ts'
 import { registeredFloors } from './registeredFloors.ts'
 import { mappedPlan } from './mappedPlan.ts'
 import { teachingRooms, type TeachingRoom } from './teachingRooms.ts'
@@ -10,6 +11,13 @@ type RoomType = 'seminar' | 'auditorium' | 'lecture' | 'service'
 export type Room = { title: string; style: RoomType; teaching?: TeachingRoom }
 export type Wing = { name: string; color: number; wood: number; modern: boolean; subjects: string[] }
 const faculties: Record<string, Wing> = {
+  SSU: {
+    name: 'Main entrance',
+    color: 0x67547d,
+    wood: 0xc5945d,
+    modern: true,
+    subjects: ['Southeast entrance', 'Main entrance'],
+  },
   MCK: {
     name: 'University Libraries',
     color: 0x872d34,
@@ -192,6 +200,7 @@ function createPlan(b: CampusBuilding, floor: string) {
   const halls: TeachingPlan | undefined = teachingPlans[code + '-' + floor]
   const loft = floor === 'Loft'
   const ceiling =
+    code === 'SSU' ? (floor === 'G' ? stampRise - 0.3 : 3.25) :
     code === 'TYD' && floor === 'G'
       ? 3.2
       : code === 'ESJ' && !loft
@@ -218,7 +227,7 @@ function createPlan(b: CampusBuilding, floor: string) {
     slots.push({ title: teaching.number, style: 'lecture', teaching })
   if (code === 'ESJ' && floor === '1') slots.push(room('seminar', 'Huddle rooms'))
   const plate =
-    code === 'MCK'
+    code === 'SSU' ? stampFloors[floor] : code === 'MCK'
       ? libraryFloors[floor]
       : code === 'ESJ'
         ? esjFloors[floor]
@@ -232,7 +241,7 @@ function createPlan(b: CampusBuilding, floor: string) {
   const { width: halfWidth, depth: halfDepth, bridge } = mapped
   const rooms = slots.slice()
   for (const suite of mapped.suites) rooms.push(room('service', suite.title))
-  const aisle = halls?.hub
+  const aisle = code === 'SSU' ? 3.12 : halls?.hub
     ? mapped.classrooms.find((r) => r.hall === halls.hub)!.w / 2
     : loft
       ? 4.56

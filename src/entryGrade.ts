@@ -237,7 +237,7 @@ export const fronts: Facade[] = [
     columns: 0,
     depth: 1.47,
     style: 'glass',
-    steps: 2,
+    steps: 0,
   },
 ]
 

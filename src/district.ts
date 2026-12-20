@@ -1,6 +1,8 @@
+import { galleryOpen, stampGallery, galleryHours } from './stampPlan'
+import { doorIndex, floorSill } from './doorFrame'
 import { guide } from './floorGuide'
 import { connectorCode, districtRooms, entryFor, words, type RoomChoice } from './roomCatalog'
-import { createInterior } from './interiors'
+import { createInterior, liftBarrier } from './interiors'
 import { program } from './interiorProgram'
 import { climate } from './environment'
 import { type CampusBuilding, buildings, isOpen, openingLabel } from './campus'
@@ -16,33 +18,42 @@ type Door = ExteriorDoor & { building: CampusBuilding; label: string; hold: numb
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 const openNow = (b: CampusBuilding) => isOpen(b, climate.date, climate.hour)
 const pi = Math.PI
+// Take over from the static obstruction before the first contact, even at a shallow angle.
+const liftLip = liftBarrier.width / 2 - liftBarrier.center + 1e-6
 export function district(
   player: Walker,
   changed: (room: Level | null, walking?: boolean) => void,
   thresholds: ExteriorDoor[],
+  onPin: () => void,
+  prepareTravel?: (code: string, arrive: () => void, active: () => boolean) => void,
 ) {
   const outsideBlocked = player.blocked,
     outsideSeats = player.seats
   const key = (b: CampusBuilding, f: string) => b.code + '-' + f
   const doors = thresholds.map((t) => {
     const building = buildings.find((b) => b.code === t.code)!
-    const label =
-      t.floor === 'Loft'
-        ? 'Academy Loft'
-        : t.floor === 'G' && t.code === 'ESJ'
-          ? 'Edward St. John · Ground'
-          : building.name
+    const label = t.opening
+      ? building.name + ' · ' + t.opening.name
+      : t.code === 'SSU'
+        ? 'Stamp · ' + (t.floor === '1' ? 'Main entrance · west ramp' : 'Southeast · accessible')
+        : t.floor === 'Loft'
+          ? 'Academy Loft'
+          : t.floor === 'G' && t.code === 'ESJ'
+            ? 'Edward St. John · Ground · accessible'
+            : building.name
     return Object.assign(t, { building, label, hold: 0 })
   })
-  const entrances = new Map(doors.map((d) => [key(d.building, d.floor), d]))
-  const main = new Map(doors.filter((d) => d.floor === d.building.entryFloor).map((d) => [d.code, d]))
+  const entrances = doorIndex(doors, buildings, (b, f) => program(b, f).frame.bridge)
+  const main = new Map(
+    doors.filter((d) => !d.opening && d.floor === d.building.entryFloor).map((d) => [d.code, d]),
+  )
   const entrance = (building: CampusBuilding, floor: string) => {
     const entry = entryFor(building, floor)
-    return entry ? entrances.get(key(building, entry)) : undefined
+    return entry ? entrances.get(key(building, entry))?.[0] : undefined
   }
   const ordered = [
     ...buildings.map((b) => main.get(b.code)!),
-    ...doors.filter((d) => d.floor !== d.building.entryFloor),
+    ...doors.filter((d) => d.floor !== d.building.entryFloor || d.opening),
   ]
   let current: Level | null = null,
     returnAt = ordered[0],
@@ -160,7 +171,7 @@ export function district(
   function exterior() {
     if (!current) return player
     return {
-      ...toGround(returnAt, player.x, player.z - current.originZ),
+      ...toGround(returnAt, player.x - current.originX, player.z - current.originZ),
       yaw: player.yaw + returnAt.yaw,
     }
   }
@@ -170,11 +181,13 @@ export function district(
     lastZ = NaN
   let closest = { door: ordered[0], d: Infinity }
   const nearest = () => {
-    if (current)
+    if (current) {
+      const door = exitFor(current)
       return {
-        door: returnAt,
-        d: Math.hypot(player.x, current.bridge - player.z),
+        door: door ?? returnAt,
+        d: door ? distance(player, floorSill(door, current.bridge)) : Infinity,
       }
+    }
     if (lastX === player.x && lastZ === player.z) return closest
     lastX = player.x
     lastZ = player.z
@@ -213,7 +226,7 @@ export function district(
   function install(r: Level | null, d: Door) {
     cancelLoad()
     current = r
-    returnAt = d
+    returnAt = r ? get(r).entry : d
     player.seat = null
     player.slideRow = r
       ? (x, z, dx, dz) => {
@@ -278,16 +291,37 @@ export function district(
     const code = from && connectorCode(from.building, from.floor)
     return code ? main.get(code) : undefined
   }
-  const exitFor = (r: Level) => entrances.get(key(r.building, r.floor))
-  const sideOfCore = (r: Level) => r.zCore - player.z
-  const stairDepth = (r: Level) => stairEdge(r) - player.x
+  function exits(r: Level) {
+    return entrances.get(key(r.building, r.floor)) ?? []
+  }
+  function exitFor(r: Level) {
+    let best: Door | undefined,
+      range = Infinity
+    for (const d of exits(r)) {
+      const dist = distance(player, floorSill(d, r.bridge))
+      if (dist < range) {
+        best = d
+        range = dist
+      }
+    }
+    return best
+  }
+  function localApproach(d: Door) {
+    if (!current) return atDoor(d, player)
+    const p = atDoor(floorSill(d, current.bridge), player)
+    return { x: p.x, z: -p.z }
+  }
+  // Same rotation as the visible stairs and car. Positive side is the ascending flight.
+  const sideOfCore = (r: Level, z = player.z) => (r.zCore - z) * r.coreSign
+  const stairDepth = (r: Level, x = player.x) => (stairEdge(r) - x) * r.coreSign
+  const liftDepth = (r: Level, x = player.x) => (x - liftEdge(r)) * r.coreSign
   function blocked(x: number, z: number, radius: number) {
     const r = current!
     if (r.floor !== 'Loft') {
-      const u = stairEdge(r) - x,
-        v = r.zCore - z,
-        a = x - liftEdge(r)
-      if (onCore === 'lift' || (a > -radius - 0.12 && Math.abs(v) < 1.39 && player.x <= liftEdge(r) + 0.1)) {
+      const u = stairDepth(r, x),
+        v = sideOfCore(r, z),
+        a = liftDepth(r, x)
+      if (onCore === 'lift' || (a > -radius - liftLip && Math.abs(v) < 1.39 && liftDepth(r) <= 0.1)) {
         if (Math.abs(v) > 1.14 - radius || a > 2.2 - radius) return true
         if (a < 0.22 + radius && (Math.abs(v) > 0.751 - radius || doorsOpen < 0.91)) return true
         if (a > -0.5) return false
@@ -303,10 +337,19 @@ export function district(
         if (u > -0.5) return false
       }
     }
+    if (
+      r.gallery?.blocks(x, z, radius) &&
+      !r.gallery.hold(player.x, player.z) &&
+      !galleryOpen(climate.date, climate.hour)
+    )
+      return true
     if (Math.abs(x) < 1.46 - radius && z < -r.depth / 2 + 0.53 && connector()) return false
-    if (z > r.bridge - 0.6 && Math.abs(x) < 1.47 - radius) {
-      const door = exitFor(r)
-      if (door) return door.amount < 0.8 || Math.abs(x) > door.halfWidth - radius - 0.035
+    for (const door of exits(r)) {
+      const sill = floorSill(door, r.bridge)
+      if (Math.abs(x - sill.x) > 1.6 || Math.abs(z - sill.z) > 1.6) continue
+      const p = atDoor(sill, { x, z })
+      if (p.z > -0.6 && p.z < 0.55 && Math.abs(p.x) < 1.47 - radius)
+        return door.amount < 0.8 || Math.abs(p.x) > door.halfWidth - radius - 0.035
     }
     return r.blocked(x, z, radius)
   }
@@ -328,7 +371,8 @@ export function district(
       const v = atDoor(portal, player)
       if (v.z > 0 || v.z < -0.5 || Math.abs(v.x) > portal.halfWidth - 0.21) return
       const room = make(portal.building, portal.floor)
-      transfer(room, portal, { x: v.x, z: room.bridge + v.z }, -portal.yaw)
+      const sill = floorSill(portal, room.bridge)
+      transfer(room, portal, toGround(sill, v.x, v.z), sill.yaw - portal.yaw)
       approach = 1.1
       return
     }
@@ -339,19 +383,22 @@ export function district(
       return
     }
     const d = exitFor(r)
-    if (d && player.z >= r.bridge && Math.abs(player.x) < d.halfWidth && d.amount > 0.74) {
-      const p = toGround(d, player.x, player.z - r.bridge)
-      resetCore()
-      transfer(null, d, p, d.yaw)
-      approach = 1.05
-      return
+    if (d && d.amount > 0.74) {
+      const sill = floorSill(d, r.bridge)
+      const loc = atDoor(sill, player)
+      if (loc.z >= 0 && loc.z < 0.55 && Math.abs(loc.x) < d.halfWidth) {
+        resetCore()
+        transfer(null, d, toGround(d, loc.x, loc.z), d.yaw - sill.yaw)
+        approach = 1.05
+        return
+      }
     }
     if (r.floor === 'Loft') return
     const v = sideOfCore(r),
-      dep = stairDepth(r)
-    if (onCore === 'lift' && player.x < liftEdge(r) - 0.025) onCore = null
-    if (Math.abs(v) < 1.27 && player.x > liftEdge(r) && player.x < liftEdge(r) + 0.12 && doorsOpen > 0.9)
-      onCore = 'lift'
+      dep = stairDepth(r),
+      cab = liftDepth(r)
+    if (onCore === 'lift' && cab < -0.025) onCore = null
+    if (Math.abs(v) < 1.27 && cab > 0 && cab < 0.12 && doorsOpen > 0.9) onCore = 'lift'
     if (dep > 0 && dep < 0.15 && Math.abs(v) < 1.29) onCore = 'stairs'
     if (onCore !== 'stairs') return
     if (dep <= 0) {
@@ -367,7 +414,12 @@ export function district(
     if (dep <= landing) {
       if (p === 1) {
         const next = make(r.building, stair.floor)
-        transfer(next, exitFor(next) ?? returnAt, { x: stairEdge(next) - dep, z: next.zCore - v }, 0)
+        transfer(
+          next,
+          get(next).entry,
+          { x: stairEdge(next) - next.coreSign * dep, z: next.zCore - next.coreSign * v },
+          0,
+        )
       }
       flightDir = climb = 0
     }
@@ -398,7 +450,7 @@ export function district(
         rideTime = 0
       }
     } else if (t.phase === 'waiting') {
-      if (!onCore && rideTime > 5 && player.x < liftEdge(r) - 0.5) {
+      if (!onCore && rideTime > 5 && liftDepth(r) < -0.5) {
         t.phase = 'closing'
         rideTime = 0
       }
@@ -423,10 +475,10 @@ export function district(
         rideTime = 0
         transfer(
           next,
-          exitFor(next) ?? returnAt,
+          get(next).entry,
           {
-            x: liftEdge(next) + player.x - liftEdge(r),
-            z: next.zCore - sideOfCore(r),
+            x: liftEdge(next) + next.coreSign * liftDepth(r),
+            z: next.zCore - next.coreSign * sideOfCore(r),
           },
           0,
         )
@@ -464,7 +516,11 @@ export function district(
     // Keep a return trip warm beyond the preload radius. Forget remote
     // floors even if no new building is approached (e.g. crossing the Mall).
     for (const item of cache.values()) {
-      if (item.entry !== link && (item.entry.x - player.x) ** 2 + (item.entry.z - player.z) ** 2 > 62 ** 2)
+      if (
+        item.entry !== link &&
+        item.room !== throughView() &&
+        ![item.entry, ...exits(item.room)].some((d) => distance(d, player) <= 62)
+      )
         release(item)
     }
     const forward = (player.x - door.x) * ax + (player.z - door.z) * az
@@ -479,7 +535,7 @@ export function district(
       return cancelLoad()
     if (!cache.has(id)) return prepare(door.building, door.floor, d < 6)
     if (link && d < 7 && (autoWalk || forward > 0.5 * d)) return prepare(link.building, link.floor)
-    // ESJ has three separate street thresholds. The next lobby can be a
+    // ESJ has several street thresholds. The next lobby can be a
     // short turn away. Fill the remaining slots one idle request at a time.
     if (d < 20 && door.code === 'ESJ') {
       let sibling: Door | undefined,
@@ -533,8 +589,10 @@ export function district(
     let near = false
     if (eligible) {
       portal = eligible
-      const loc = current ? { x: player.x, z: current.bridge - player.z } : atDoor(eligible, player)
-      const facing = current ? -Math.cos(player.yaw) : Math.cos(player.yaw - eligible.yaw)
+      const loc = localApproach(eligible)
+      const facing = current
+        ? -Math.cos(player.yaw - (eligible.opening?.yaw ?? 0))
+        : Math.cos(player.yaw - eligible.yaw)
       near =
         autoWalk ||
         (Math.abs(loc.x) < eligible.halfWidth + 0.15 &&
@@ -557,13 +615,13 @@ export function district(
     if (walking) autoWalk = false
     if (autoWalk && eligible) {
       const out = !!current
-      const loc = current ? { x: player.x, z: current.bridge - player.z } : atDoor(eligible, player)
+      const loc = localApproach(eligible)
       const z =
         approach > 0
           ? Math.min(approach, loc.z + dt * 1.44)
           : Math.max(eligible.amount < 0.87 ? 0.55 : -0.12, loc.z - dt * 1.44)
       const side = loc.x * Math.max(0, 1 - dt * 5)
-      const p = out ? { x: side, z: current!.bridge - z } : toGround(eligible, side, z)
+      const p = out ? toGround(floorSill(eligible, current!.bridge), side, -z) : toGround(eligible, side, z)
       if (player.clear(p.x, p.z)) {
         player.x = p.x
         player.z = p.z
@@ -620,7 +678,20 @@ export function district(
     // ESJ's ground and first-floor doors share a stairwell. The Loft
     // has its own entrance and the only route to it is outside.
     if (current.building !== building || (door.floor === 'Loft') !== (current.floor === 'Loft')) {
-      if (exitFor(current)) return { x: 0, z: current.bridge, label: 'Exit to Mall' }
+      const onFloor = exits(current)
+      if (onFloor.length) {
+        const through =
+          building.code === 'SSU' && current.building.code === 'ESJ'
+            ? onFloor.find((d) => d.id === 'ESJ-G-hornbake' || d.id === 'ESJ-1-lobby')
+            : undefined
+        const exit =
+          through ?? onFloor.reduce((best, d) => (distance(d, door) < distance(best, door) ? d : best))
+        const p = floorSill(exit, current.bridge)
+        return {
+          ...toGround(p, 0, -0.74),
+          label: exit.opening?.mapLabel ?? (exit.code === 'SSU' ? 'Campus Drive' : 'Exit to Mall'),
+        }
+      }
       return { x: liftEdge(current), z: current.zCore, label: 'Entrance floor ' + returnAt.floor }
     }
     if (!room) {
@@ -657,6 +728,19 @@ export function district(
           hint.textContent = selected?.number || selected?.marker || ''
         }
       },
+    )
+  }
+  function galleryLabel() {
+    const [from, to] = galleryHours(climate.date)
+    if (from === to) return ' Gallery closed today.'
+    return (
+      ' Gallery ' +
+      (galleryOpen(climate.date, climate.hour) ? 'open' : 'closed') +
+      ' · ' +
+      from +
+      ' am – ' +
+      (to - 12) +
+      ' pm.'
     )
   }
   function directory() {
@@ -702,7 +786,8 @@ export function district(
         directions.textContent =
           description +
           (room ? ' Floor ' + room.floor + ' · ' + room.label + '.' : '') +
-          (openNow(door.building) ? '' : ' Closed now.')
+          (openNow(door.building) ? '' : ' Closed now.') +
+          (room?.marker === stampGallery ? galleryLabel() : '')
       }
       describe()
       summary.replaceChildren(heading, directions)
@@ -710,8 +795,12 @@ export function district(
         summary,
         'Travel to entrance',
         () => {
-          remember()
-          arrive(door)
+          const visit = () => {
+            remember()
+            arrive(door)
+          }
+          if (prepareTravel) prepareTravel(b.code, visit, () => menu.open && travel.isConnected)
+          else visit()
         },
         'primary',
       )
@@ -721,6 +810,7 @@ export function district(
         'Walk there',
         () => {
           remember()
+          onPin()
           menu.close()
           notify('Destination marked · X to clear', 2400)
         },
@@ -756,7 +846,7 @@ export function district(
       } else travel.focus({ preventScroll: true })
       summary.scrollIntoView({ block: 'nearest' })
     }
-    mapView(pos, (i) => choose(ordered[i]))
+    mapView(pos, (i) => choose(ordered[i]), ordered)
     function searchRooms() {
       list.replaceChildren()
       summary.replaceChildren()
@@ -770,9 +860,14 @@ export function district(
           hours = document.createElement('small')
         code.textContent = b.code
         name.textContent = room ? 'Floor ' + room.floor + ' · ' + room.label : door.label
-        hours.textContent = openNow(b) ? openingLabel(b, climate.date) : 'Closed'
+        hours.textContent =
+          room?.marker === stampGallery
+            ? galleryLabel().trim()
+            : openNow(b)
+              ? openingLabel(b, climate.date)
+              : 'Closed'
         row.append(code, name, hours)
-        row.dataset.door = key(b, door.floor)
+        row.dataset.door = door.id
         if (room) row.dataset.room = room.number || room.marker
       }
       for (const door of ordered) {
@@ -811,6 +906,7 @@ export function district(
       if (next instanceof HTMLElement) next.focus()
     }
     searchRooms()
+    search.focus()
   }
   function floors(via?: 'stairs' | 'lift') {
     if (!current) {
@@ -887,7 +983,7 @@ export function district(
     }
     button(
       section,
-      'Exit to the Mall',
+      returnAt.code === 'SSU' ? 'Exit to Campus Drive' : 'Exit to the Mall',
       () => {
         menu.close()
         leave()
@@ -904,7 +1000,7 @@ export function district(
     if (current) {
       const r = current
       if (onCore === 'lift')
-        return player.x > liftEdge(r) + 0.52 && riding?.phase === 'waiting' ? 'Choose a floor' : undefined
+        return liftDepth(r) > 0.52 && riding?.phase === 'waiting' ? 'Choose a floor' : undefined
       if (onCore === 'stairs') return
       if (
         r.floor !== 'Loft' &&
@@ -912,13 +1008,12 @@ export function district(
         looking(liftEdge(r), r.zCore)
       )
         return doorsOpen > 0.4 ? undefined : 'Call elevator'
-      if (
-        exitFor(r) &&
-        Math.abs(player.x) < 1.65 &&
-        Math.abs(player.z - r.bridge) < 2.34 &&
-        looking(0, r.bridge)
-      )
-        return 'Step outside'
+      const d = exitFor(r)
+      if (d) {
+        const sill = floorSill(d, r.bridge)
+        const loc = localApproach(d)
+        if (Math.abs(loc.x) < 1.65 && Math.abs(loc.z) < 2.34 && looking(sill.x, sill.z)) return 'Step outside'
+      }
       return
     }
     const { door, d } = nearest()
@@ -956,7 +1051,11 @@ export function district(
     return true
   }
   function busy() {
-    return !!riding && ['moving', 'closing', 'arrived'].includes(riding.phase)
+    if (!riding) return false
+    // An empty car closes automatically five seconds after the ride.
+    // Only lock movement for a passenger during the departure sequence.
+    if (riding.phase === 'closing') return onCore === 'lift'
+    return riding.phase === 'moving' || riding.phase === 'arrived'
   }
   function jump(date: string, hour: number) {
     if (busy()) {
@@ -980,6 +1079,7 @@ export function district(
     return true
   }
   return {
+    doors: ordered,
     floors,
     waypoint,
     clearDestination,

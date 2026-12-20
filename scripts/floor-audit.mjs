@@ -67,7 +67,10 @@ let records = 0,
   classFloors = 0,
   places = 0,
   area = 0
-for (const b of buildings) {
+// This inventory table covers only the original Mall. Stamp's public route
+// uses visitor maps, with its own checks in tests/stamp.test.mjs.
+const originalSites = buildings.filter((b) => Object.hasOwn(mallBaseline, b.code))
+for (const b of originalSites) {
   const { code, id } = b
   const line = inventory.split('\n').find((s) => s.includes('/bldg-' + id + ') |'))
   const count = Number(line?.split(' | ')[2])
@@ -149,7 +152,7 @@ const missing = Object.values(omitted).join(', ').split(', ').length
 overview.push(row('**Total**', pretty(records), stops, missing, seen.size, pretty(places), pretty(area)))
 replace('totals', overview)
 assert.deepEqual(
-  [buildings.length, records, stops, missing, classFloors, seen.size, places, area],
+  [originalSites.length, records, stops, missing, classFloors, seen.size, places, area],
   [15, 4059, 68, 7, 23, 92, 5570, 98363],
   'Reconcile totals and access notes before publishing',
 )

@@ -39,9 +39,9 @@ test('Every room, core and closed block fits the floor including courtyard retur
       bounds.push({ a, c, p, q, name })
     }
     if (plan.core) {
-      const [left, right, z] = plan.core
-      add('stair', left - 0.95, z, 1.9, 3.1)
-      add('lift', right + 0.95, z, 1.9, 3.1)
+      const [stair, lift, z] = plan.core
+      add('stair', stair - plan.coreSign * 0.95, z, 1.9, 3.1)
+      add('lift', lift + plan.coreSign * 0.95, z, 1.9, 3.1)
     }
     for (const [i, [a, p, c, q]] of plan.blocks.entries())
       add('block ' + i, (a + c) / 2, (p + q) / 2, c - a, q - p)
@@ -69,8 +69,8 @@ test('The room register preserves observed relationships across all fifteen buil
     ['HJP', '1', '1113', '1127', 'back'],
     ['ESJ', '1', '1224', '1202', 'back'],
     ['ESJ', '1', '1215', '1312', 'right'],
-    ['SYM', '1', '1300', '1216', 'right'],
-    ['SYM', 'G', '0215', '0200', 'back'],
+    ['SYM', '1', '1300', '1216', 'back'],
+    ['SYM', 'G', '0200', '0215', 'right'],
     ['CHC', '2', '2108', '2117', 'right'],
     ['CHC', '1', '1109', '1108', 'back'],
     ['KEY', 'G', '0102', '0106', 'back'],
@@ -79,8 +79,8 @@ test('The room register preserves observed relationships across all fifteen buil
     ['WDS', '1', '1101', '1131', 'back'],
     ['MMH', '1', '1103', '1107', 'right'],
     ['MMH', '1', '1103', '1400', 'back'],
-    ['TYD', '1', '1118', '1132', 'back'],
-    ['TYD', 'G', '0130', '0117', 'right'],
+    ['TYD', '1', '1132', '1118', 'back'],
+    ['TYD', 'G', '0117', '0130', 'right'],
     ['LEE', '1', '1135', '1104', 'right'],
     ['LEE', '1', '1135', '1130', 'back'],
     ['MIT', '1', '1111', '1113', 'right'],

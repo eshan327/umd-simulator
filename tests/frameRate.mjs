@@ -10,3 +10,19 @@ export function slowestSecond(intervalsMs) {
   }
   return Number.isFinite(low) ? low : null
 }
+
+export function frameStats(intervals) {
+  if (!intervals.length || !intervals.every((ms) => Number.isFinite(ms) && ms > 0))
+    throw new Error('Expected positive frame intervals')
+  const sorted = [...intervals].sort((a, b) => a - b)
+  const percentile = (p) => sorted[Math.ceil(sorted.length * p) - 1]
+  return {
+    fps: +((intervals.length * 1000) / intervals.reduce((a, b) => a + b, 0)).toFixed(3),
+    p50Ms: percentile(0.5),
+    p95Ms: percentile(0.95),
+    p99Ms: percentile(0.99),
+    worstMs: sorted.at(-1),
+    over50: intervals.filter((t) => t > 50).length,
+    over100: intervals.filter((t) => t > 100).length,
+  }
+}

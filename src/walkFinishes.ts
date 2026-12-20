@@ -1,3 +1,4 @@
+import { campusDrive, crossings as campusCrossings, trackStations } from './northSite.ts'
 import * as T from 'three'
 import walks from '../study/data/walks.json' with { type: 'json' }
 import paving from '../study/data/paving.json' with { type: 'json' }
@@ -131,8 +132,6 @@ const crossings = [
   [185.3, -5.4, 10.5, 2.45],
   [184.5, -63.3, 6.8, 2.43],
   [187.5, 55.4, 6.8, 2.43],
-  [-184.4, -172.9, 2.34, 7.5],
-  [-37.5, -174.1, 2.43, 7.5],
   [65, 166.6, 2.22, 7.1],
 ]
 for (const walk of walks)
@@ -163,10 +162,22 @@ export function curbstones(scene: T.Scene, surface: (x: number, z: number) => nu
     pos.push(x, y, z)
     color.push(0.48 * v, 0.423 * v, 0.349 * v)
   }
-  function station(x: number, z: number, dx: number, dz: number, shade: number) {
+  function station(x: number, z: number, dx: number, dz: number, shade: number, side = 0) {
     let edge = 1
     for (const [a, b, h, w] of crossings) {
       edge = Math.min(edge, Math.max(Math.abs(x - a) - h, Math.abs(z - b) - w))
+    }
+    if (side) {
+      edge = 1
+      for (const anchor of campusCrossings) {
+        const cut = anchor - side * 7.4 * campusDrive(anchor).slope
+        edge = Math.min(edge, Math.abs(x - cut) - 2.5)
+      }
+      if (side > 0) edge = Math.min(edge, Math.abs(x + 166) - 4.5)
+      edge = Math.min(edge, Math.abs(x + 271) - 5.5)
+    } else if (x >= trackStations[0][0] && x <= trackStations.at(-1)![0] && z < -135) {
+      // Taper the earlier county curb out where the guideway replaced it.
+      edge = Math.min(edge, Math.abs(z - campusDrive(x).z) - 11.9)
     }
     const height = 0.102 * clamp(edge, 0, 1) - 0.008
     const l = surface(x - dx, z - dz) ?? 0,
@@ -219,6 +230,16 @@ export function curbstones(scene: T.Scene, surface: (x: number, z: number) => nu
         }
       }
     }
+  for (const side of [-1, 1]) {
+    const start = trackStations[0][0],
+      end = trackStations.at(-1)![0]
+    for (let x = start; x <= end; x += 0.75) {
+      const { z, slope } = campusDrive(x)
+      const k = pos.length / 3
+      station(x, z + side * 7.4, -0.1 * slope, 0.1, 0.98, side)
+      if (x > start) for (let l = k; l < k + 3; l++) indices.push(l - 4, l, l + 1, l - 4, l + 1, l - 3)
+    }
+  }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   g.setAttribute('color', new T.Float32BufferAttribute(color, 3))

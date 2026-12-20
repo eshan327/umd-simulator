@@ -1,5 +1,6 @@
 // node --test tests/interiors.mjs. Build scenes in memory without opening the game or rendering frames.
 import test from 'node:test'
+import { measurePanes } from '../scripts/window-controls.mjs'
 import { surveyViews } from '../scripts/survey-views.mjs'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -21,7 +22,7 @@ async function fixture() {
         },
         load(key) {
           if (key === id)
-            return "export {Raycaster, Vector3} from 'three';export {Walker} from '/src/world';export {createInterior} from '/src/interiors';export {program} from '/src/interiorProgram';export {buildings} from '/src/campus';"
+            return "export {Raycaster, Vector3} from 'three';export {Walker} from '/src/world';export {core} from '/src/transit';export {createInterior} from '/src/interiors';export {program} from '/src/interiorProgram';export {buildings} from '/src/campus';"
         },
       },
     ],
@@ -38,7 +39,8 @@ async function fixture() {
   return result.output.find((c) => c.isEntry).code
 }
 
-function verify({ code, views, level }) {
+function verify({ code, views, level, audit }) {
+  const glazing = []
   const { createInterior, program, buildings: roster, Raycaster, Vector3 } = window.School
   const buildings = roster.filter((b) => b.code === code)
   let floors = 0,
@@ -58,6 +60,14 @@ function verify({ code, views, level }) {
       const id = b.code + ' ' + floor
       const model = createInterior(b, floor)
       const { spawn, blocked } = model
+      if (audit) {
+        const ends = model.windows.filter((q) => Math.abs(Math.sin(q.yaw)) > 0.99)
+        const positions = ends.flatMap((q) => {
+          const x = q.x + 1.45 * Math.sin(q.yaw)
+          return blocked(x, q.z, 0.26) ? [] : [[+x.toFixed(2), +q.z.toFixed(2)]]
+        })
+        glazing.push({ floor, origin: [model.originX, model.originZ], panes: model.windows, positions })
+      }
       function check(ok, reason) {
         if (!ok) failures.push(id + ' ' + reason)
       }
@@ -80,7 +90,8 @@ function verify({ code, views, level }) {
       const solids = model.scene.children.filter(
         (o) => o.isMesh && !o.isInstancedMesh && !o.material.transparent,
       )
-      const entry = floor === b.entryFloor || id === 'ESJ G' || id === 'ESJ Loft' || id === 'MCK 2'
+      const entry =
+        floor === b.entryFloor || id === 'ESJ G' || id === 'ESJ Loft' || id === 'MCK 2' || id === 'SSU G'
       let frontWindows = 0
       for (const q of model.windows) {
         windows++
@@ -160,7 +171,95 @@ function verify({ code, views, level }) {
         check(t && reachable(t.x, t.z), 'unreachable ' + kind)
         transitions++
       }
-      check(model.transitions.length === expected.length, 'unexpected additional transitions')
+      if (b.code === 'TYD' || b.code === 'SYM') {
+        const sign = b.code === 'TYD' ? -1 : 1
+        const { stairX, liftX, zCore } = model
+        check(model.coreSign === sign, 'reversed landing')
+        check(model.zone(stairX + sign, zCore) === 'Stair landing', 'stair label')
+        check(model.zone(liftX - sign, zCore) === 'Elevator lobby', 'lift label')
+        check(!blocked(stairX - sign * 0.5, zCore, 0.26), 'blocked stair entrance')
+        check(blocked(liftX + sign * 0.5, zCore, 0.26), 'unprotected closed car')
+        const shaft = window.School.core({ ...model, building: b, floor })
+        const car = shaft.lift.children.find((o) => o.isGroup)
+        // Local -Z points into each enclosure. +X in the stair is the ascending flight.
+        const upper = shaft.shell.localToWorld(new Vector3(0.7, 0, -1))
+        const inside = car.localToWorld(new Vector3(0, 0, -1))
+        check(Math.abs(upper.x - (stairX - sign)) < 1e-5, 'stair faces hall')
+        check(Math.abs(upper.z - (zCore - 0.7 * sign)) < 1e-5, 'wrong side of flight')
+        check(Math.abs(inside.x - (liftX + sign)) < 1e-5, 'car faces hall')
+        check(
+          shaft.shell.matrixWorld.determinant() > 0 && car.matrixWorld.determinant() > 0,
+          'mirrored signs',
+        )
+        shaft.dispose()
+      }
+      const exits =
+        b.code !== 'ESJ'
+          ? []
+          : floor === 'G'
+            ? ['ESJ-G-hornbake', 'ESJ-G-southwest']
+            : floor === '1'
+              ? ['ESJ-1-patterson', 'ESJ-1-lobby']
+              : []
+      for (const id of exits) {
+        const t = model.transitions.find((p) => p.kind === 'exit' && p.doorId === id)
+        check(t && reachable(t.x, t.z), 'unreachable ' + id)
+        transitions++
+      }
+      check(model.transitions.length === expected.length + exits.length, 'unexpected additional transitions')
+      if (id === 'MCK 4') {
+        for (const u of [6.43, 9.92, 13.56, 17.08]) {
+          check(reachable(u, -12), 'unreachable map aisle ' + u)
+          for (let v = -18.6; v <= -7.4; v += 0.1)
+            check(!blocked(u, v, 0.26), 'obstructed map aisle ' + u + ', ' + v.toFixed(1))
+        }
+      }
+      if (b.code === 'SSU') {
+        const names = floor === 'G' ? ['Food Court'] : ['1220 · Stamp Gallery', 'Information Desk']
+        for (const label of names) {
+          const marker = model.markers.find((item) => item.label === label)
+          check(zones.has(label) && marker && reachable(marker.x, marker.z), 'unreachable pin ' + label)
+        }
+        // Walk actual capsule-width routes. The step-free path never
+        // enters the stair enclosure. Verify the landing approach separately.
+        const x = model.stairX - 2.6,
+          z = model.zCore
+        check(blocked(x, z - 17, 0.26) === (floor === '1'), 'open court / upper rail')
+        const lobby = [x + 4.8, z + 6.6]
+        const lift = model.liftX - 1.2
+        const steps = z + (floor === 'G' ? -0.65 : 0.65)
+        const paths = {
+          entry: [[0, model.bridge - 0.57], [0, z + 6.6], lobby],
+          elevator: [lobby, [lift, z + 6.6], [lift, z]],
+          stair: [lobby, [lobby[0], steps], [model.stairX + 0.45, steps]],
+          destination:
+            floor === 'G'
+              ? [lobby, [lobby[0], z - 2.55], [x, z - 2.55], [x, z - 26]]
+              : [
+                  lobby,
+                  [lobby[0], z + 2.8],
+                  [x + 6.12, z + 2.8],
+                  [x + 6.12, z - 17.7],
+                  [x + 11.87, z - 17.7],
+                  [x + 11.87, z - 33.5],
+                ],
+        }
+        for (const [label, points] of Object.entries(paths)) {
+          for (let i = 1; i < points.length; i++) {
+            const [ax, az] = points[i - 1],
+              [bx, bz] = points[i]
+            const n = Math.ceil(Math.hypot(ax - bx, az - bz) / 0.04)
+            for (let j = 0; j <= n; j++) {
+              const u = ax + ((bx - ax) * j) / n,
+                v = az + ((bz - az) * j) / n
+              if (blocked(u, v, 0.26) || Math.abs(model.surface(u, v)) > 0.02) {
+                check(false, label + ' blocked at ' + u + ', ' + v)
+                break
+              }
+            }
+          }
+        }
+      }
       check(model.seats.length > 0, 'no seats')
       let unreachable = 0
       for (const seat of model.seats) {
@@ -290,19 +389,22 @@ function verify({ code, views, level }) {
             Math.abs(q.y - model.surface(q.x, q.z) - 0.511) < 0.019,
             'seat height mismatch ' + hall.number,
           )
-        const direction =
-            layout.mapped?.classrooms.find((r) => r.number === hall.number)?.s ?? Math.sign(room.z),
-          back = room.z - direction * (room.d / 2 - 0.96),
-          front = room.z + direction * (room.d / 2 - 4.86)
-        const drop = model.surface(room.x, back) - model.surface(room.x, front)
+        const classroom = layout.mapped.classrooms.find((r) => r.number === hall.number)
+        const direction = classroom.s,
+          depth = classroom.transverse ? room.w : room.d
+        const at = (along, lateral = 0) =>
+          classroom.transverse ? [room.x + along, room.z - lateral] : [room.x + lateral, room.z + along]
+        const back = at(-direction * (depth / 2 - 0.96)),
+          front = at(direction * (depth / 2 - 4.86))
+        const drop = model.surface(...back) - model.surface(...front)
         check(
           hall.profile === 'flat' ? Math.abs(drop) < 0.02 : drop > 1,
           'room profile mismatch ' + hall.number,
         )
-        check(reachable(room.x, back), 'blocked rear door in ' + hall.number)
+        check(reachable(...back), 'blocked rear door in ' + hall.number)
         if (hall.seats !== 'mobile')
           check(
-            reachable(room.x + 1.062, room.z + direction * (room.d / 2 - 1.42)),
+            reachable(...at(direction * (depth / 2 - 1.42), 1.062)),
             'unreachable stage in ' + hall.number,
           )
         halls++
@@ -377,6 +479,7 @@ function verify({ code, views, level }) {
     halls,
     chairs,
     connectors,
+    glazing,
     failures,
   }
 }
@@ -414,7 +517,17 @@ test('All indoor destinations and transitions are reachable', async (t) => {
         shots.filter(([, v]) => v.code === code),
         ([, v]) => v.floor,
       )
-      const { failures: errors, ...stats } = await page.evaluate(verify, { code, views, level })
+      const {
+        failures: errors,
+        glazing,
+        ...stats
+      } = await page.evaluate(verify, { code, views, level, audit: !!process.env.WINDOWS })
+      for (const { floor, origin, panes, positions } of glazing) {
+        const row = measurePanes(code, floor, origin, panes)
+        if (row) t.diagnostic(JSON.stringify(row))
+        if (process.env.WINDOWS === 'poses')
+          t.diagnostic(code + '-' + floor + ' ' + JSON.stringify(positions))
+      }
       await page.close()
       failures.push(...errors)
       for (const [k, v] of Object.entries(stats)) summary[k] = (summary[k] ?? 0) + v

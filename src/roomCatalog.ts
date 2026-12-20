@@ -1,6 +1,7 @@
 import { buildings, type CampusBuilding } from './campus.ts'
 import { program } from './interiorProgram.ts'
 import { huddleRooms } from './huddle.ts'
+import { stampCourt, stampDesk, stampGallery } from './stampPlan.ts'
 
 // Only the floor programs are needed here. District searches must not build
 // 3D interiors or evict the floor the player is on.
@@ -89,6 +90,13 @@ export function floorRooms(b: CampusBuilding, floor: string) {
     }
   }
   const hub = plan.halls?.hub
+  if (b.code === 'SSU') {
+    if (floor === 'G') add(stampCourt, '', undefined, '', 'dining')
+    else {
+      add(stampGallery, '1220', undefined, 'Mon–Thu 10–8 · Fri 10–5 · Sat 11–5', 'art')
+      add(stampDesk)
+    }
+  }
   if (hub) lecture(hub.number + ' · Lecture hall', hub)
   for (const suite of plan.mapped.suites) {
     // Unnumbered booths and Mitchell admissions have internal string IDs.
@@ -131,6 +139,7 @@ export function connectorCode(b: CampusBuilding, floor: string) {
 // classrooms are one flight below the ground entrance.
 export function entryFor(b: CampusBuilding, floor: string) {
   if (!b.floors.includes(floor)) return
+  if (b.code === 'SSU') return floor
   if (b.code === 'ESJ') {
     if (floor === 'Loft') return 'Loft'
     if (floor === 'B' || floor === 'G') return 'G'
@@ -139,16 +148,22 @@ export function entryFor(b: CampusBuilding, floor: string) {
 }
 
 function queryTerms(query: string) {
-  return words(query)
+  const terms = words(query)
     .replace(/^([a-z]{3})(?=b?\d)/, '$1 ')
+    .replace(/^stu\b/, 'ssu')
     .replace(/^h j patterson\b/, 'hj patterson')
-    .replace(/(?<!pq )\b(b?\d{4}) ([a-z])$/, '$1$2')
+    .replace(/(?<!pq )\b(b?\d{3,4}) ([a-z])$/, '$1$2')
     .split(' ')
     .map((t) => t.replace(/^(room|carrel|classroom|restroom|lab|booth|lounge)s$/, '$1'))
     .map((t) => (['toilet', 'bathroom', 'wc'].includes(t) ? 'restroom' : t))
+  const collection = terms.includes('pq') || terms.includes('stacks')
+  const number = terms.find((t) => roomNumber.test(t))
+  const short = collection || number ? undefined : terms.find((t) => /^b?\d{3}[a-z]?$/.test(t))
+  return { terms, collection, number, short, padded: short?.replace(/\d/, '0$&') }
 }
 
-function searchBuilding(b: CampusBuilding, terms: string[], floor?: string) {
+function searchBuilding(b: CampusBuilding, query: ReturnType<typeof queryTerms>, floor?: string) {
+  const { terms, collection, number, short, padded } = query
   const code = b.code.toLowerCase()
   if (!floor && buildingCodes.has(terms[0]) && terms[0] !== code) return []
   const name = words(b.name).split(' ')
@@ -168,15 +183,14 @@ function searchBuilding(b: CampusBuilding, terms: string[], floor?: string) {
   }
   // A room number is an address, never a class size or the end of a shelf
   // range. Explicit collection searches such as “PQ 6000” still work.
-  const number = tokens.find((t) => roomNumber.test(t))
-  const collection = tokens.includes('pq') || tokens.includes('stacks')
   if (number && !collection) {
     const exact = entries.filter((r) => r.number.toLowerCase() === number)
     entries = exact.length ? exact : entries.filter((r) => r.number.toLowerCase().startsWith(number))
   }
   const results = entries.filter((r) =>
     tokens.every((t) => {
-      if (number && t === 'room') return true
+      if ((number || short) && t === 'room') return true
+      if (t === short && r.number.toLowerCase() === padded) return true
       if (/^\d/.test(t) && !collection) return r.number.toLowerCase().startsWith(t)
       return (' ' + r.terms).includes(' ' + t)
     }),
@@ -184,23 +198,34 @@ function searchBuilding(b: CampusBuilding, terms: string[], floor?: string) {
   return results.some((r) => !r.landing) ? results.filter((r) => !r.landing) : results
 }
 
-export function roomMatches(b: CampusBuilding, query: string, floor: string) {
-  return searchBuilding(b, queryTerms(query), floor)
-}
-
-// Keep the district result list from suggesting a similarly numbered suite
-// in another building ahead of the address the visitor actually typed.
-export function districtRooms(query: string) {
-  const terms = queryTerms(query)
-  if (terms.length === 1 && terms[0].length < 2) return []
-  const hits = buildings.flatMap((building) =>
-    searchBuilding(building, terms).map((room) => ({ building, room })),
+function findRooms(query: string, sites: CampusBuilding[], floor?: string) {
+  const parsed = queryTerms(query)
+  const { terms, number, short, padded } = parsed
+  if (!floor && terms.length === 1 && terms[0].length < 2) return []
+  const hits = sites.flatMap((building) =>
+    searchBuilding(building, parsed, floor).map((room) => ({ building, room })),
   )
-  const number = terms.find((t) => roomNumber.test(t))
   if (number) {
     const exact = hits.filter((hit) => hit.room.number.toLowerCase() === number)
     if (exact.length) return exact
   }
+  // Keep genuine prefixes available. For example JMZ 120 can mean 0120,
+  // but the visitor may still be typing 1204 or 1205.
+  if (short) {
+    const rank = ({ room }: { room: RoomChoice }) => {
+      const address = room.number.toLowerCase()
+      return address === short ? 0 : address === padded ? 1 : 2
+    }
+    hits.sort((a, b) => rank(a) - rank(b))
+  }
   const rooms = hits.filter((hit) => !hit.room.landing)
   return rooms.length ? rooms : hits
+}
+
+export function roomMatches(b: CampusBuilding, query: string, floor: string) {
+  return findRooms(query, [b], floor).map(({ room }) => room)
+}
+
+export function districtRooms(query: string) {
+  return findRooms(query, buildings)
 }

@@ -1,5 +1,7 @@
 # Teaching rooms, reading areas and collections
 
+> Historical study. The [fall 2026 evidence review](exterior-signs.md#stamp-and-interior-lettering) supersedes the descriptions of illustrative exhibits, wall art, simulated slides and signs below.
+
 The [floor audit](floor-audit.md) distinguishes the student-accessible model from the complete Facilities inventory. This pass uses photographs to revise furnishings, sightlines and finishes. The [area table](interior-changes.md) and [building records](district.md#what-the-references-establish) still supply the area constraints. The area and chair counts constrain each room, while row pitch, angles, ceiling profiles and the exact wall lengths remain visual estimates. The earlier descriptions of a separate tier for every ESJ row and tables throughout Jiménez have been revised below.
 
 ## Reference walks

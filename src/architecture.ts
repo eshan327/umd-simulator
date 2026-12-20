@@ -1,3 +1,7 @@
+import { exteriorStep } from './exteriorStep'
+import { stampDoors } from './northSite'
+import type { buildNorth } from './northDistrict'
+import { esjLandings } from './esjLandings'
 import { porchFinishes, wallLantern } from './porchFinishes'
 import { sundial } from './sundial'
 import { courtDetails } from './archCourts'
@@ -578,9 +582,17 @@ function makeDistrict(scene: THREE.Scene, m: Palette, height: Ground, leaves: Do
     obstacles.push({ bounds, floor, walls })
   }
   const porches = entries(city, m, height, leaves)
+  const landings = esjLandings(city, m, leaves)
+  // Door instances belong to one shared batch even when the façade is asleep.
+  for (const { x, z, y, yaw, floor } of stampDoors) {
+    const b = new Masonry(),
+      angle = yaw - Math.PI / 2
+    leaves.trim(b, { x, z, angle, depth: 1.54, width: 3.89 }, 'SSU', 0, y, 0.95, 2.56, floor)
+    city.append(b, x, 0, z, angle)
+  }
   porchFinishes(city, m, height)
   city.finish(scene, 'Campus · surveyed façades and rooflines')
-  return { obstacles, porches, surfaces }
+  return { obstacles, porches, surfaces, landings }
 }
 
 function capital(b: Masonry, m: Palette, x: number, z: number) {
@@ -977,8 +989,16 @@ function makeLibrary(scene: THREE.Scene, m: Palette, blocks: Obstacle[], leaves:
   // Entry slab and short flight. The longer steps down to the lawn are separate.
   b.box(m.paving, 0xdbcdb6, 4.41, -0.53, 0, 9.36, 1.06, 14.85)
   for (let i = 0; i < 4; i++) {
-    stone(9.3 + i * 0.44, -0.57 - i * 0.076, 0, 0.45, 0.858 - i * 0.152, 14.75, 0xe4d8c7)
-    trim(9.527 + i * 0.44, -0.159 - i * 0.152, 0, 0.029, 0.028, 14.77, bone)
+    exteriorStep(
+      b,
+      'library',
+      [9.3 + i * 0.44, -0.141 - i * 0.152, 0],
+      0.44,
+      14.75,
+      0.858 - i * 0.152,
+      [m.stone, 0xe4d8c7],
+      [m.solid, bone],
+    )
   }
   for (const s of [-1, 1]) {
     for (const x of [8.59, 9.23, 10.58, 11.1]) {
@@ -1007,8 +1027,16 @@ function stairs(scene: THREE.Scene, m: Palette, obstacles: Obstacle[]) {
     for (let i = 0; i < count; i++) {
       const x = start + (i + 0.5) * run
       const y = top - rise * (i + 0.5)
-      b.box(m.stone, i % 3 === 1 ? 0xd7d0c5 : 0xe0d9cd, x, y - 0.22, z, run + 0.001, 0.44, width)
-      b.box(m.solid, 0xe9e4d8, x + run / 2 - 0.022, y - 0.012, z, 0.052, 0.025, width + 0.015)
+      exteriorStep(
+        b,
+        'plaza',
+        [x, y, z],
+        run,
+        width,
+        0.44,
+        [m.stone, i % 3 === 1 ? 0xd7d0c5 : 0xe0d9cd],
+        [m.solid, 0xe9e4d8],
+      )
       b.box(m.solid, 0x918a7e, x + run / 2 + 0.001, y - 0.049, z, 0.003, 0.018, width)
       for (let j = -width / 2 + 1.312; j < width / 2; j += 1.32)
         b.box(m.solid, 0x93897d, x, y + 0.001, z + j, run - 0.062, 0.003, 0.009)
@@ -1159,6 +1187,10 @@ export function createArchitecture(scene: THREE.Scene, height: Ground) {
     rails: Obstacle[] = []
   const leaves = exteriorDoors(scene, m)
   const district = makeDistrict(scene, m, height, leaves)
+  let north: ReturnType<typeof buildNorth> | undefined
+  function attachNorth(cell?: typeof north) {
+    north = cell
+  }
   makeLibrary(scene, m, porch, leaves)
   leaves.finish()
   const chairs = stairs(scene, m, rails)
@@ -1172,9 +1204,10 @@ export function createArchitecture(scene: THREE.Scene, height: Ground) {
     if (Math.abs(x - dialX) < 0.12 + r && z > dialZ - 2.84 - r && z < dialZ + 0.125 + r) return true
     const pass = leaves.passage(x, z, r)
     if (pass !== undefined) return !pass
+    if (z < -135 && north?.blocked(x, z, r)) return true
     if (intersects(x, z, r, rails)) return true
     if (intersects(localX(x, z), localZ(x, z), r, porch)) return true
-    if (district.porches.blocked(x, z, r)) return true
+    if (district.porches.blocked(x, z, r) || district.landings.blocked(x, z, r)) return true
     for (const { bounds, floor, walls } of district.obstacles) {
       if (x < bounds[0] - r || x > bounds[2] + r || z < bounds[1] - r || z > bounds[3] + r) continue
       for (const t of floor) if (inTriangle(x, z, t)) return true
@@ -1189,11 +1222,14 @@ export function createArchitecture(scene: THREE.Scene, height: Ground) {
       const u = localX(x, z)
       if (u <= 10.84) return shellY - THREE.MathUtils.clamp((u - 8.86) / 1.76, 0, 1) * 0.6
     }
-    return district.porches.surface(x, z) ?? terrainSurface(x, z)
+    const landing = district.landings.surface(x, z)
+    if (landing) return THREE.MathUtils.lerp(terrainSurface(x, z), landing.y, landing.w)
+    return north?.surface(x, z) ?? district.porches.surface(x, z) ?? terrainSurface(x, z)
   }
   function update(seconds: number) {
     m.update(seconds)
     district.surfaces.update()
+    north?.update(seconds)
   }
-  return { surface, blocked, doors: leaves.doors, chairs, update }
+  return { surface, blocked, doors: leaves.doors, chairs, update, attachNorth }
 }

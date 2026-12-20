@@ -118,12 +118,11 @@ export function courtDetails(b: Masonry, m: Palette, obstacles: Rect[]) {
     }
   }
   b.append(bed, cx, 0, cz, 0.0356)
-  // A bronze medallion centers the higher wall, above the hedge.
+  // Facilities 077 shows a dark circular inset between the hedges.
+  // Its inscription is illegible at that distance.
   const z = -4.45
-  b.rod(m.metal, 0xac8e51, [174.16, 1.376, z], [174.242, 1.376, z], 0.296, 32)
-  b.rod(m.metal, 0x414139, [174.139, 1.376, z], [174.17, 1.376, z], 0.279, 32)
-  for (let i = -2; i <= 2; i++)
-    b.box(m.metal, 0x9a8157, 174.136, 1.39, z + i * 0.046, 0.014, 0.246 - 0.021 * i * i, 0.02)
+  b.rod(m.metal, 0x41372d, [174.16, 1.376, z], [174.242, 1.376, z], 0.296, 32)
+  b.rod(m.metal, 0x27272a, [174.139, 1.376, z], [174.17, 1.376, z], 0.279, 32)
   // Slatted Adirondack chairs. Local front is -Z, matching camera yaw.
   const seat = new Masonry()
   const yellow = 0xe9b530,

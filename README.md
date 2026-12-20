@@ -2,17 +2,19 @@
 
 [Open McKeldin Mall in Chrome](https://eshan327.github.io/umd-simulator/) · [Reconstructing campus](docs/campus.md) · [District guide and sources](docs/district.md) · [Hosting and releases](docs/hosting.md)
 
-Start at the lower pool of ODK Fountain on a clear October afternoon. Walk uphill past the sundial, touch the bronze terrapin and go inside McKeldin Library. Explore the floors of 15 buildings and the streets and paths around the Mall at the University of Maryland, College Park.
+Start at the lower pool of ODK Fountain on a clear October afternoon. Walk uphill past the sundial, touch the bronze terrapin and go inside McKeldin Library. Explore 70 floor stops across 16 buildings at the University of Maryland, College Park. Walk through Edward St. John to Campus Drive and continue into Stamp Student Union.
+
+[Walkthrough and checks](docs/reconstruction-results.md) · [Evidence for all 16 buildings](docs/evidence-inventory.md) · [3D reference search](docs/model-search.md) · [Symons and Tydings](docs/hall-alignment.md) · [ESJ entrances](docs/esj-plan.md) · [Inside Stamp](docs/stamp-interior.md)
 
 ![Looking uphill from ODK Fountain toward McKeldin Library](docs/district/start.jpg)
 
 Use desktop Chrome with WebGL 2, a keyboard and an optional mouse or trackpad. The simulation runs in the browser. No account or installation is required to play online.
 
-[Plan and photo comparisons](docs/floor-registration.md) · [Floor-by-floor coverage](docs/floor-audit.md) · [Before and after · 15 buildings and 92 classroom links](docs/photo-study.md) · [Classroom photo index](docs/room-photos.md) · [Student services and studios](docs/services.md)
+[Plan and photo comparisons](docs/floor-registration.md) · [Floor-by-floor coverage](docs/floor-audit.md) · [Before and after · 15 buildings and 92 classroom links](docs/photo-study.md) · [Classroom photo index](docs/room-photos.md) · [Earlier student services and studio study](docs/services.md)
 
-[Inside the 15 buildings](docs/interior-changes.md) · [Exterior reconstruction](docs/exterior.md)
+[Earlier Mall interiors](docs/interior-changes.md) · [Exterior reconstruction](docs/exterior.md) · [Current signs and exhibits](docs/exterior-signs.md)
 
-Use [the floor audit](docs/floor-audit.md) to jump to any of 68 stops. Use **B** to find a room and see its position. The [room review](docs/room-inventory.md) accounts for 4,059 Facilities records. It identifies 748 distinct modeled numbers plus eight spaces from visitor guides. These include [library carrels and studios](docs/library-rooms.md), [student services](docs/student-desks.md), [workshops and a gallery](docs/named-fittings.md). Dimensions, circulation and access are partly inferred. Seven levels without confirmed student access are omitted and the Academy Loft has its own entrance.
+The [Mall floor audit](docs/floor-audit.md) covers the original 68 stops. Stamp adds G and 1. Use **B** to search [828 destinations](docs/evidence-inventory.md), including 58 landings. The separate [Mall inventory review](docs/room-inventory.md) accounts for 4,059 Facilities records and identifies 748 distinct modeled numbers plus eight spaces from visitor guides. Explore the [library carrels and studios](docs/library-rooms.md), [student services](docs/student-desks.md) and [CEDAR Gallery room in Taliaferro](docs/floor-audit.md#tlf). Dimensions, circulation and access are partly inferred. Seven levels without confirmed student access are omitted and the Academy Loft has its own entrance.
 
 Explore the [fountain terraces](docs/fountain-study.md), [walks and courts](docs/ground-study.md), [plantings](docs/landscape-study.md), [entrances](docs/porch-study.md) and [site furniture](docs/site-furniture.md).
 
@@ -20,7 +22,8 @@ Explore the [fountain terraces](docs/fountain-study.md), [walks and courts](docs
 
 1. Look with the **arrow keys** and walk with **WASD**. Press **E** when prompted to sit on a free section of the granite rim. Turn toward a cascade to hear the water shift between your headphones. Press **E** again to stand.
 2. Follow the path west toward the library. Walk straight toward the door, or press **E** to step inside. The stairs are on the left. Walk up the right-hand flight, turn on the half landing and follow the next flight to the floor above. The elevator is on the right. Press **E** to call it, step inside and press **E** again to select a floor. **B → Exit to the Mall** takes you back outside.
-3. Try **B** and search for **TYD 0130**. Choose **Travel to entrance**, enter and use **B** to reach the ground floor. Compare your view with the [auditorium from the back row](https://eshan327.github.io/umd-simulator/#view=v2,-23.67,-2.47,0,-0.108,1.67,52,13.34,autumn,clear,0,2026-10-14,TYD,G).
+3. Try **B** and search for **TYD 0130**. Choose **Travel to entrance**, enter and use **B** to reach the ground floor. Compare your view with the [auditorium from the back row](https://eshan327.github.io/umd-simulator/#view=v2,20.6,2.22,3.141592653589793,-0.108,1.67,52,13.34,autumn,clear,0,2026-10-14,TYD,G).
+4. Search for **ESJ** with **B**. Enter at Ground from the Mall. Leave through the Hornbake doors and take the east ramp. Follow Campus Drive west toward Stamp. Use the southeast entrance, turn left along the Book Center frontage and then right into the Food Court. Return to its south end for the stairs. Upstairs, pass the Information Desk and walk along the balcony to Gallery 1220. Go back outside at Main and take the west ramp. Return via the accessible west entrance to ESJ 1. Press **H** to hide the interface for either direction.
 
 The default clock starts at 3:15 PM on Wednesday, October 14, 2026. Campus time advances at real speed while the simulation runs. You can pause it, skip ahead or revisit an earlier hour. Building hours follow the simulated day. If a time jump would close your current building, the game asks before moving you outside.
 
@@ -47,15 +50,15 @@ The default clock starts at 3:15 PM on Wednesday, October 14, 2026. Campus time 
 
 **Sound.** Click or press a key to start the soundscape. Listen for changes in footsteps from the granite steps to the grass and for the fountain fading as the library doors close.
 
-**Timed walk.** Choose **M → Timed walk to the library**. Take any route from the east lawn to within eight meters of the library plaza marker. The on-screen distance measures a straight line to the finish. Dialogs and hidden tabs pause the timer. Switching destinations, resetting, opening photo mode or starting a benchmark ends the challenge.
+**Timed walk.** Choose **M → Timed walk to the library**. Walk or run any route from the east lawn to within eight meters of the library plaza marker. Finish or end the walk to ride a scooter again. The on-screen distance measures a straight line to the finish. Dialogs and hidden tabs pause the timer. Confirming a new destination, resetting, opening photo mode or starting a benchmark ends the challenge.
 
 **Photography.** Try **C → Upper pool**, then **T → Date & weather → Sunset → ✓**. The camera can rise to 92 meters outdoors or 2.35 meters indoors. **Save photo** exports a PNG without controls. **Match a reference photo** overlays an image from your device for alignment. It stays local and is excluded from exports and links.
 
-**Sharing.** On the hosted site, **Copy view link** saves the camera position, lens, campus date and time, season, weather and any interior floor in the URL. A shared view opens in photo mode with the clock paused. Version 2 links preserve room coordinates. Older links also load, with a correction for the original Tydings back row. If furniture occupies a saved position, the view starts at the landing.
+**Sharing.** On the hosted site, **Copy view link** saves the camera position, lens, campus date and time, season, weather and any interior floor in the URL. A shared view opens in photo mode with the clock paused. Version 2 links preserve room coordinates. Known older Symons and Tydings views migrate to the corrected room layouts. Arbitrary poses may need adjustment. If furniture occupies a saved position, the view starts at the landing.
 
 ## How the district was built
 
-- The [original study](study/README.md) covers 600 × 240 meters. The expanded terrain covers 680 × 420 meters, including a 620 × 360 meter walking area. It uses [Prince George’s County planning data](https://gisdata.pgplanning.org/opendata/) and [USGS Maryland Central lidar](https://www.fisheries.noaa.gov/inport/item/80067). The [extension script](scripts/outer-ground.py) registers tiles 209NE03 and 209NE04 against the original one-meter height grid and keeps the core samples intact. X points east, Y up and Z south.
+- The [original study](study/README.md) covers 600 × 240 meters. The expanded terrain covers 680 × 420 meters, including a 620 × 360 meter walking area and a [132 × 26 meter extension](src/extents.json) to the north for Stamp’s forecourt. It uses [Prince George’s County planning data](https://gisdata.pgplanning.org/opendata/) and [USGS Maryland Central lidar](https://www.fisheries.noaa.gov/inport/item/80067). The [extension script](scripts/outer-ground.py) registers tiles 209NE03 and 209NE04 against the original one-meter height grid and keeps the core samples intact. X points east, Y up and Z south.
 - The fountain follows the outline of county pad 49005. Its five terraces drop about 2.38 meters in total. The granite, spillways, steps, tree positions, entrance approaches, parking details and [distant skyline](scripts/distant.mjs) are reconstructions.
 - The [district guide](docs/district.md) distinguishes documented features from estimates. Floor plans and building hours are simulated. This is an independent exploration game. For actual campus directions, use the [university map](https://maps.umd.edu/).
 - Geographic data, textures, fonts and recordings ship with the game. Web Audio mixes [cascade recordings](docs/water-source.md), [stone and grass steps](docs/step-source.md) and synthesized ambience. See the [original study sources](study/SOURCES.md), [asset and software credits](public/credits.txt) and [project license](LICENSE).
@@ -88,6 +91,11 @@ Run the automated study and simulator checks with `npm test`. The following geom
 
 ```sh
 npm run test:geometry
+npm run audit:registration
+npm run audit:evidence
+npm run test:north
+npm run test:visit
+npm run test:cores
 npm run test:audio
 npm run soundwalk
 ```
@@ -97,6 +105,12 @@ With the production preview on port 4181, run the browser checks one at a time i
 ```sh
 npm run test:browser
 npm run test:navigation
+npm run test:interactions
+npm run test:motion
+npm run test:streaming
+npm run test:reconstruction
+# Build the matching offline file first with npm run portable
+npm run test:rendered
 npm run test:scenes
 npm run test:district
 npm run test:windows

@@ -1,7 +1,9 @@
 // Camera positions shared by Chrome captures, geometry checks and the local room audit.
+import { suiteView, classroomView } from '../src/hallViews.ts'
 import assert from 'node:assert/strict'
-import { campusBounds, clamp } from '../src/world.ts'
+import { campusBounds, clamp, northLimit } from '../src/world.ts'
 import { buildings } from '../src/campus.ts'
+import { stampDoors } from '../src/northSite.ts'
 import { program } from '../src/interiorProgram.ts'
 import { shellBuilding } from '../src/facades.ts'
 import shells from '../study/data/shells.json' with { type: 'json' }
@@ -49,6 +51,23 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
     for (const b of buildings) {
       const xs = [],
         zs = []
+      // Stamp is beyond the Mall shell survey. Inspect both real approaches
+      // rather than indexing it as a missing Mall shell.
+      if (b.code === 'SSU') {
+        for (const door of stampDoors)
+          shot(
+            'approach-SSU-' + door.floor,
+            door.x + 20 * Math.sin(door.yaw),
+            door.z + 20 * Math.cos(door.yaw),
+            door.yaw,
+            0.112,
+            1.65,
+            65,
+          )
+        shot('return-SSU-main', -207, -178, 0.71, 0.1, 1.65, 66)
+        shot('return-SSU-southeast', -154, -187, 0.47, 0.1, 1.65, 66)
+        continue
+      }
       for (const { id, xyz } of shells)
         for (let i = 0; i < xyz.length; i += 3) {
           const z = xyz[i + 2]
@@ -68,7 +87,7 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
         const offset = 0.5 * (dx ? Math.max(...xs) - Math.min(...xs) : Math.max(...zs) - Math.min(...zs))
         const range = offset + 33
         const x = clamp(midX + dx * range - dz * 12, campusBounds.west + 2, campusBounds.east - 2)
-        const z = clamp(midZ + dz * range + dx * 12, campusBounds.north + 2, campusBounds.south - 2)
+        const z = clamp(midZ + dz * range + dx * 12, northLimit(x) + 2, campusBounds.south - 2)
         shot(
           'side-' + b.code + '-' + side,
           x,
@@ -92,6 +111,11 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
       ['east', 103, -21, -1.83, 0.04],
     ])
       shot('walk-' + id, x, z, yaw, pitch, 1.66, 58)
+    const library = buildings.find((b) => b.code === 'MCK')
+    shot('map-files-MCK', 9.93, -19.4, Math.PI, -0.19, 1.65, 63, library, '4')
+    shot('map-files-return-MCK', 13.56, -6.8, 0, -0.19, 1.65, 63, library, '4')
+    shot('contact-wires-SSU', -223.77, -193.27, Math.PI, 0, 1.65, 52)
+    shot('crossing-ESJ-north', -25, -187.5, 0, -0.05, 1.65, 52)
     shot('roof-ESJ', -5, -76, -0.68, -0.761, 62, 60)
     shot('roof-MCK', -202, 40, 0.837, -0.788, 76, 62)
   }
@@ -101,12 +125,7 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
       const { spawn } = frame
       if (suites) {
         for (const q of mapped.suites) {
-          const k = q.rotate ?? 0
-          const small = Math.min(q.w, q.d) < 3.1
-          const approach = q.d / 2 - (small || q.use.startsWith('030') ? 0.29 : 0.49)
-          const x = q.x + q.s * k * approach
-          const z = q.z - q.s * (k ? 0 : approach)
-          const yaw = (q.s > 0 ? Math.PI : 0) - (k * Math.PI) / 2
+          const { x, z, yaw, small } = suiteView(q)
           shot(
             'suite-' + b.code + '-' + q.number,
             x,
@@ -144,26 +163,38 @@ export function surveyViews({ bounds = true, suites = true, allRooms = true } = 
           b,
           floor,
         )
-      for (const { number, x, z, w, door, s, fit, hall, seminar } of mapped.classrooms) {
-        const k = Math.sign(x) || 1,
-          across = fit?.across
-        shot(
-          (seminar ? 'stop-' : 'room-') + b.code + '-' + number,
-          x + (across ? k * (w / 2 - 0.58) : 0),
-          across ? z : door + s * (hall ? 0.82 : 0.56),
-          across ? (k * Math.PI) / 2 : s === 1 ? Math.PI : 0,
-          -0.105,
-          1.66,
-          65,
-          b,
-          floor,
-        )
+      for (const room of mapped.classrooms) {
+        const { number, seminar } = room
+        const { x, z, yaw } = classroomView(room)
+        shot((seminar ? 'stop-' : 'room-') + b.code + '-' + number, x, z, yaw, -0.105, 1.66, 65, b, floor)
       }
     }
   for (const b of buildings) {
     const floor = b.entryFloor
     const { bridge } = program(b, floor).frame
     shot('lobby-' + b.code, 0, bridge - 2.66, 0, -0.045, 1.65, 63, b, floor)
+    if (b.code === 'SSU') {
+      for (const f of ['G', '1']) {
+        const [stair, lift, z] = program(b, f).mapped.core
+        const x = stair - 2.6
+        shot('lift-' + b.code + '-' + f, lift - 1.29, z, -Math.PI / 2, -0.04, 1.65, 70, b, f)
+        shot('stairs-' + b.code + '-' + f, stair + 1.82, z, Math.PI / 2, -0.04, 1.65, 70, b, f)
+        if (f === 'G') {
+          shot('food-court-SSU', x, z - 4.36, 0, 0.16, 1.65, 72, b, f)
+          shot('food-court-reverse-SSU', x, z - 28, Math.PI, 0.13, 1.65, 72, b, f)
+          shot('book-center-SSU', x, z + 2.55, Math.PI, -0.065, 1.65, 71, b, f)
+          shot('book-center-reverse-SSU', x - 9.1, z + 5.4, -2.02, -0.03, 1.65, 66, b, f)
+          shot('east-concourse-SSU', -20.15, z + 5.07, Math.PI, -0.048, 1.65, 60, b, f)
+          shot('shops-SSU', -28.4, z + 8.42, 1.16, 0, 1.65, 64, b, f)
+          shot('concourse-SSU', 0, z + 6.6, Math.PI / 2, 0, 1.65, 65, b, f)
+        } else {
+          shot('hall-SSU', x + 6.21, z - 13.52, -0.12, -0.04, 1.65, 63, b, f)
+          shot('gallery-1220-SSU', x + 11.77, z - 17.5, 0.11, -0.05, 1.65, 71, b, f)
+          shot('overlook-SSU', x + 5.31, z - 17, 1.22, -0.57, 1.65, 71, b, f)
+        }
+      }
+      continue
+    }
     // Jiménez's central bridge and Marie Mount's auditorium divide their
     // two cross corridors. Keep the reference camera inside the near one.
     const hallZ = b.code === 'JMZ' ? 11 : b.code === 'MMH' ? 14.9 : 0

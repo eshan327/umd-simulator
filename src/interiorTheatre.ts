@@ -29,8 +29,6 @@ export function theatre(
   const center = 0
   const block = (x: number, z: number, w: number, d: number) =>
     barrier(origin + orientation * x, orientation * z, w, d)
-  const sign = (text: string, x: number, y: number, z: number, w: number, h: number, yaw: number) =>
-    m.sign(text, origin + orientation * x, y, orientation * z, w, h, yaw + flip)
   const { rows, profile } = hall
   const flat = profile === 'flat',
     tiered = profile === 'tiered',
@@ -152,7 +150,7 @@ export function theatre(
     const exposed = s === windowSide
     block(wall, rear + depth / 2, 0.229, depth)
     if (exposed) {
-      const n = tyd ? 6 : round ? 5 : Math.max(2, Math.round(depth / 3.96)),
+      const n = tyd ? 4 : round ? 5 : Math.max(2, Math.round(depth / 3.96)),
         unit = depth / n
       const sill = round ? 0.514 : tyd ? 1.16 : 0.735,
         head = h - (round ? 0.143 : 0.364)
@@ -533,12 +531,10 @@ export function theatre(
       b.box(plain, charcoal, s * 6.64, teachingY + 2.257, teaching - 0.288, 1.671, 0.971, 0.108)
       b.box(plain, 0x161d20, s * 6.64, teachingY + 2.257, teaching - 0.352, 1.593, 0.896, 0.025)
       b.box(lamp, 0x91e887, s * 6.017, teachingY + 1.787, teaching - 0.36, 0.039, 0.013, 0.012)
-      sign('EXIT', x, teachingY + 2.417, teaching - 0.345, 0.323, 0.152, Math.PI)
     }
     b.box(plain, 0xf3ede2, 0, cy, teaching - 0.114, 11.96, 3.998, 0.022)
     b.box(metal, 0x676865, 0, teachingY + 1.01, teaching - 0.174, 11.916, 0.047, 0.079)
     b.box(metal, 0xacada4, 0, h - 0.255, teaching - 0.145, 11.962, 0.112, 0.116)
-    sign('EXIT', 0, 2.548, rear + 0.163, 0.335, 0.154, 0)
   } else if (mobile && code !== 'WDS') {
     const wallWidth = Math.min(width - 0.752, w + Math.min(width * 0.4, 5.244))
     b.box(metal, 0x717571, 0, cy - 0.199, teaching - 0.118, wallWidth, 2.288, 0.081)

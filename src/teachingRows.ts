@@ -393,7 +393,8 @@ export function classroom(
     b.rod(plain, 0xd2cabe, [u, h - 0.309, z(0.168)], [u, h - 0.309, z(depth - 0.15)], 0.037, 8)
     b.rod(plain, 0xbfb9ab, [u, h - 0.309, v], [u, y + 0.338, v], 0.019, 8)
   }
-  if ((jimenez && [1226, 2207, 3203].includes(seed)) || (tyd && seed === 1132)) {
+  // Digital clocks visible in the three Jiménez room photos in docs/room-photos.md.
+  if (jimenez && [1226, 2207, 3203].includes(seed)) {
     const u = x + corridorSide * Math.min(2.17, w / 2 - 0.579)
     b.box(plain, 0x1b2120, u, 2.219, z(0.159), 0.491, 0.194, 0.107)
     m.sign('clock', u, 2.219, z(0.215), 0.437, 0.15, s === 1 ? 0 : Math.PI)
@@ -672,76 +673,54 @@ export function classroom(
   }
 }
 
-/** Map local +Z towards the inner wall. Apply the same rigid transform to
- * fixtures, chairs, collision rectangles, shadows and every access point. */
-export function sideClassroom(
+/** Apply a single rigid turn to scene geometry, furniture, tiers, soft
+ * shadows and every access point. +1 turns +Z toward +X on the floor. */
+export function turnClassroom(
   scene: T.Scene,
   b: Masonry,
   m: Finish,
   seats: IndoorSeat[],
   block: Barrier,
-  mid: number,
-  s: number,
-  rear: number,
-  h: number,
-  code: string,
-  room: TeachingRoom,
-  fit: ReturnType<typeof teachingFit>,
+  tiers: Tier[],
+  u: number,
+  v: number,
+  sign: number,
 ) {
-  const wing = Math.sign(mid)
-  const angle = -wing * Math.PI * 0.5
-  const u = mid + (wing * fit.w) / 2,
-    v = s * (rear + fit.d / 2)
-  const local = new Masonry(),
-    group = new T.Scene(),
-    chairs: IndoorSeat[] = []
-  const transform = (q: { x: number; z: number }) => ({
-    x: u - wing * q.z,
-    z: v + wing * q.x,
-  })
+  const angle = (sign * Math.PI) / 2
+  const group = new T.Scene(),
+    local = new Masonry(),
+    chairs: IndoorSeat[] = [],
+    levels: Tier[] = []
+  const transform = ({ x, z }: { x: number; z: number }) => ({ x: u + sign * z, z: v - sign * x })
   const bounds =
     (fn: Barrier): Barrier =>
     (x, z, w, d) =>
-      fn(u - wing * z, v + wing * x, d, w)
-  const kit = {
+      fn(u + sign * z, v - sign * x, d, w)
+  const kit: Finish = {
     ...m,
     shadow: bounds(m.shadow),
-    sign: (text: string, x: number, y: number, z: number, w: number, height: number, a = 0) =>
-      m.sign(text, u - wing * z, y, v + wing * x, w, height, a + angle),
+    sign: (text, x, y, z, w, h, a = 0) => m.sign(text, u + sign * z, y, v - sign * x, w, h, a + angle),
   }
-  classroom(
-    group,
-    local,
-    kit,
-    chairs,
-    bounds(block),
-    [],
-    0,
-    1,
-    fit.d,
-    fit.w,
-    0,
-    h,
-    code,
-    room,
-    fit,
-    -wing * s,
-  )
-  b.append(local, u, 0, v, angle)
-  for (const mesh of group.children.slice()) {
-    mesh.position.set(u, 0, v)
-    mesh.rotation.y = angle
-    scene.add(mesh)
+  function finish() {
+    b.append(local, u, 0, v, angle)
+    for (const mesh of group.children.slice()) {
+      const { x, z } = transform(mesh.position)
+      mesh.position.set(x, mesh.position.y, z)
+      mesh.rotation.y += angle
+      scene.add(mesh)
+    }
+    // Keep the original seat object for the hinged cushion callbacks.
+    for (const seat of chairs) {
+      const stand = transform({ x: seat.standX, z: seat.standZ })
+      Object.assign(seat, transform(seat), {
+        standX: stand.x,
+        standZ: stand.z,
+        yaw: seat.yaw + angle,
+        approach: seat.approach?.map(transform),
+      })
+      seats.push(seat)
+    }
+    for (const t of levels) tiers.push({ ...t, ...transform(t), w: t.d, d: t.w })
   }
-  for (const seat of chairs) {
-    const stand = transform({ x: seat.standX, z: seat.standZ })
-    seats.push({
-      ...seat,
-      ...transform(seat),
-      standX: stand.x,
-      standZ: stand.z,
-      yaw: seat.yaw + angle,
-      approach: seat.approach?.map(transform),
-    })
-  }
+  return { group, local, kit, chairs, block: bounds(block), levels, angle, finish }
 }

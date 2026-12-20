@@ -51,7 +51,7 @@ try {
       const pixels = canvas.getContext('2d').getImageData(width / 2 - 30, height / 2 - 30, 60, 60).data
       return pixels.reduce((n, v) => (31 * n + v) | 0, 0)
     })
-  await page.goto(process.env.URL || 'http://127.0.0.1:4185/')
+  await page.goto(process.env.URL || 'http://127.0.0.1:4181/')
   await page.locator('#loading').waitFor({ state: 'hidden' })
   await show('#locality', 'ODK Fountain')
   await motion('On foot')

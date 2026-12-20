@@ -22,6 +22,9 @@ import {
   ArrowUpRight,
   ArrowRight,
 } from 'lucide'
+import extents from './extents.json' with { type: 'json' }
+import skyline from './skyline.json' with { type: 'json' }
+import { campusDrive, crossings, trackStations, stampRamp } from './northSite.ts'
 import { extraPaving } from './extension'
 import { buildings as halls } from './campus'
 import { arrivals, type Walker } from './world'
@@ -59,7 +62,36 @@ export function notify(msg: string, timeout = 2300) {
   el('notice').textContent = msg
   if (timeout) timer = window.setTimeout(() => (el('notice').hidden = true), timeout)
 }
-// The directory and the live compass use the same survey coordinates.
+// Both plans use the same north-up geometry. Keep the multiple-door
+// buildings’ codes in their footprints, clear of the individual sills.
+export function buildingLabel(h: { code: string; x: number; z: number }) {
+  if (h.code === 'SSU') return { x: -216, z: -242 }
+  if (h.code === 'ESJ') return { x: 49, z: -116 }
+  return h
+}
+type MapDoor = {
+  x: number
+  z: number
+  code: string
+  floor: string
+  label: string
+  opening?: { accessible: boolean }
+}
+export function entranceColor(d: MapDoor) {
+  if (d.code === 'SSU') return '#086256'
+  if (!d.opening) return
+  return d.opening.accessible ? '#086256' : '#804819'
+}
+const background = skyline.filter(({ outer }) =>
+  outer.some(
+    ([x, z]) =>
+      x >= extents.minimap.west &&
+      x <= extents.minimap.east &&
+      z >= extents.minimap.north &&
+      z <= extents.minimap.south,
+  ),
+)
+
 export function paintCampus(ctx: CanvasRenderingContext2D) {
   const paint = (features: { xy: number[][][] }[], fill: string) => {
     ctx.fillStyle = fill
@@ -73,9 +105,43 @@ export function paintCampus(ctx: CanvasRenderingContext2D) {
     }
   }
   ctx.fillStyle = '#d7dfc9'
-  ctx.fillRect(-1000, -500, 2000, 1000)
+  const { west, east, north, south } = extents.minimap
+  ctx.fillRect(west, -south, east - west, south - north)
   paint(extraPaving, '#fffbef')
   paint(paving, '#fffbef')
+  function stripe(points: number[][], width: number, color: string) {
+    ctx.beginPath()
+    points.forEach(([x, z], i) => (i ? ctx.lineTo(x, -z) : ctx.moveTo(x, -z)))
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.stroke()
+  }
+  stripe(trackStations, 23, '#fffbef')
+  stripe(trackStations, 14.7, '#c5c4ba')
+  for (const sign of [-1, 1])
+    stripe(
+      trackStations.map(([x, z, h]) => [x, z + h * sign]),
+      0.63,
+      '#938d88',
+    )
+  for (const x of crossings) {
+    const { z, slope } = campusDrive(x)
+    stripe(
+      [
+        [x - 8 * slope, z + 8],
+        [x + 8 * slope, z - 8],
+      ],
+      4,
+      '#fffef5',
+    )
+  }
+  stripe(stampRamp, 2.8, '#fffbef')
+  for (const { outer } of background) {
+    ctx.beginPath()
+    outer.forEach(([x, z], i) => (i ? ctx.lineTo(x, -z) : ctx.moveTo(x, -z)))
+    ctx.fillStyle = outer.some(([x, z]) => x === -160 && z === -207.8) ? '#a06854' : '#ba9c89'
+    ctx.fill()
+  }
   paint(buildings, '#a06854')
   paint(canopy, '#49654559')
   paint(
@@ -83,16 +149,27 @@ export function paintCampus(ctx: CanvasRenderingContext2D) {
     '#288488',
   )
 }
-export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: number) => void) {
+export function mapView(
+  player: Pick<Walker, 'x' | 'z' | 'yaw'>,
+  select?: (i: number) => void,
+  doors: readonly MapDoor[] = [],
+) {
   const canvas = el<HTMLCanvasElement>('plan')
   const ctx = canvas.getContext('2d')!
   ctx.resetTransform()
-  ctx.clearRect(0, 0, 940, 384)
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
   // Keep the Mall large on screen. Zoom out only for the edges of the survey.
   const wide = !!select || player.x < -250 || player.x > 177 || Math.abs(player.z) > 83
-  const scale = wide ? 0.99 : 2.1,
-    left = wide ? 470 : 549,
-    center = wide ? 202 : 192
+  const { north } = extents.minimap,
+    { west, east, south } = extents.playable
+  const scale = wide
+      ? Math.min((canvas.width - 60) / (east - west), (canvas.height - 24) / (south - north))
+      : 2.1,
+    left = wide ? canvas.width / 2 : 549,
+    center = wide ? 12 - north * scale : 192
+  // Outside the plotted survey retain the same map background.
+  ctx.fillStyle = '#d7dfc9'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(scale, 0, 0, -scale, left, center)
   paintCampus(ctx)
   ctx.resetTransform()
@@ -106,17 +183,19 @@ export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: nu
     ctx.stroke()
   }
   if (select)
-    halls.forEach(({ x, z, code }) => {
+    halls.forEach((h) => {
+      const { x, z } = buildingLabel(h),
+        { code } = h
       const dx = left + scale * x,
         dz = center + scale * z
       ctx.fillStyle = '#fffef4e6'
       ctx.beginPath()
-      ctx.rect(dx - 28, dz - 13, 56, 26)
+      ctx.rect(dx - 23, dz - 10, 46, 20)
       ctx.fill()
       ctx.fillStyle = '#2d2a26'
-      ctx.font = '650 22px Sans3'
+      ctx.font = '650 18px Sans3, sans-serif'
       ctx.textAlign = 'center'
-      ctx.fillText(code, dx, dz + 7)
+      ctx.fillText(code, dx, dz + 6)
     })
   else
     arrivals.forEach(({ x, z }, i) => {
@@ -126,6 +205,38 @@ export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: nu
       ctx.font = '600 26px Sans3'
       ctx.fillText(String(i + 1), left + scale * x, center + scale * (z - 18) + 9)
     })
+  // Hit-testing indexes the exact same ordered list as the directory.
+  // Use closest distance so neighboring ESJ doors stay individually usable.
+  const markers = doors.map((d, i) => ({ d, i, color: entranceColor(d) })).filter((m) => m.color)
+  for (const { d, color } of markers) {
+    dot(d.x, d.z, 7.8, color!)
+    ctx.font = 'bold 12px Sans3, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#fff'
+    ctx.fillText(d.floor, left + d.x * scale, center + d.z * scale + 4)
+  }
+  function hit(event: MouseEvent) {
+    const box = canvas.getBoundingClientRect()
+    const x = ((event.clientX - box.left) * canvas.width) / box.width
+    const z = ((event.clientY - box.top) * canvas.height) / box.height
+    let nearest = -1,
+      distance = 13
+    for (const { d, i } of markers) {
+      const r = Math.hypot(left + d.x * scale - x, center + d.z * scale - z)
+      if (r < distance) {
+        nearest = i
+        distance = r
+      }
+    }
+    return { x, z, nearest }
+  }
+  canvas.title = ''
+  canvas.onmousemove = select
+    ? (event) => {
+        const { nearest } = hit(event)
+        canvas.title = doors[nearest]?.label ?? ''
+      }
+    : null
   ctx.save()
   ctx.translate(left + scale * player.x, center + scale * player.z)
   ctx.rotate(-player.yaw)
@@ -140,13 +251,16 @@ export function mapView(player: Pick<Walker, 'x' | 'z' | 'yaw'>, select?: (i: nu
   ctx.restore()
   dot(player.x, player.z, 9, '#bc492b')
   canvas.onclick = (event) => {
-    const box = canvas.getBoundingClientRect()
-    const x = ((event.clientX - box.left) * canvas.width) / box.width
-    const z = ((event.clientY - box.top) * canvas.height) / box.height
+    const { x, z, nearest } = hit(event)
     if (select) {
-      const i = halls.findIndex(
-        (h) => Math.abs(left + scale * h.x - x) < 32 && Math.abs(center + scale * h.z - z) < 17,
-      )
+      if (nearest >= 0) {
+        select(nearest)
+        return
+      }
+      const i = halls.findIndex((hall) => {
+        const h = buildingLabel(hall)
+        return Math.abs(left + scale * h.x - x) < 25 && Math.abs(center + scale * h.z - z) < 12
+      })
       if (i >= 0) select(i)
       return
     }

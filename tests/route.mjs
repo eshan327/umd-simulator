@@ -2,7 +2,7 @@
 // Build the scene in memory so this test never touches a running dev server or draws WebGL frames.
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { build } from 'vite'
 import { chromium } from 'playwright'
 
@@ -24,17 +24,20 @@ const bundle = async () => {
             return `
           export { buildings } from '/src/campus'
           export { program } from '/src/interiorProgram'
+          export { entryFor } from '/src/roomCatalog'
           export { librarySetback } from '/src/libraryPlan'
           export { fronts,stairSection,toe } from '/src/entryGrade'
           export { world as channel, edges, pavement, tread } from '/src/basinGrade'
           export { Scene, Texture, TextureLoader, Raycaster, Vector3, PerspectiveCamera } from 'three'
           export { toCampus, atDoor } from '/src/portals'
           export { createLand } from '/src/land'
+          export {buildNorth} from '/src/northDistrict'
           export { createArchitecture } from '/src/architecture'
           export { createFountain } from '/src/fountain'
           export { fixtures } from '/src/fixtures'
           export { grove } from '/src/grove'
           export { Walker, elevation, arrivals } from '/src/world'
+          export { explore } from '/src/explore'
           export { testPose } from '/src/trace'
           export { default as walks } from '/study/data/walks.json'
         `
@@ -79,6 +82,7 @@ function checkRoutes() {
   const scene = new Scene()
   const land = createLand(scene)
   const arch = createArchitecture(scene, elevation)
+  arch.attachNorth(window.Mall.buildNorth(scene))
   const { PerspectiveCamera, toCampus, atDoor } = window.Mall
   const eye = new PerspectiveCamera(),
     projected = new PerspectiveCamera()
@@ -87,11 +91,13 @@ function checkRoutes() {
   for (const building of window.Mall.buildings) {
     const doors = arch.doors.filter((d) => d.code === building.code)
     for (const floor of building.floors) {
-      const door = doors.find((d) => d.floor === floor) ?? doors.find((d) => d.floor === building.entryFloor)
-      const { bridge } = window.Mall.program(building, floor).frame
+      const primary = window.Mall.entryFor(building, floor)
+      const door = doors.find((d) => !d.opening && d.floor === primary)
+      const { frame: { bridge }, mapped } = window.Mall.program(building, floor)
       const setback =
         building.code === 'MCK' && building.entryFloor !== floor ? window.Mall.librarySetback : 0
-      const room = { building, floor, bridge, originZ: bridge + setback }
+      const [originX, originZ] = mapped.outsideOrigin ?? [0, bridge + setback]
+      const room = { building, floor, bridge, originX, originZ }
       for (const x of [-18, 0, 18])
         for (const dz of [0, -5, -16, -25]) {
           eye.position.set(x, 1.65, room.bridge + dz)
@@ -99,7 +105,7 @@ function checkRoutes() {
           const pos = projected.position
           const local = atDoor(door, pos)
           const tag = building.code + ' ' + floor + ' at ' + x + ',' + dz
-          check(Math.hypot(local.x - x, local.z - dz + setback) < 1e-6, 'Window registration ' + tag)
+          check(Math.hypot(local.x - x + originX, local.z - dz + originZ - bridge) < 1e-6, 'Window registration ' + tag)
           check(pos.y > elevation(pos.x, pos.z), 'Sightline below terrain ' + tag)
           if (floor === door.floor && x === 0 && dz === 0)
             check(Math.abs(pos.y - door.y - 1.65) < 1e-6, 'Door height ' + tag)
@@ -242,7 +248,7 @@ function checkRoutes() {
   // Follow the centerline with the real fixed-step controller, including
   // acceleration and cornering. A series of clear point samples alone could
   // miss a snag at the entrance or on a sharp turn.
-  function follow(name, points, sprint) {
+  function follow(name, points, sprint, timer) {
     const [[x, z]] = points
     check(player.place({ x, z, yaw: 0, pitch: 0 }), name + ' could not start')
     let frames = 0
@@ -251,9 +257,33 @@ function checkRoutes() {
         if (++frames > 60 * 340) throw new Error(name + ' stopped at ' + player.x + ', ' + player.z)
         player.yaw = Math.atan2(player.x - tx, player.z - tz)
         player.step(1, 0, sprint, 1 / 60)
+        if (timer && frames % 6 === 0) {
+          const distance = Math.hypot(player.x - arrivals[2].x, player.z - arrivals[2].z)
+          timer.advance(100)
+          timer.tick()
+          check(timer.timedWalk === distance >= 8, name + ' timer at ' + distance + ' m')
+        }
       }
     }
     return name + ' · ' + (frames / 60).toFixed(1) + ' s simulated'
+  }
+
+  function timedWalk() {
+    const travel = (i) => player.place(arrivals[i])
+    const views = window.Mall.explore(
+      player,
+      new Set(),
+      () => {},
+      () => {},
+      travel,
+      {},
+    )
+    document.querySelector('#challenge').click()
+    check(views.timedWalk, 'Walk did not start')
+    const report = follow('Walk uphill', route, false, views)
+    check(!views.timedWalk && document.querySelector('#journey').hidden, 'Timer still active at plaza')
+    check(document.querySelector('#notice').textContent.includes('plaza reached'), 'Missing finish time')
+    return report
   }
 
   // Probe actual blockers, too. An empty collision set would otherwise pass every traversal.
@@ -272,7 +302,13 @@ function checkRoutes() {
   for (const seat of details.seats)
     check(player.clear(seat.standX, seat.standZ), 'Seat blocked at ' + JSON.stringify(seat))
   // Walk through the actual hinge planes in local positive/negative depth.
-  check(arch.doors.length >= 17, 'Missing one or more articulated entrances')
+  const doorIds = new Set(arch.doors.map((d) => d.id))
+  check(
+    doorIds.size === arch.doors.length && doorIds.size >= 23,
+    'Missing or duplicate articulated entrances',
+  )
+  for (const id of ['ESJ-G-southwest', 'ESJ-G-hornbake', 'ESJ-1-lobby', 'ESJ-1-patterson', 'SSU-1', 'SSU-G'])
+    check(doorIds.has(id), 'Missing ' + id)
   const doorChecks = []
   check(pool.falls.length === 4, 'The fountain must have four falls')
   check(pool.seats.length === 40, 'The fountain must keep the full rim seating plan')
@@ -285,13 +321,24 @@ function checkRoutes() {
   scene.updateMatrixWorld(true)
   const facades = []
   scene.traverse((mesh) => {
-    if (mesh.isMesh && /Campus ·|McKeldin Library|articulated door/.test(mesh.name)) facades.push(mesh)
+    if (mesh.isMesh && /Campus ·|Stamp ·|McKeldin Library|articulated door/.test(mesh.name))
+      facades.push(mesh)
   })
   const ray = new window.Mall.Raycaster()
   const vec = (x, y, z) => new window.Mall.Vector3(x, y, z)
   const clearances = []
   for (const door of arch.doors) {
-    const tag = door.code + ' ' + door.floor
+    const tag = door.id
+    if (door.opening) {
+      const { floor, opening: o } = door
+      const building = window.Mall.buildings.find((b) => b.code === door.code)
+      const base = arch.doors.find((d) => !d.opening && d.code === door.code && d.floor === floor)
+      const { bridge } = window.Mall.program(building, floor).frame
+      eye.position.set(o.x, 1.65, o.z)
+      toCampus(projected, eye, { building, floor, bridge, originX: 0, originZ: bridge }, base)
+      const p = projected.position
+      check(Math.hypot(p.x - door.x, p.z - door.z, p.y - door.y - 1.65) < 0.001, 'Door alignment ' + tag)
+    }
     const at = (d) => [door.x + d * Math.sin(door.yaw), door.z + d * Math.cos(door.yaw)]
     check(!player.clear(...at(0)), tag + ' closed leaf admits player')
     const [tx, tz] = at(-0.063)
@@ -332,6 +379,41 @@ function checkRoutes() {
   }
   check(!clearances.length, clearances.join(' / '))
   const sideChecks = []
+  for (const [id, points] of [
+    [
+      'ESJ southwest ramp',
+      [
+        [-5.8, -76],
+        [-5.8, -115.85],
+      ],
+    ],
+    [
+      'ESJ Hornbake ramp',
+      [
+        [64.85, -161.38],
+        [64.8, -162.46],
+        [79, -162.46],
+        [79, -167.4],
+      ],
+    ],
+    [
+      'ESJ Hornbake steps',
+      [
+        [64.8, -161.44],
+        [64.8, -167.4],
+      ],
+    ],
+    [
+      'ESJ upper lobby',
+      [
+        [0.8, -149.84],
+        [-4, -150],
+        [-4, -164],
+      ],
+    ],
+  ]) {
+    sideChecks.push(inspect(id, points, 0.036), inspect(id + ' return', points.slice().reverse(), 0.036))
+  }
   sideChecks.push(
     inspect(
       'ESJ west terrace',
@@ -402,7 +484,7 @@ function checkRoutes() {
       0.18,
     ),
     inspect('Benchmark walk', bench, 0.05),
-    follow('Walk uphill', route, false),
+    timedWalk(),
     follow('Sprint downhill', route.slice().reverse(), true),
     follow(
       'Climb steps',
@@ -438,6 +520,8 @@ test('Mall routes, library stairs, arrivals and fountain seating', async (t) => 
   try {
     const page = await browser.newPage({ viewport: { width: 1, height: 1 } })
     page.on('pageerror', (err) => t.diagnostic(err.message))
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    await page.setContent(html.slice(html.indexOf('<body>'), html.indexOf('<script')))
     await page.addScriptTag({ content: script })
     for (const result of await page.evaluate(checkRoutes)) t.diagnostic(result)
   } finally {

@@ -23,15 +23,16 @@ export function entryHardware(r: Level, d: ExteriorDoor) {
     admin: 0x413531,
   }[b.kind]
   if (floor !== 'Loft') {
-    const x = liftEdge(r) - 0.028,
-      a = r.zCore + 1.16
-    blocks.box(trim, 0xb0aaa2, x, 1.17, a, 0.035, 0.36, 0.114)
+    const button = new Masonry()
+    const x = -0.028,
+      a = 1.16
+    button.box(trim, 0xb0aaa2, x, 1.17, a, 0.035, 0.36, 0.114)
     for (const t of [-1, 1]) {
       const h = 1.17 + t * 0.065
-      blocks.rod(trim, 0x282a2c, [x - 0.024, h, a], [x - 0.018, h, a], 0.033, 16)
-      blocks.rod(trim, 0xd3cebb, [x - 0.026, h, a], [x - 0.024, h, a], 0.025, 16)
+      button.rod(trim, 0x282a2c, [x - 0.024, h, a], [x - 0.018, h, a], 0.033, 16)
+      button.rod(trim, 0xd3cebb, [x - 0.026, h, a], [x - 0.024, h, a], 0.025, 16)
       for (const s of [-1, 1])
-        blocks.rod(
+        button.rod(
           trim,
           0x282420,
           [x - 0.028, h + 0.01 * t, a],
@@ -40,6 +41,7 @@ export function entryHardware(r: Level, d: ExteriorDoor) {
           5,
         )
     }
+    blocks.append(button, liftEdge(r), 0, r.zCore, r.coreSign < 0 ? Math.PI : 0)
   }
   // Sunken rooms get a short, recessed light well, with cast-stone
   // retaining cheeks and a drainage strip. Only add it at windows below
@@ -53,7 +55,7 @@ export function entryHardware(r: Level, d: ExteriorDoor) {
         Math.abs(q.z - r.bridge) > 0.05
       )
         continue
-      const pos = toGround(d, q.x, q.z - r.originZ)
+      const pos = toGround(d, q.x - r.originX, q.z - r.originZ)
       const sill = q.y - q.height / 2
       const rise = elevation(pos.x, pos.z) - datum - sill
       if (rise < 0.08) continue

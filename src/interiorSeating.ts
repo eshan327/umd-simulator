@@ -45,7 +45,7 @@ export function seating(
       SKN: 0x632432,
     },
     woodTrim: Record<string, number> = {
-      SYM: 0x986746,
+      SYM: 0xd0af7c,
       MMH: 0xd4a569,
       KEY: 0xbf8449,
       SKN: 0xab6835,
@@ -223,8 +223,13 @@ export function seating(
         const v = z + t + d * tangent
         return [x + d, grade(v) + 0.008, v]
       }
-      b.face(plain, 0x473f37, [p(-w / 2, -0.389), p(-w / 2, 0.244), p(w / 2, 0.244), p(w / 2, -0.389)])
-      b.face(plain, 0x292724, [p(-w / 2, -0.285), p(-w / 2, 0.077), p(w / 2, 0.077), p(w / 2, -0.285)])
+      // Three adjoining strips share the same rake. Painting a dark band
+      // over the wood at equal depth causes shimmer between the seats.
+      const band = (from: number, to: number, color: number) =>
+        b.face(plain, color, [p(-w / 2, from), p(-w / 2, to), p(w / 2, to), p(w / 2, from)])
+      band(-0.389, -0.285, 0x473f37)
+      band(-0.285, 0.077, 0x292724)
+      band(0.077, 0.244, 0x473f37)
       rowObstacles.push({ x, z: z - 0.113, half: w * 0.5, tangent })
     }
     for (let j = 0; j < rows; j++) {
@@ -277,17 +282,6 @@ export function seating(
             aisleEnd: end,
             approach,
           })
-          // Small enamel number on the back. Digits share the room signage atlas.
-          const a = Math.PI + yaw
-          m.sign(
-            String(i + 1),
-            origin + x + Math.sin(a) * 0.273,
-            grade(z) + 0.831,
-            z + Math.cos(a) * 0.273,
-            0.064,
-            0.035,
-            a,
-          )
         }
       }
     }

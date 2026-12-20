@@ -1,3 +1,4 @@
+import { exteriorStep, nosings } from './exteriorStep'
 import * as THREE from 'three'
 import { surround } from './facades'
 import { details } from './archDetail'
@@ -204,10 +205,11 @@ export function entries(
         if (!arcade) {
           decor.transom(back + 0.31, upper + 3.045, u, 2.066, 0.519)
           b.box(m.solid, ivory, back + 0.301, upper + 3.421, u, 0.417, 0.139, 2.715)
-          if (!miller && code !== 'TYD' && code !== 'MMH') {
+          // Woods and Symons have broken pediments, Patterson a fanlight.
+          // porchFinishes builds those surrounds without a triangular infill.
+          if (!miller && !['TYD', 'MMH', 'WDS', 'SYM', 'HJP'].includes(code)) {
             decor.pediment(back + 0.56, upper + 3.535, u, 1.442, 0.607)
-            if (['WDS', 'SYM', 'LEE'].includes(code))
-              decor.shield(back + 0.648, upper + 3.716, 0.266, 0xc5b69d)
+            if (code === 'LEE') decor.shield(back + 0.648, upper + 3.716, 0.266, 0x574e45)
           }
         }
         b.box(m.metal, ivory, back + 0.29, upper + 1.405, u, 0.17, 2.81, 2.08)
@@ -240,8 +242,8 @@ export function entries(
         }
         b.box(m.stone, ivory, back + 0.443, upper + 0.017, u, 0.195, 0.034, 2.12)
       }
-      const window = (u: number, v: number, scale = 1) => {
-        const w = Math.min(1.39, (pitches() - 0.34) * 0.862),
+      const window = (u: number, v: number, scale = 1, maxWidth = 1.39) => {
+        const w = Math.min(maxWidth, (pitches() - 0.34) * 0.862),
           h = 2.12 * scale
         b.box(m.solid, trim, back + 0.147, v, u, 0.211, h + 0.15, w + 0.145)
         b.front(m.glass, 0xd8e9e8, back + 0.28, v, u, w, h)
@@ -318,7 +320,10 @@ export function entries(
           b.box(m.stone, sandstone, back + 0.405, plinth + 0.866, side * 0.643, 0.089, 0.906, 0.919)
         }
         decor.disk(back + 0.411, plinth + 1.556, 0, 0.697, true)
-        for (const side of [-1, 0, 1]) window(side * 1.175, plinth + 3.448, 0.719)
+        // The three lights share a bay. Allow for the 26 cm projection
+        // of each sill so no two glass masks or stone faces coincide.
+        const pitch = 1.175
+        for (const side of [-1, 0, 1]) window(side * pitch, plinth + 3.448, 0.719, pitch - 0.27)
         for (const h of [2.521, 4.378])
           b.box(m.stone, ivory, back + 0.307, plinth + h, 0, 0.182, 0.175, 3.655)
         window(0, top - 0.991, 0.727)
@@ -541,21 +546,29 @@ export function entries(
       }
     }
     const thickness = Math.max(upper - base + 0.28, 1.84)
-    b.box(m.paving, sandstone, back + d / 2, upper - thickness / 2, 0, d + 0.9, thickness, w)
+    b.box(m.paving, sandstone, back + d / 2 - 0.005, upper - thickness / 2, 0, d + 0.89, thickness, w)
     const level = apron + 0.44 + 0.37 * splitAt,
       flat = upper - rise * splitAt
     if (landing) {
+      // This landing is level with the final tread of the upper flight.
+      // Recess its top between that projecting nosing and the coping.
+      const material = code === 'KEY' ? m.paving : m.brick,
+        color = code === 'KEY' ? trim : 0xf5ded6,
+        repeat = code === 'KEY' ? 2 : 3.456
+      const [, drop, lip] = nosings.porch
       b.box(
-        code === 'KEY' ? m.paving : m.brick,
-        code === 'KEY' ? trim : 0xf5ded6,
-        level + 0.5 * landing,
-        flat - 0.78,
+        material,
+        color,
+        level + landing / 2,
+        flat - (1.56 + drop) / 2,
         0,
-        landing + 0.011,
-        1.56,
+        landing,
+        1.56 - drop,
         w,
-        code === 'KEY' ? 2 : 3.456,
+        repeat,
       )
+      const exposed = landing - lip - 0.152
+      b.box(material, color, level + lip + exposed / 2, flat - drop / 2, 0, exposed, drop, w, repeat)
       b.box(m.stone, ivory, level + landing - 0.076, flat - 0.042, 0, 0.152, 0.09, w + 0.044)
       for (const sign of [-1, 1]) {
         const u = (span - 0.269) * sign
@@ -574,7 +587,7 @@ export function entries(
           const x = center + 0.184 + rounded(left),
             q = center + 0.184 + rounded(right)
           const mid = (left + right) / 2
-          b.box(m.stone, trim, center - 0.2, y - 0.56, mid, 0.08, 1.119, w / 28 + 0.002)
+          b.box(m.stone, trim, center - 0.2, y - 0.56, mid, 0.08, 1.119, w / 28)
           b.face(m.stone, trim, [
             [x, y, left],
             [center - 0.17, y, left],
@@ -590,8 +603,16 @@ export function entries(
           b.rod(m.solid, ivory, [x, y, left], [q, y, right], 0.022, 5)
         }
       } else {
-        b.box(m.stone, trim, center, upper - (j + 1) * rise - thickness * 0.5, 0, 0.38, thickness, w)
-        b.box(m.solid, ivory, center + 0.18, upper - (j + 1) * rise - 0.016, 0, 0.047, 0.032, w)
+        exteriorStep(
+          b,
+          'porch',
+          [center, upper - (j + 1) * rise, 0],
+          0.37,
+          w,
+          thickness,
+          [m.stone, trim],
+          [m.solid, ivory],
+        )
       }
     }
     const cheeks = count >= 7 && !radiusOffset
@@ -632,18 +653,19 @@ export function entries(
     }
     if (miller || code === 'JMZ') rails.push(-2.58, 2.58)
     if (code === 'CHC') rails.push(-1.68, 1.68)
-    for (const u of rails) {
-      for (const [x0, x1, y0, y1] of segments) {
-        b.rod(m.metal, lead, [x0, y0 + 0.89, u], [x1, y1 + 0.89, u], 0.038)
-        const n = Math.ceil((x1 - x0) / 1.99)
-        for (let j = 0; j < n; j++) {
-          const px = x0 + ((x1 - x0) * j) / n,
-            py = y0 + ((y1 - y0) * j) / n
-          b.rod(m.metal, lead, [px, py - 0.21, u], [px, py + 0.89, u], 0.033)
+    if (count > 0)
+      for (const u of rails) {
+        for (const [x0, x1, y0, y1] of segments) {
+          b.rod(m.metal, lead, [x0, y0 + 0.89, u], [x1, y1 + 0.89, u], 0.038)
+          const n = Math.ceil((x1 - x0) / 1.99)
+          for (let j = 0; j < n; j++) {
+            const px = x0 + ((x1 - x0) * j) / n,
+              py = y0 + ((y1 - y0) * j) / n
+            b.rod(m.metal, lead, [px, py - 0.21, u], [px, py + 0.89, u], 0.033)
+          }
         }
+        b.rod(m.metal, lead, [stepEnd, base - 0.21, u], [stepEnd, base + 0.89, u], 0.033)
       }
-      b.rod(m.metal, lead, [stepEnd, base - 0.21, u], [stepEnd, base + 0.89, u], 0.033)
-    }
     for (const sign of [-1, 1]) {
       const side = sign * (span - 0.12)
       b.rod(m.metal, lead, [back + 0.32, upper + 0.88, side], [apron + 0.42, upper + 0.88, side], 0.032)
@@ -663,9 +685,25 @@ export function entries(
       rails,
     }
   })
-  // Frieze lettering sits on the actual cornice. Keep unconfirmed faces
-  // and both secondary ESJ canopies free of invented wayfinding labels.
-  const inscribed = (p: Facade) => p.style !== 'glass'
+  // Only photographed friezes, never a building's directory label.
+  // See docs/exterior-signs.md for the source views.
+  const friezes = new Set([
+    'ADM',
+    'KEY',
+    'WDS',
+    'SYM',
+    'HJP',
+    'JMZ',
+    'CHC',
+    'MMH',
+    'ESJ',
+    'TYD',
+    'MIT',
+    'LEE',
+    'TLF',
+    'SKN',
+  ])
+  const inscribed = (p: Facade) => !p.floor && p.name.length > 0 && friezes.has(p.code)
   const letters = m.textured(
     pattern(2048, 128 * fronts.length, (ctx) => {
       ctx.font = '78px Georgia,serif'
@@ -730,6 +768,7 @@ export function entries(
         v = (x - p.x) * p.s + (z - p.z) * p.c
       const outer = toe(p, v)
       if (u < p.back - 1 || u > outer + (r || 0) || Math.abs(v) > p.span + (r || 0)) continue
+      if (r === undefined && !p.count) return p.upper
       if (r === undefined && p.landing) {
         const distance = u - p.apron - 0.44 + 0.185
         const run = distance - THREE.MathUtils.clamp(distance - p.splitAt * 0.37, 0, p.landing)

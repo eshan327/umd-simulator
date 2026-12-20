@@ -1,12 +1,14 @@
+import extents from './extents.json' with { type: 'json' }
 import grade from '../study/data/grade.json' with { type: 'json' }
 import deltas from './outerGrade.json' with { type: 'json' }
 export { default as extraPaving } from './outerPaving.json' with { type: 'json' }
 
 // Same origin and 1 m centres as the Mall study. World z points south.
-export const west = -340,
-  east = 340,
-  north = -220,
-  south = 200
+export const { west, east, north, south } = extents.terrain
+const [coreWest, southN, coreEast, northN] = grade.bounds
+const coreNorth = -northN,
+  coreSouth = -southN,
+  coreWidth = coreEast - coreWest + 1
 export const width = east - west,
   depth = south - north
 export const columns = width + 1
@@ -25,14 +27,14 @@ function unpack(rows: number[][], x: number, z: number, delta = true) {
     index += columns
   }
 }
-unpack(grade.rowsNorthToSouthCm, -290, -120, false)
+unpack(grade.rowsNorthToSouthCm, coreWest, coreNorth, false)
 unpack(deltas[0], west, north)
-unpack(deltas[1], west, -120)
-unpack(deltas[2], 311, -120)
-unpack(deltas[3], west, 121)
+unpack(deltas[1], west, coreNorth)
+unpack(deltas[2], coreEast + 1, coreNorth)
+unpack(deltas[3], west, coreSouth + 1)
 
 export function outsideElevation(x: number, z: number, edgeHeight: number) {
-  if (x >= -290 && x <= 310 && Math.abs(z) <= 120) return edgeHeight
+  if (x >= coreWest && x <= coreEast && z >= coreNorth && z <= coreSouth) return edgeHeight
   const a = Math.max(0, Math.min(width, x - west))
   const b = Math.max(0, Math.min(depth, z - north))
   const col = Math.min(width - 1, Math.floor(a)),
@@ -65,8 +67,10 @@ export function extendTerrain(
         side ? (c - north) * columns + row - west : (row - north) * columns + c - west
       if (row === join) {
         for (let c = left; c <= right; c++) {
-          const id = side ? (c + 120) * 601 + row + 290 : (row + 120) * 601 + c + 290
-          if ((side && Math.abs(c) > 120) || retained.has(id)) run.push(c)
+          const id = side
+            ? (c - coreNorth) * coreWidth + row - coreWest
+            : (row - coreNorth) * coreWidth + c - coreWest
+          if ((side && (c < coreNorth || c > coreSouth)) || retained.has(id)) run.push(c)
         }
       } else {
         // Approximate gentle grades with long spans. Keep small curbs, ramps
@@ -122,9 +126,9 @@ export function extendTerrain(
       offset = first
     }
   }
-  strip(north, -120, -290, 310, false, -120)
-  strip(120, south, -290, 310, false, 120)
-  strip(west, -290, north, south, true, -290)
-  strip(310, east, north, south, true, 310)
+  strip(north, coreNorth, coreWest, coreEast, false, coreNorth)
+  strip(coreSouth, south, coreWest, coreEast, false, coreSouth)
+  strip(west, coreWest, north, south, true, coreWest)
+  strip(coreEast, east, north, south, true, coreEast)
   return rim
 }

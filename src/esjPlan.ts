@@ -17,7 +17,9 @@ export const esjFloors: Record<string, Floor> = {
       [39.6, 1.1, 41.8, 28, 'E'],
     ],
     wings: [
-      [-29, -39, 59, 0],
+      [-29, -39, 59, -8.06],
+      [-28.12, -8.06, 59, -6.2],
+      [-29, -6.2, 59, 0],
       [-21, 0, 29, 39],
       [-29, 8, -21, 39],
       [39, 0, 59, 33],
@@ -62,11 +64,13 @@ export const esjFloors: Record<string, Floor> = {
     core: [-18.8, -2.7, -5.6],
     blocks: [
       [-33.1, 27, -25, 37.3, 'E'],
-      [17, -34.9, 25, -11, 'E'],
+      [17, -34.9, 20.15, -11, 'E'],
       [4, 20, 9, 29, 'W'],
     ],
     wings: [
       [-42, -36, 47, 1],
+      [20.32, -39.36, 25.08, -36],
+      [-51.1, 1, -46.9, 3.5],
       [-56, -27, -42, 1],
       [-34, 1, 17, 38],
       [28, 1, 47, 5],
@@ -104,6 +108,8 @@ export const esjFloors: Record<string, Floor> = {
   },
   '2': {
     bridge: 15,
+    // North classroom wall shares level 1’s line, 78 m behind the sill.
+    outsideOrigin: [0, 54],
     core: [-1, 6, 11.6],
     blocks: [
       [39.8, 12, 42, 32, 'E'],
@@ -139,6 +145,8 @@ export const esjFloors: Record<string, Floor> = {
   },
   B: {
     bridge: 13,
+    // Tie to G at the east wing and north stair. See docs/esj-plan.md.
+    outsideOrigin: [-23, 39],
     blocks: [
       [-34.4, -6.5, -24, -2.1, 'S'],
       [-34, 2.4, -12, 4.35, 'N'],

@@ -1,5 +1,7 @@
+import { nearESJ, onHornbakeSteps, esjProfile } from './esjGrade.ts'
 // County concrete polygon 188222 and sidewalk axes 147318, 147319,
 // 147517 describe a T landing. The 1 m grid gives grade, not stair nosings.
+import { stampGrade } from './northSite.ts'
 import { elevation } from './world.ts'
 import { fronts, stairSection, toe } from './entryGrade.ts'
 import { channelGrade, nearChannel } from './basinGrade.ts'
@@ -12,7 +14,7 @@ export function registerSurface(fn: LandSampler | undefined) {
 export function terrainSurface(x: number, z: number) {
   // Treads have their own smooth walking pitch. The underlying land is
   // deliberately set below the steps to keep its triangles out of sight.
-  if (nearStairs(x, z) || onWestFlight(x, z)) return approach(x, z)
+  if (nearStairs(x, z) || onWestFlight(x, z) || onHornbakeSteps(x, z)) return approach(x, z)
   if (nearChannel(x, z)) {
     const y = approach(x, z)
     const weight = smooth((Math.abs(z + 2.606 + 0.01447 * (x + 0.247)) - 4.578) / 0.59)
@@ -133,7 +135,10 @@ function nearStairs(x: number, z: number) {
 // crossfall across the two ends of the landing resolves the prior 64 cm lip.
 export function approach(x: number, z: number, render = false) {
   const surveyed = elevation(x, z)
-  if (x > -18.1 && x < 7.55 && z > -128.32 && z < -116.63) return westGrade(x, z, surveyed, render)
+  if (z < -172 && z > -214 && x > -258 && x < -150) return stampGrade(x, z, surveyed)
+  const west = x > -18.1 && x < 7.55 && z > -128.32 && z < -116.63
+  if (nearESJ(x, z)) return esjProfile(x, z, west ? westGrade(x, z, surveyed, render) : surveyed, render)
+  if (west) return westGrade(x, z, surveyed, render)
   if (nearChannel(x, z)) return channelGrade(x, z, surveyed, render)
   if (!nearStairs(x, z)) return pad(x, z, surveyed)
   const a = flights[0],
@@ -180,7 +185,7 @@ export function refineApproach(pos: number[], original: number[], vertex: (x: nu
       z = pos[3 * i + 2]
     if (x > -15.5 && x < 4.9 && z > -125.4 && z < -118.6)
       return (cache[i] = Math.abs(z + 123.29) < 0.86 ? 3.2 : 1.1)
-    if (nearStairs(x, z)) return (cache[i] = 1)
+    if (nearStairs(x, z) || nearESJ(x, z)) return (cache[i] = 1)
     if (nearChannel(x, z)) {
       const d = Math.abs(z + 2.606 + 0.01447 * (x + 0.247))
       if (d < 5.38 && [14.78, 29.43, 44.15, 58.6].some((u) => Math.abs(x + 0.247 - u) < 2.43))

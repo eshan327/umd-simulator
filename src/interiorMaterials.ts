@@ -24,7 +24,6 @@ export function interiorMaterials(
   W: number,
   D: number,
   h: number,
-  index: number,
   aisle: number,
   cross: number,
   yaw: number,
@@ -89,7 +88,7 @@ export function interiorMaterials(
       s.uniforms.wallApertures = { value: indirect.apertures }
       s.uniforms.hallSun = solar
       s.uniforms.fixture = lights
-      s.uniforms.floorFinish = { value: m === tile ? 1 : 0 }
+      s.uniforms.floorFinish = { value: m === tile || m.userData.polishedTile ? 1 : 0 }
       s.uniforms.glazing = glazing
       s.uniforms.frontBay = frontBay
       s.uniforms.hallWidth = { value: new T.Vector2(aisle, cross) }
@@ -353,149 +352,15 @@ export function interiorMaterials(
       ],
     )
   }
-  // Original framed studies. Draw once into a shared print atlas.
-  const prints = surfacePattern('prints', 1024, 1024, (g, r) => {
-    const grounds = [
-      '#eed2ad',
-      '#203439',
-      '#ecc37f',
-      '#b1c8c5',
-      '#dbd4b9',
-      '#8c3b2b',
-      '#1c464d',
-      '#e6d6ad',
-      '#bc9678',
-      '#9ba994',
-      '#343747',
-      '#f7ede2',
-      '#484343',
-      '#d69963',
-      '#524333',
-      '#1d4552',
-    ]
-    const mark = (c: string, x: number, y: number, rx: number, ry: number, a = 0) => {
-      g.fillStyle = c
-      g.beginPath()
-      g.ellipse(x, y, rx, ry, a, 0, Math.PI * 2)
-      g.fill()
-    }
-    for (let i = 0; i < 16; i++) {
-      g.save()
-      g.translate((i % 4) * 256, Math.floor(i / 4) * 256)
-      g.beginPath()
-      g.rect(0, 0, 256, 256)
-      g.clip()
-      g.fillStyle = grounds[i]
-      g.fillRect(0, 0, 256, 256)
-      if (i % 4 === 0) {
-        // Campus elevations under a setting sun.
-        mark('#ffdda5', 177, 56, 39, 39)
-        for (let j = 0; j < 54; j++)
-          mark('#51593f', r() * 264, 138 + r() * 78, 7 + r() * 35, 25 + r() * 32)
-        g.fillStyle = '#994634'
-        g.fillRect(21, 132, 216, 78)
-        g.fillStyle = '#353b42'
-        g.beginPath()
-        g.moveTo(18, 132)
-        g.lineTo(43, 107)
-        g.lineTo(211, 107)
-        g.lineTo(238, 132)
-        g.fill()
-        for (let k = 0; k < 14; k++)
-          for (let j = 0; j < 3; j++) {
-            g.fillStyle = r() > 0.7 ? '#ffdda3' : '#30383b'
-            g.fillRect(25 + k * 15.45, 140 + j * 21, 8, 14)
-          }
-        g.fillStyle = '#fff1d7'
-        g.beginPath()
-        g.moveTo(79, 135)
-        g.lineTo(128, 98)
-        g.lineTo(177, 135)
-        g.fill()
-        for (let j = 0; j < 6; j++) g.fillRect(88 + j * 15, 134, 5, 74)
-        g.fillStyle = '#cdad8a'
-        g.fillRect(73, 209, 108, 7)
-      } else if (i % 4 === 1) {
-        // Botanical plate.
-        g.strokeStyle = '#ba9961'
-        g.lineWidth = 2.3
-        for (let k = 0; k < 6; k++) {
-          const x = 56 + r() * 147
-          g.beginPath()
-          g.moveTo(128, 226)
-          g.lineTo(x, 45)
-          g.stroke()
-          for (let j = 0; j < 10; j++) {
-            const t = j / 10,
-              side = j % 2 ? -1 : 1
-            mark(
-              grounds[(i + (j % 3) + 2) % 16],
-              128 + (x - 128) * t + side * 14,
-              196 - t * 148,
-              11,
-              23,
-              0.5 * side,
-            )
-          }
-        }
-      } else if (i % 4 === 2) {
-        for (let j = 0; j < 8; j++)
-          mark(
-            grounds[(i + j + 6) % 16],
-            45 + r() * 175,
-            32 + r() * 197,
-            13 + r() * 34,
-            17 + r() * 62,
-            r() * Math.PI,
-          )
-      } else {
-        mark('#ffe1a2', 54, 56, 28, 28)
-        for (let j = 0; j < 6; j++) {
-          g.fillStyle = grounds[(j + i + 1) % 16]
-          g.beginPath()
-          g.moveTo(0, 256)
-          for (let k = 0; k < 12; k++) g.lineTo(k * 24, 70 + j * 27 + r() * 56)
-          g.lineTo(256, 256)
-          g.fill()
-        }
-      }
-      for (let j = 0; j < 1100; j++) {
-        g.fillStyle = '#37160b12'
-        g.fillRect(r() * 256, r() * 256, 2, 2)
-      }
-      g.restore()
-    }
-  })
-  const picture = keep(new T.MeshStandardMaterial({ map: prints, roughness: 0.92 }))
-  let pictureNumber = index + theme.name.length
-  function art(batch: Masonry, u: number, y: number, z: number, w: number, d: number) {
-    const i = pictureNumber++ % 16
-    const left = (i % 4) * 0.25 + 0.003,
-      top = 1 - Math.floor(i / 4) * 0.25 - 0.003
-    batch.face(
-      picture,
-      0xffffff,
-      [
-        [u - w / 2, y - d / 2, z],
-        [u + w / 2, y - d / 2, z],
-        [u + w / 2, y + d / 2, z],
-        [u - w / 2, y + d / 2, z],
-      ],
-      [
-        [left, top - 0.244],
-        [left + 0.244, top - 0.244],
-        [left + 0.244, top],
-        [left, top],
-      ],
-    )
-  }
-  // A single compact texture atlas for door numbers, egress and chair tags.
+  // The atlas only serves mapped door numbers and the photographed JMZ clocks.
+  // Keep directory language and inferred directions off the physical walls.
   const signs = pattern(768, 1024, () => {})
   textures.push(signs)
   const lettering = keep(new T.MeshBasicMaterial({ map: signs }))
   const ctx = signs.image.getContext('2d')!
   const atlas = new Map<string, number>()
   function sign(text: string, x: number, y: number, z: number, w: number, t: number, angle = 0) {
+    if (!/^B?\d{3,4}[A-Z0-9-]*$/.test(text) && !(code === 'JMZ' && text === 'clock')) return
     let id = atlas.get(text)
     if (id === undefined) {
       id = atlas.size
@@ -503,16 +368,10 @@ export function interiorMaterials(
       atlas.set(text, id)
       ctx.save()
       ctx.translate((id % 4) * 192, Math.floor(id / 4) * 64)
-      const exit = text === 'EXIT',
-        seat = /^\d{1,2}$/.test(text)
-      ctx.fillStyle = exit ? '#f8efda' : seat ? '#393d3e' : '#242727'
+      ctx.fillStyle = '#242727'
       ctx.fillRect(0, 0, 192, 64)
-      ctx.font = exit
-        ? 'bold 57px Arial,sans-serif'
-        : seat
-          ? 'bold 49px Arial,sans-serif'
-          : '600 41px Arial,sans-serif'
-      ctx.fillStyle = exit ? '#c50615' : '#fff8df'
+      ctx.font = '600 41px Arial,sans-serif'
+      ctx.fillStyle = '#fff8df'
       ctx.textBaseline = 'middle'
       ctx.textAlign = 'center'
       ctx.translate(96, 34)
@@ -586,9 +445,10 @@ export function interiorMaterials(
     pane.color.setRGB(0.33 + 0.14 * a, 0.39 + 0.19 * a, 0.42 + 0.2 * a)
   }
   return {
-    screen(map: T.Texture) {
-      textures.push(map)
-      return keep(new T.MeshBasicMaterial({ map, toneMapped: false }))
+    tileVariant(name: string, draw: Parameters<typeof pattern>[2]) {
+      const floor = make(name, draw, 512, tile.roughness)
+      floor.userData.solidShell = floor.userData.polishedTile = true
+      return floor
     },
     surfaceMap(texture: T.Texture, roughness = 0.81) {
       textures.push(texture)
@@ -610,7 +470,6 @@ export function interiorMaterials(
     ceiling,
     shadow,
     sign,
-    art,
     update,
     dispose() {
       for (const t of textures) t.dispose()
